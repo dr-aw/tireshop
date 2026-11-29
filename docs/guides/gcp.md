@@ -1,7 +1,7 @@
 # API в Google Cloud Run: первый запуск
 
 Цель: два Go API в проекте `tireshop-513806`, регион `asia-southeast1`,
-frontend на Render, PostgreSQL 18.6 в Aiven Singapore. Миграции ручные.
+frontend в Yandex Object Storage, PostgreSQL 18.6 в Aiven Singapore. Миграции ручные.
 Эти действия выполняет пользователь в своей доверенной Linux admin-среде
 (например Cloud Shell), не в dev/agent container. Не передавать Google/Aiven
 credentials агенту. Ни одна команда ниже ещё не выполнялась в облаке агентом.
@@ -147,15 +147,15 @@ liveness /health не зависит от доступности БД. Cloud Run
 CA или ролей требует исправления причины, не отключения проверки сертификатов.
 Лимит экземпляров при rollout и число соединений контролировать по метрикам.
 
-API публичны для вызовов Render proxy. IAM public invocation не даёт доступа
+API публичны для вызовов через API Gateway. IAM public invocation не даёт доступа
 к административным операциям: приложение проверяет сессию, Origin и права.
 Это также означает, что сторонний HTTP клиент может обращаться к публичному API;
 Origin не является сетевой аутентификацией. Для защиты от злоупотреблений нужен
 отдельный этап rate limiting и наблюдения перед реальными заявками.
 
-## 5. Подключить Render и проверить
+## 5. Подключить API Gateway и проверить
 
-В Render добавить специфичные API rewrites раньше SPA: products и
+В API Gateway настроить маршруты API отдельно от статики: products и
 admin/products в catalog, requests и остальные admin маршруты в requests,
 с сохранением полного пути. Проверить POST/PATCH, Set-Cookie, вход/выход и Origin.
 Frontend должен обращаться к `/api` на собственном origin, без DB secrets.
@@ -308,22 +308,9 @@ gcloud storage rsync ~/tireshop-media-upload/media \
 Для публичной проверки взять один точный путь из загруженных объектов и открыть:
 `https://storage.googleapis.com/tireshop-513806-product-media/media/products/...webp`.
 
-Для нового frontend предпочтительна прямая выдача: задать в Render
+Для нового frontend предпочтительна прямая выдача: задать в GitHub Actions
 `VITE_MEDIA_BASE_URL=https://storage.googleapis.com/tireshop-513806-product-media`
 и пересобрать frontend. [Подробности](static-storefront.md#прямые-фотографии-google-storage).
-
-Для совместимости прежнего frontend можно сохранить Rewrite:
-
-| Source | Destination | Action |
-| --- | --- | --- |
-| `/media/*` | `https://storage.googleapis.com/tireshop-513806-product-media/media/*` | Rewrite |
-
-Разместить выше общего SPA fallback, если он существует. Проверить ту же
-фотографию по `https://tireshop-3x8p.onrender.com/media/products/...webp`:
-HTTP 200, Content-Type image/webp, изображение открывается. Проверить и варианты
-1280, и 320 пикселей. В БД пути /media/... остаются прежними, CORS для обычных
-img и ключи доступа во frontend не нужны. Реальную выдачу через Render
-проверяет пользователь после загрузки. Перенос товаров выполняется отдельно.
 
 ## Первый администратор магазина
 
@@ -370,7 +357,7 @@ terraform apply admin.tfplan
 ```
 
 Ожидается обновление catalog env ADMIN_SESSION_URL, без удаления ресурсов.
-Войти через Render /administrator, проверить список/сохранение товаров и выход.
+Открыть `/administrator` на домене шлюза, проверить список/сохранение товаров и выход.
 Перезапуск/повторное создание аккаунта отзывает прежние сессии только при
 повторном запуске admin-user, обычный restart API не сбрасывает SQL-сессии.
 После успешного создания хранить пароль магазина в password manager, временную
