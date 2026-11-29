@@ -4,6 +4,7 @@ import { ProductPage } from "./product-page";
 import { BasketPhoto } from "./basket-photo";
 import { SiteHeader, SiteFooter } from "./site-shell";
 import {
+  catalogPages,
   categoryPath,
   routeFilters,
   productSchema,
@@ -200,6 +201,9 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
     query: catalogQuery,
   } = useCatalogNavigation(routeFilters(data.path), live);
   const category = filters.kind || "";
+  const catalogHeading =
+    catalogPages[category === "tyre" || category === "wheel" ? category : ""]
+      .heading;
   const [search, setSearch] = useState(filters.q || "");
   useEffect(() => setSearch(filters.q || ""), [filters.q]);
   const sort =
@@ -704,7 +708,8 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
               <div>
                 <p className="eyebrow">ДЛЯ ГРУЗОВОГО ТРАНСПОРТА</p>
                 <h1>
-                  Шины и диски<span>.</span>
+                  {catalogHeading}
+                  <span>.</span>
                 </h1>
               </div>
               <p>

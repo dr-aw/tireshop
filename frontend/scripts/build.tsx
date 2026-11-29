@@ -3,6 +3,7 @@ import { App } from "../src/store";
 import { Information } from "../src/information";
 import { emptyDetails } from "../src/catalog-details";
 import {
+  catalogPages,
   categoryPath,
   jsonScript,
   productSchema,
@@ -142,7 +143,7 @@ async function page(
   let html = templates[info ? "info" : "store"]
     .replace(
       /<title>.*?<\/title>/,
-      () => `<title>${escape(title)} — tireshop</title>`,
+      () => `<title>${escape(title)} — Sveshnikov Tyres</title>`,
     )
     .replace(
       '<div id="root"></div>',
@@ -171,15 +172,9 @@ const products: Product[] = [...snap.items].sort(
     Number(Boolean(b.images?.length)) - Number(Boolean(a.images?.length)) ||
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
 );
-for (const kind of ["", "tyre", "wheel"]) {
+for (const [kind, { heading, description }] of Object.entries(catalogPages)) {
   const items = products.filter((p) => !kind || p.details?.kind === kind);
   for (let n = 1; n <= Math.max(1, Math.ceil(items.length / 24)); n++) {
-    const title =
-      kind === "tyre"
-        ? "Грузовые шины"
-        : kind === "wheel"
-          ? "Грузовые диски"
-          : "Шины и диски";
     await page(
       {
         path: categoryPath(kind, n),
@@ -187,8 +182,8 @@ for (const kind of ["", "tyre", "wheel"]) {
         total: items.length,
         generated: true,
       },
-      title + (n > 1 ? ` — страница ${n}` : ""),
-      "Каталог шин и дисков для грузового транспорта. Иркутск, доставка по России.",
+      heading + (n > 1 ? ` — страница ${n}` : ""),
+      description + (n > 1 ? ` Страница ${n}.` : ""),
     );
   }
 }
@@ -207,7 +202,7 @@ for (const [path, title, description] of [
   [
     "/contacts/",
     "Контакты",
-    "Адрес склада в Иркутске, телефоны и режим работы tireshop.",
+    "Адрес склада в Иркутске, телефоны и режим работы Sveshnikov Tyres.",
   ],
   ["/blog/", "Блог", "Материалы о шинах и дисках для грузового транспорта."],
   ["/404.html", "Страница не найдена", "Вернитесь в каталог шин и дисков."],
