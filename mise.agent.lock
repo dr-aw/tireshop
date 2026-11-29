@@ -36,3 +36,15 @@ url_api = "https://api.github.com/repos/openai/codex/releases/assets/769869089"
 checksum = "sha256:8391d67757496bfd14893eca6cbf0c96994bf2627566ff1f018f70600c9ef6b3"
 url = "https://github.com/openai/codex/releases/download/rust-v0.171.0/codex-package-x86_64-unknown-linux-musl.tar.gz"
 url_api = "https://api.github.com/repos/openai/codex/releases/assets/769869089"
+
+[[tools."npm:@google/gemini-cli"]]
+version = "0.71.1"
+aube = { path = ".mise/locks/mise.agent/npm-google-gemini-cli/0.71.1", digest = "sha256:576399ff17436a2aece4ac67858284511d95c751192238acb1e6a2c246e57497" }
+backend = "npm:@google/gemini-cli"
+specifiers = ["0.71.1"]
+
+[[tools."npm:t3"]]
+version = "0.1.13"
+aube = { path = ".mise/locks/mise.agent/npm-t3/0.1.13", digest = "sha256:591c0b74eccccb13390daed1f4868e781f9cb946d8f218a28d9fdb31a3ef0378" }
+backend = "npm:t3"
+specifiers = ["0.1.13"]

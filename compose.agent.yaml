@@ -11,10 +11,15 @@ services:
       MISE_ENV: agent
 
     entrypoint: ["/usr/local/bin/tireshop-bootstrap"]
+    # Foreground serve prints pairing credentials to stdout.
+    command: ["sh", "-c", "exec mise exec -- t3 serve --host 0.0.0.0 --port 3773 >/dev/null"]
+    ports:
+      - "127.0.0.1:13773:3773"
+    restart: unless-stopped
     tty: false
 
     healthcheck:
-      test: ["CMD", "test", "-f", "/tmp/tireshop-bootstrap-ready"]
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3773/"]
       interval: 5s
       timeout: 3s
       start_period: 10m
@@ -37,7 +42,11 @@ services:
         read_only: true
       - agent_tools:/home/vscode/.local/share/mise
       - agent_codex:/home/vscode/.codex
+      - agent_t3:/home/vscode/.t3
+      - agent_gemini:/home/vscode/.gemini
 
 volumes:
   agent_tools:
   agent_codex:
+  agent_t3:
+  agent_gemini:

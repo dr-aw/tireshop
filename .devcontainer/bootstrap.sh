@@ -16,7 +16,8 @@ mise reshim
 git config --local core.hooksPath .githooks
 mise exec -- codex --version
 
-chmod 700 /home/vscode/.codex
+mise exec -- gemini --version
+chmod 700 /home/vscode/.codex /home/vscode/.t3 /home/vscode/.gemini
 touch /tmp/tireshop-bootstrap-ready
 echo 'tireshop: bootstrap complete'
 exec "$@"
