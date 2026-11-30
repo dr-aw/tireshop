@@ -1,5 +1,8 @@
 terraform {
   required_version = ">= 1.13, < 2.0"
+  backend "gcs" {
+    prefix = "tireshop/production"
+  }
   required_providers {
     google = {
       source  = "hashicorp/google"
@@ -21,9 +24,23 @@ variable "region" {
   type    = string
   default = "asia-southeast1"
 }
+variable "cloud_run_region" {
+  description = "Cloud Run location. Defaults to region when unspecified."
+  type        = string
+  default     = null
+}
 variable "deploy_services" {
   type    = bool
   default = false
+}
+variable "public_without_invoker_iam" {
+  description = "Public services with the Cloud Run Invoker IAM check disabled."
+  type        = set(string)
+  default     = []
+  validation {
+    condition     = alltrue([for name in var.public_without_invoker_iam : contains(["catalog", "requests"], name)])
+    error_message = "Only catalog and requests are supported Cloud Run services."
+  }
 }
 variable "requests_service_url" {
   description = "Public HTTPS requests service base URL for catalog session validation."
@@ -97,11 +114,16 @@ resource "google_secret_manager_secret_iam_member" "ca" {
   member    = "serviceAccount:${google_service_account.api[each.key].email}"
 }
 resource "google_cloud_run_v2_service" "api" {
-  for_each            = var.deploy_services ? local.services : toset([])
-  name                = "tireshop-${each.key}"
-  location            = var.region
-  deletion_protection = true
-  ingress             = "INGRESS_TRAFFIC_ALL"
+  for_each             = var.deploy_services ? local.services : toset([])
+  name                 = "tireshop-${each.key}"
+  location             = coalesce(var.cloud_run_region, var.region)
+  deletion_protection  = true
+  ingress              = "INGRESS_TRAFFIC_ALL"
+  invoker_iam_disabled = contains(var.public_without_invoker_iam, each.key)
+  scaling {
+    min_instance_count = 0
+    max_instance_count = 3
+  }
   template {
     service_account                  = google_service_account.api[each.key].email
     max_instance_request_concurrency = 20
@@ -111,6 +133,7 @@ resource "google_cloud_run_v2_service" "api" {
       max_instance_count = 2
     }
     containers {
+      name  = "${each.key}-1"
       image = var.images[each.key]
       ports { container_port = 10000 }
       resources {
@@ -128,7 +151,7 @@ resource "google_cloud_run_v2_service" "api" {
           PGUSER                             = "defaultdb_${each.key}_login"
           PGSSLROOTCERT                      = "/etc/tireshop-ca/ca.pem"
           PGPOOL_MAX_CONNS                   = "4"
-          APP_ORIGINS                        = "https://tireshop-3x8p.onrender.com"
+          APP_ORIGINS                        = "https://d5d1rv6s94m1voi96dg6.y0g3kng5.apigw.yandexcloud.net,https://www.gruztyres38.ru,https://gruztyres38.ru"
           "${upper(each.key)}_PASSWORD_FILE" = "/etc/tireshop-password/password"
           }, each.key == "catalog" && var.requests_service_url != "" ? {
           ADMIN_SESSION_URL = "${var.requests_service_url}/api/admin/session"
@@ -180,12 +203,11 @@ resource "google_cloud_run_v2_service" "api" {
   }
   depends_on = [google_secret_manager_secret_iam_member.password, google_secret_manager_secret_iam_member.ca]
 }
-# Render's static proxy cannot supply Google IAM identity tokens.
-# Public invocation does not grant application admin permissions.
+# The gateway calls these services publicly. The application checks admin sessions.
 resource "google_cloud_run_v2_service_iam_member" "public" {
-  for_each = google_cloud_run_v2_service.api
+  for_each = { for name, service in google_cloud_run_v2_service.api : name => service if !contains(var.public_without_invoker_iam, name) }
   project  = var.project_id
-  location = var.region
+  location = each.value.location
   name     = each.value.name
   role     = "roles/run.invoker"
   member   = "allUsers"
@@ -195,4 +217,8 @@ output "registry" {
 }
 output "service_urls" {
   value = { for name, service in google_cloud_run_v2_service.api : name => service.uri }
+}
+output "service_images" {
+  description = "Digest-pinned image references from the Cloud Run service templates."
+  value       = tomap({ for name, service in google_cloud_run_v2_service.api : name => service.template[0].containers[0].image })
 }

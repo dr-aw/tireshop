@@ -4,11 +4,11 @@
 
 ## Запуск агентного окружения
 
-Общие инструменты проекта задаются в `mise.toml`/`mise.lock`. Codex находится
+Общие инструменты проекта задаются в `mise.toml`/`mise.lock`. Codex, T3 Code и Gemini CLI находятся
 только в `mise.agent.toml`/`mise.agent.lock`: сервис agent задаёт `MISE_ENV=agent`
 и устанавливает общий набор вместе с этим профилем. Dev и CI профиль agent
-не включают и Codex не устанавливают. Обновление agent-профиля выполняется
-в Linux через `mise -E agent lock codex`, обычный запуск — `mise install --locked`.
+не включают. Обновление agent-профиля выполняется
+в Linux через `mise -E agent lock codex npm:t3 npm:@google/gemini-cli`, обычный запуск — `mise install --locked`.
 
 Команды Docker выполнять в терминале **macOS**, из корня проекта.
 Runtime должен работать, активный Docker context — `lighter`.
@@ -46,9 +46,39 @@ mise exec -- codex
 
 Каждый запуск entrypoint доверяет конфигурации этого проекта, выполняет
 `mise install --locked`, обновляет shims и проверяет CLI. Lockfile не обновляется.
-При ошибке контейнер завершается и не объявляется готовым; причина видна в logs.
-После исправления выполнить `up -d agent`. Healthcheck проверяет завершение
-bootstrap, а не вход в аккаунт и не доступность модели.
+После bootstrap контейнер запускает сервер T3 Code. Healthcheck проверяет HTTP
+на loopback внутри agent. При сбое запуска проверить логи Compose.
+
+### Подключение телефона и Gemini CLI
+
+В оболочке agent выполнить `mise exec -- t3 connect link --headless` и пройти
+авторизацию по выданной ссылке. Затем на хосте выполнить:
+
+```bash
+docker compose -f compose.yaml -f compose.agent.yaml restart agent
+docker compose -f compose.yaml -f compose.agent.yaml exec agent mise exec -- t3 connect status
+```
+
+В приложении T3 Code для iOS или Android войти в тот же аккаунт T3 Connect,
+выбрать окружение и открыть проект `/workspace`. Компьютер должен оставаться
+включённым. Подключение использует исходящий туннель.
+[Инструкция T3 Code](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md).
+
+Для отдельной сессии Gemini в оболочке agent выполнить `mise exec -- gemini`
+и выбрать способ входа для своего аккаунта.
+
+Для импорта локальных чатов Codex откройте в браузере на Mac
+`http://127.0.0.1:13773/pair`. Чтобы скопировать только одноразовый код,
+выполните на Mac из корня проекта:
+
+```bash
+docker compose -f compose.yaml -f compose.agent.yaml exec -T agent sh -c \
+  'mise exec -- t3 auth pairing create --ttl 5m --json | jq -ej .credential' | pbcopy
+```
+
+Вставьте код в поле **Pairing token** и нажмите **Continue**. В версии
+0.1.13 откройте **Settings → About → Welcome page → Open → Review all**,
+выберите `/workspace` и нажмите **Start**. На телефоне откройте тот же проект.
 
 ## Git: hooks и авторство
 
@@ -129,6 +159,8 @@ GitHub noreply), а коммиты должны попасть в default branch
 | XLSX/HTML/фото | `/workspace/.local`, read-only в agent |
 | Установленные инструменты mise | Volume `agent_tools` → `/home/vscode/.local/share/mise` |
 | Настройки, сессии и файловая авторизация Codex | Volume `agent_codex` → `/home/vscode/.codex`, права 700 |
+| Состояние T3 Code, история и привязка T3 Connect | Volume `agent_t3` → `/home/vscode/.t3`, права 700 |
+| Настройки, история и файловая авторизация Gemini | Volume `agent_gemini` → `/home/vscode/.gemini`, права 700 |
 | PostgreSQL | Существующий volume `postgres_data` |
 | Локальный пароль БД | Файл вне проекта `../tireshop-secrets/postgres_password` |
 

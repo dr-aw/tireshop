@@ -1,7 +1,8 @@
 # API в Google Cloud Run: первый запуск
 
-Цель: два Go API в проекте `tireshop-513806`, регион `asia-southeast1`,
-frontend на Render, PostgreSQL 18.6 в Aiven Singapore. Миграции ручные.
+Цель: два Go API в проекте `tireshop-513806`. Рабочие сервисы находятся в
+`europe-west4`, Artifact Registry и бакет фотографий — в `asia-southeast1`.
+frontend в Yandex Object Storage, PostgreSQL 18.6 в Aiven Singapore. Миграции ручные.
 Эти действия выполняет пользователь в своей доверенной Linux admin-среде
 (например Cloud Shell), не в dev/agent container. Не передавать Google/Aiven
 credentials агенту. Ни одна команда ниже ещё не выполнялась в облаке агентом.
@@ -28,14 +29,16 @@ mise exec -- terraform -chdir=deploy/terraform providers lock \
 три пустых Secret Manager secrets и права доступа. Второй этап запускает сервисы,
 когда уже есть образы, схема/роли БД и секреты. На каждом этапе просмотреть plan.
 
-State — учёт созданных ресурсов, его нужно сохранять между запусками. На старте
-он локален в admin-среде; не добавлять в Git, не удалять и не передавать агенту.
-Перед совместной эксплуатацией перенести в приватный GCS backend с ограничением
-доступа, версионированием и locking. Значения секретов не вводить в tfvars:
+State — учёт созданных ресурсов, его нужно сохранять между запусками. Для
+развёртывания используется приватный GCS backend с ограничением доступа,
+версионированием и locking. Значения секретов не вводить в tfvars:
 `sensitive` само по себе не исключает их из state. Облачные расходы после apply
 включают registry/secrets и работу Cloud Run; задать Billing alerts в консоли.
 
 ## 1. Создать инфраструктуру без API
+
+Этот раздел предназначен для нового окружения. Для действующих европейских
+сервисов используй [перенос state и импорт](#перенос-state-и-импорт-европейских-сервисов).
 
 В admin-среде открыть checkout проверенного commit и установить инструменты
 по `mise install --locked`. В Cloud Shell gcloud уже есть; в другой среде
@@ -47,7 +50,7 @@ gcloud config set project tireshop-513806
 gcloud services enable cloudresourcemanager.googleapis.com serviceusage.googleapis.com \
   --project=tireshop-513806
 umask 077
-mise exec -- terraform -chdir=deploy/terraform init
+mise exec -- terraform -chdir=deploy/terraform init -backend-config="bucket=STATE_BUCKET"
 mise exec -- terraform -chdir=deploy/terraform validate
 mise exec -- terraform -chdir=deploy/terraform plan -out=foundation.tfplan
 mise exec -- terraform -chdir=deploy/terraform apply foundation.tfplan
@@ -57,6 +60,7 @@ Cloud Resource Manager и Service Usage включаются как началь
 до Terraform. При SERVICE_DISABLED сразу после включения подождать несколько
 минут. После неуспешного apply заново выполнить plan и применить новый план:
 часть API могла уже включиться. State сохранять, вручную ресурсы не удалять.
+Замени `STATE_BUCKET` на имя заранее созданного приватного бакета для state.
 
 Нужны привязанный billing account и права создавать ресурсы/API/IAM. Ошибку
 permissions разбирать по конкретной операции, не выдавать runtime account Owner.
@@ -102,12 +106,13 @@ Aiven остаётся публичным TLS endpoint. Cloud Run по умол�
 
 ## 3. Скопировать выбранные образы в Artifact Registry
 
-После успешного CI взять по одному GHCR reference с digest для каждого API.
+После успешного CI взять GHCR references с digest из `api-release.json`
+или из job summary. Сохрани действующий digest для сервиса, который не обновляется.
 Никакой новой сборки не требуется. Пример для каталога, повторить для заявок:
 
 ```bash
 gcloud auth configure-docker asia-southeast1-docker.pkg.dev
-# Заменить OWNER/REPO и DIGEST; SHA — тот же commit для обоих сервисов.
+# Заменить OWNER/REPO, DIGEST и SHA из манифеста выбранного образа.
 docker pull ghcr.io/OWNER/REPO/catalog@sha256:DIGEST
 docker tag ghcr.io/OWNER/REPO/catalog@sha256:DIGEST \
   asia-southeast1-docker.pkg.dev/tireshop-513806/tireshop/catalog:SHA
@@ -126,6 +131,7 @@ Terraform. Права этого credential не нужны Cloud Run после
 
 ```hcl
 deploy_services = true
+cloud_run_region = "europe-west4"
 images = {
   catalog  = "asia-southeast1-docker.pkg.dev/tireshop-513806/tireshop/catalog@sha256:REPLACE_WITH_DIGEST"
   requests = "asia-southeast1-docker.pkg.dev/tireshop-513806/tireshop/requests@sha256:REPLACE_WITH_DIGEST"
@@ -136,9 +142,11 @@ images = {
 mise exec -- terraform -chdir=deploy/terraform plan -var-file=production.tfvars -out=release.tfplan
 mise exec -- terraform -chdir=deploy/terraform apply release.tfplan
 mise exec -- terraform -chdir=deploy/terraform output service_urls
+mise exec -- terraform -chdir=deploy/terraform output -json service_images
 ```
 
-Cloud Run: request-based CPU, минимум 0, максимум 2 экземпляра в ревизии,
+Cloud Run: request-based CPU, минимум 0, максимум 3 экземпляра на сервис
+и 2 на ревизию,
 512 MiB памяти. При простое возможен холодный старт. Startup проверяет /ready,
 liveness /health не зависит от доступности БД. Cloud Run резервирует некоторые
 пути с окончанием z, поэтому старые /healthz и /readyz не использовать для
@@ -147,15 +155,15 @@ liveness /health не зависит от доступности БД. Cloud Run
 CA или ролей требует исправления причины, не отключения проверки сертификатов.
 Лимит экземпляров при rollout и число соединений контролировать по метрикам.
 
-API публичны для вызовов Render proxy. IAM public invocation не даёт доступа
+API публичны для вызовов через API Gateway. IAM public invocation не даёт доступа
 к административным операциям: приложение проверяет сессию, Origin и права.
 Это также означает, что сторонний HTTP клиент может обращаться к публичному API;
 Origin не является сетевой аутентификацией. Для защиты от злоупотреблений нужен
 отдельный этап rate limiting и наблюдения перед реальными заявками.
 
-## 5. Подключить Render и проверить
+## 5. Подключить API Gateway и проверить
 
-В Render добавить специфичные API rewrites раньше SPA: products и
+В API Gateway настроить маршруты API отдельно от статики: products и
 admin/products в catalog, requests и остальные admin маршруты в requests,
 с сохранением полного пути. Проверить POST/PATCH, Set-Cookie, вход/выход и Origin.
 Frontend должен обращаться к `/api` на собственном origin, без DB secrets.
@@ -169,6 +177,262 @@ Frontend должен обращаться к `/api` на собственном
 Справка: [Cloud Run secrets](https://docs.cloud.google.com/run/docs/configuring/services/secrets),
 [Terraform resource](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/cloud_run_v2_service),
 [Aiven TLS](https://aiven.io/docs/platform/concepts/tls-ssl-certificates).
+
+## Перенос state и импорт европейских сервисов
+
+В Cloud Shell рабочая папка — `~/tireshop-infra`. Выполняй шаги из неё, где
+лежат действующие `terraform.tfstate` и `production.tfvars`. Terraform 1.13.5
+соответствует версии проекта.
+
+### 1. Перенести локальный state в GCS
+
+Сначала проверь, что открылась нужная папка, а в локальном state есть привязки
+Cloud Run. Команда выводит только имена и ID ресурсов.
+
+```bash
+cd ~/tireshop-infra
+jq -er '.resources[] | select(.type == "google_cloud_run_v2_service")
+  | .instances[] | [.index_key, .attributes.id] | @tsv' terraform.tfstate
+```
+
+Перед переносом сделай защищённую локальную копию:
+
+```bash
+umask 077
+backup_dir=$(mktemp -d "$HOME/tireshop-state-backup.XXXXXX")
+cp terraform.tfstate production.tfvars "$backup_dir/"
+```
+
+Обнови `main.tf` и остальные файлы конфигурации из проверенного checkout.
+Убедись, что в Cloud Shell команда `grep -n 'backend "gcs"' main.tf` находит
+блок backend. При предупреждении `Missing backend configuration` Terraform
+остаётся на локальном backend, а `state list` читает локальный файл.
+Для backend используй имя пустого приватного бакета, который создан для state.
+Проверь адреса ресурсов до и после переноса:
+
+```bash
+state_bucket='ИМЯ_БАКЕТА_STATE'
+terraform init -migrate-state -lockfile=readonly -backend-config="bucket=$state_bucket"
+terraform state list
+gcloud storage ls "gs://$state_bucket/tireshop/production/"
+```
+
+При запросе подтверди перенос в пустой backend. Для workspace `default`
+проверь наличие объекта `tireshop/production/default.tfstate`. Если Terraform
+сообщает о существующем удалённом state, сначала проверь, какой копией
+пользовались при последнем изменении инфраструктуры.
+
+### 2. Привязать Terraform к существующим сервисам в Европе
+
+В существующем `production.tfvars` добавь `cloud_run_region = "europe-west4"`.
+Сохрани действующие значения остальных параметров и сверь `images` с digest
+ревизий, принимающих трафик. Для первого плана открой активную ревизию
+европейского `catalog` в Cloud Run и сверь переменную `ADMIN_SESSION_URL`.
+Укажи в `requests_service_url` её базовый URL без `/api/admin/session`.
+Если переменная в ревизии отсутствует, оставь `requests_service_url = ""`.
+Переключение на европейский `requests` можно выпустить отдельно после импорта.
+
+В Cloud Run режим **Allow public access** отключает проверку Invoker IAM.
+Проверь настройку обоих европейских сервисов:
+
+```bash
+for service in catalog requests; do
+  printf '%s: ' "$service"
+  gcloud run services describe "tireshop-$service" \
+    --project=tireshop-513806 --region=europe-west4 --format=json |
+    jq -r '.metadata.annotations["run.googleapis.com/invoker-iam-disabled"] // "false"'
+done
+```
+
+Если оба значения `true`, добавь в `production.tfvars`:
+
+```hcl
+public_without_invoker_iam = ["catalog", "requests"]
+```
+
+Если `true` только у одного сервиса, укажи только его. Для сервисов, где
+проверка включена, подтверди имеющуюся привязку `allUsers`:
+
+```bash
+# Оставь в списке только сервисы со включённой проверкой Invoker IAM.
+for service in catalog requests; do
+  gcloud run services get-iam-policy "tireshop-$service" \
+    --project=tireshop-513806 --region=europe-west4 \
+    --flatten='bindings[].members' \
+    --filter='bindings.role=roles/run.invoker AND bindings.members=allUsers' \
+    --format='table(bindings.role,bindings.members)'
+done
+```
+
+Если у сервиса с включённой проверкой нет привязки `roles/run.invoker` для
+`allUsers`, сверь его механизм доступа перед импортом.
+
+Выведи только ID четырёх привязок из GCS state. Ожидается `asia-southeast1`
+во всех четырёх ID. В этом случае проверь список отвязываемых адресов:
+
+```bash
+asian_addresses=(
+  'google_cloud_run_v2_service_iam_member.public["catalog"]'
+  'google_cloud_run_v2_service_iam_member.public["requests"]'
+  'google_cloud_run_v2_service.api["catalog"]'
+  'google_cloud_run_v2_service.api["requests"]'
+)
+for address in "${asian_addresses[@]}"; do
+  terraform state show -no-color "$address" | grep -E '^[[:space:]]+id[[:space:]]+='
+done
+terraform state rm -dry-run "${asian_addresses[@]}"
+```
+
+Затем отвяжи их и импортируй европейские сервисы. `state rm` удаляет
+привязки из state, а сервисы и политики в GCP продолжают существовать.
+Если импорт прервётся, проверь `terraform state list` и продолжи с
+отсутствующих адресов. До завершения импорта воздержись от `apply`.
+
+```bash
+terraform state rm -lock-timeout=60s "${asian_addresses[@]}" &&
+for service in catalog requests; do
+  cloud_run_id="projects/tireshop-513806/locations/europe-west4/services/tireshop-$service"
+  terraform import -lock-timeout=60s -var-file=production.tfvars \
+    "google_cloud_run_v2_service.api[\"$service\"]" "$cloud_run_id" || break
+done
+```
+
+Если оба сервиса указаны в `public_without_invoker_iam`, переходи сразу к
+плану. Иначе импортируй IAM только для сервисов с включённой проверкой и
+подтверждённой привязкой:
+
+```bash
+# Оставь в списке только сервисы с подтверждённой привязкой.
+for service in catalog requests; do
+  cloud_run_id="projects/tireshop-513806/locations/europe-west4/services/tireshop-$service"
+  terraform import -lock-timeout=60s -var-file=production.tfvars \
+    "google_cloud_run_v2_service_iam_member.public[\"$service\"]" \
+    "$cloud_run_id roles/run.invoker allUsers" || break
+done
+```
+
+### 3. Сверить план
+
+```bash
+terraform plan -lock-timeout=60s -var-file=production.tfvars
+```
+
+Цель первого плана — совпадение конфигурации с действующим окружением.
+Если в плане есть изменения существующих ресурсов, сначала сверь регион,
+параметры ревизий, IAM, образы и номера версий секретов. Создание, замена или
+удаление сервисов, реестра или бакета фотографий требуют разобраться с
+привязками. Отличия только в outputs можно применить после проверки плана.
+
+Если шаблон сервиса содержит ссылку на тег, Terraform покажет обновление
+при переходе на ссылку с digest. Сверь digest с ревизией, которая принимает
+трафик, через `gcloud run revisions describe REVISION --region=europe-west4
+--format='value(status.imageDigest)'`. Даже при совпадении digest смена ссылки
+в шаблоне может создать новую ревизию. Проверяй её как обычный релиз.
+
+[Перенос backend](https://developer.hashicorp.com/terraform/cli/commands/init) ·
+[Команда state rm](https://developer.hashicorp.com/terraform/cli/commands/state/rm) ·
+[Импорт Cloud Run](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/cloud_run_v2_service#import).
+
+## Автоматизация деплоя из GitHub
+
+[Deploy Cloud Run](../../.github/workflows/deploy-cloud-run.yml) запускается
+вручную из `main`. Он принимает ID успешного запуска CI, сверяет SHA манифеста,
+проверяет Terraform-план с текущими образами, затем копирует образы в
+Artifact Registry и строит план с новыми digest. Режим `plan` тоже копирует
+образы в реестр. Режим `apply` применяет сохранённый в том же запуске план и
+проверяет `/ready` у обоих API. Job summary содержит прежние и новые digest.
+
+### Один раз подключить GitHub к GCP
+
+Действия выполняет владелец проекта в Cloud Shell. В GitHub создай Environment
+`production` и ограничь выкладки веткой `main`. Если в репозитории доступны
+required reviewers, добавь их для подтверждения запуска.
+
+В GCP создай отдельную учётку деплоя и Workload Identity Federation. Для настроек
+ниже нужны числовые ID репозитория и его владельца. Их можно получить через
+`gh api repos/dr-aw/tireshop --jq '[.id, .owner.id] | @tsv'`.
+
+```bash
+project=tireshop-513806
+repo=dr-aw/tireshop
+repo_id='ЧИСЛОВОЙ_ID_РЕПОЗИТОРИЯ'
+owner_id='ЧИСЛОВОЙ_ID_ВЛАДЕЛЬЦА'
+pool=github-deploy
+provider=tireshop
+deploy_sa="tireshop-deploy@$project.iam.gserviceaccount.com"
+project_number=$(gcloud projects describe "$project" --format='value(projectNumber)')
+
+gcloud services enable iamcredentials.googleapis.com sts.googleapis.com --project="$project"
+gcloud iam service-accounts create tireshop-deploy --project="$project"
+gcloud iam workload-identity-pools create "$pool" --project="$project" --location=global
+gcloud iam workload-identity-pools providers create-oidc "$provider" \
+  --project="$project" --location=global --workload-identity-pool="$pool" \
+  --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping='google.subject=assertion.sub,attribute.repository_id=assertion.repository_id' \
+  --attribute-condition="assertion.repository_id=='$repo_id' && assertion.repository_owner_id=='$owner_id' && assertion.ref=='refs/heads/main' && assertion.workflow_ref=='$repo/.github/workflows/deploy-cloud-run.yml@refs/heads/main' && assertion.environment=='production'"
+gcloud iam service-accounts add-iam-policy-binding "$deploy_sa" --project="$project" \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$project_number/locations/global/workloadIdentityPools/$pool/attribute.repository_id/$repo_id"
+gcloud iam workload-identity-pools providers describe "$provider" \
+  --project="$project" --location=global --workload-identity-pool="$pool" --format='value(name)'
+```
+
+Дай `tireshop-deploy` следующие права для выкладки и чтения текущего Terraform
+окружения:
+
+| Где | Права |
+| --- | --- |
+| Приватный бакет Terraform state | `roles/storage.objectAdmin` для state и блокировки |
+| Artifact Registry `tireshop` в `asia-southeast1` | `roles/artifactregistry.writer` |
+| Оба Cloud Run сервиса в `europe-west4` | `roles/run.developer` |
+| Runtime-аккаунты `tireshop-catalog` и `tireshop-requests` | `roles/iam.serviceAccountUser` для deploy и `roles/iam.serviceAccountViewer` для refresh |
+| Проект GCP | `roles/serviceusage.serviceUsageViewer` |
+| Три секрета `tireshop-catalog`, `tireshop-requests` и `tireshop-ca` | `roles/secretmanager.viewer` для чтения метаданных и IAM |
+| Бакет фотографий, если он есть в state | Custom role с `storage.buckets.get` и `storage.buckets.getIamPolicy` на этом бакете |
+
+Для бакета фотографий можно создать роль и привязать её так:
+
+```bash
+gcloud iam roles create tireshopMediaMetadataReader --project="$project" \
+  --title='Tireshop media metadata reader' \
+  --permissions=storage.buckets.get,storage.buckets.getIamPolicy
+gcloud storage buckets add-iam-policy-binding "gs://$project-product-media" \
+  --member="serviceAccount:$deploy_sa" \
+  --role="projects/$project/roles/tireshopMediaMetadataReader"
+```
+
+Добавь в **Settings → Environments → production → Environment variables**:
+
+| Переменная | Значение |
+| --- | --- |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | Полное имя провайдера из команды `describe` |
+| `GCP_DEPLOY_SERVICE_ACCOUNT` | `tireshop-deploy@tireshop-513806.iam.gserviceaccount.com` |
+| `GCP_TF_STATE_BUCKET` | Имя существующего бакета state без `gs://` |
+| `GCP_TF_PRODUCTION_TFVARS` | Содержимое действующего `production.tfvars` без паролей и ключей |
+
+Workflow сам подставляет `images` из state и выбранного релиза. Остальные
+переменные должны совпадать с рабочим окружением. Для приватных GHCR packages
+разреши репозиторию читать оба пакета через Actions.
+
+### Первый запуск из GitHub
+
+1. После попадания workflow в `main` запусти **Actions → CI** на `main`, если
+   у подходящего успешного запуска нет `api-release-<run_id>-<run_attempt>`.
+   Возьми `run_id` из URL этого запуска.
+2. В **Actions → Deploy Cloud Run → Run workflow** выбери `main`, укажи
+   `ci_run_id` и оставь режим `plan`. С текущими образами Terraform должен
+   показать чистый план. С новыми образами допустимо обновление существующих
+   европейских API. Исправь прочие расхождения до выпуска.
+3. Проверь, что схема совместима с обоими выбранными образами. Миграции
+   применяются отдельно. Повтори запуск с тем же `ci_run_id` и режимом
+   `apply`. Workflow заново строит и проверяет план перед применением.
+4. После успешных `/ready` проверь каталог и админку через Yandex Gateway,
+   затем при необходимости опубликуй витрину. Для отката возьми предыдущие
+   digest из summary и примени их вручную после проверки совместимости со схемой.
+
+[Федерация для GitHub Actions](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines) ·
+[Terraform backend GCS](https://developer.hashicorp.com/terraform/language/backend/gcs) ·
+[GitHub Environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 
 ## Подготовка пустой Aiven: ручная процедура
 
@@ -308,22 +572,9 @@ gcloud storage rsync ~/tireshop-media-upload/media \
 Для публичной проверки взять один точный путь из загруженных объектов и открыть:
 `https://storage.googleapis.com/tireshop-513806-product-media/media/products/...webp`.
 
-Для нового frontend предпочтительна прямая выдача: задать в Render
+Для нового frontend предпочтительна прямая выдача: задать в GitHub Actions
 `VITE_MEDIA_BASE_URL=https://storage.googleapis.com/tireshop-513806-product-media`
 и пересобрать frontend. [Подробности](static-storefront.md#прямые-фотографии-google-storage).
-
-Для совместимости прежнего frontend можно сохранить Rewrite:
-
-| Source | Destination | Action |
-| --- | --- | --- |
-| `/media/*` | `https://storage.googleapis.com/tireshop-513806-product-media/media/*` | Rewrite |
-
-Разместить выше общего SPA fallback, если он существует. Проверить ту же
-фотографию по `https://tireshop-3x8p.onrender.com/media/products/...webp`:
-HTTP 200, Content-Type image/webp, изображение открывается. Проверить и варианты
-1280, и 320 пикселей. В БД пути /media/... остаются прежними, CORS для обычных
-img и ключи доступа во frontend не нужны. Реальную выдачу через Render
-проверяет пользователь после загрузки. Перенос товаров выполняется отдельно.
 
 ## Первый администратор магазина
 
@@ -361,7 +612,7 @@ export MIGRATION_PASSWORD_FILE="$HOME/migration-password"
 main.tf, сохранив enable_public_media/images/secret_versions:
 
 ```hcl
-requests_service_url = "https://tireshop-requests-d736yvpyua-as.a.run.app"
+requests_service_url = "https://tireshop-requests-284114255668.europe-west4.run.app"
 ```
 
 ```bash
@@ -370,7 +621,7 @@ terraform apply admin.tfplan
 ```
 
 Ожидается обновление catalog env ADMIN_SESSION_URL, без удаления ресурсов.
-Войти через Render /administrator, проверить список/сохранение товаров и выход.
+Открыть `/administrator` на домене шлюза, проверить список/сохранение товаров и выход.
 Перезапуск/повторное создание аккаунта отзывает прежние сессии только при
 повторном запуске admin-user, обычный restart API не сбрасывает SQL-сессии.
 После успешного создания хранить пароль магазина в password manager, временную

@@ -1,2 +1,4 @@
 [tools]
 codex = "0.171.0"
+"npm:t3" = "0.1.13"
+"npm:@google/gemini-cli" = "0.71.1"

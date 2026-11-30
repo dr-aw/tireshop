@@ -17,6 +17,7 @@ coverage
 .DS_Store
 
 *.log
+gha-creds-*.json
 
 README*
 docs

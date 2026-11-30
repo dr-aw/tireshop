@@ -16,6 +16,23 @@ export type PageData = {
   total: number;
   generated?: boolean;
 };
+export const catalogPages = {
+  "": {
+    heading: "Грузовые шины и диски в Иркутске",
+    description:
+      "Каталог грузовых шин и дисков Sveshnikov Tyres. Подбор по размеру, самовывоз в Иркутске и доставка по России.",
+  },
+  tyre: {
+    heading: "Грузовые шины",
+    description:
+      "Грузовые шины в Иркутске. Подберите шины по диаметру, ширине и профилю. Самовывоз со склада и доставка по России.",
+  },
+  wheel: {
+    heading: "Диски для грузовых автомобилей",
+    description:
+      "Грузовые диски в Иркутске. Подберите диски по диаметру, ширине и крепёжным параметрам. Самовывоз со склада и доставка по России.",
+  },
+};
 export function categoryPath(kind = "", page = 1) {
   const base =
     kind === "tyre"
