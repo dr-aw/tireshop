@@ -14,7 +14,21 @@ for (const width of [360, 1280]) {
           sku: "001",
           name: "Шина",
           status: "update",
-          changes: [{ field: "stock", before: 0, after: 2 }],
+          changes: [
+            { field: "Количество", before: "0", after: "2" },
+            { field: "Цена", before: "120", after: "90" },
+            { field: "Описание", before: "", after: "Новое описание" },
+          ],
+        },
+        {
+          key: "new",
+          sku: "SN-1712",
+          name: "Новая позиция",
+          status: "add",
+          changes: [
+            { field: "Артикул", before: "", after: "SN-1712" },
+            { field: "Вылет", before: "", after: "127" },
+          ],
         },
         {
           key: "two",
@@ -79,7 +93,28 @@ for (const width of [360, 1280]) {
     });
     await page.getByRole("button", { name: "Загрузить для проверки" }).click();
     await expect(page.getByText("A3: пустой артикул")).toBeVisible();
-    await page.locator("summary").first().press("Enter");
+    const added = page.locator(".exchange-rows .exchange-add");
+    await added.locator("summary").click();
+    await expect(added.locator("dt")).toHaveText(["Артикул", "Вылет"]);
+    await expect(added.locator("dd")).toHaveText(["SN-1712", "127"]);
+    await expect(added.getByText("Сейчас в каталоге")).toHaveCount(0);
+    await expect(added.getByText("Из файла")).toHaveCount(0);
+    const summary = page.locator("summary").first();
+    for (const field of ["Количество ↑ 2", "Цена ↓ 90", "Описание"])
+      await expect(summary.getByText(field, { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Новое описание", { exact: true }),
+    ).toBeHidden();
+    const filters = page.getByRole("group", { name: "Фильтр по статусу" });
+    const colors = await filters
+      .locator(".exchange-add, .exchange-update, .exchange-disable")
+      .evaluateAll((buttons) =>
+        buttons.map((button) => getComputedStyle(button).backgroundColor),
+      );
+    expect(new Set(colors).size).toBe(3);
+    await filters.getByRole("button", { name: /К изменению/ }).click();
+    await expect(page.getByText("A3: пустой артикул")).toBeHidden();
+    await summary.press("Enter");
     await expect(page.locator(".exchange-changes dd").first()).toContainText(
       "0",
     );
@@ -87,19 +122,29 @@ for (const width of [360, 1280]) {
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
     await page.getByRole("searchbox").fill("001");
-    await page.getByRole("checkbox").click();
-    await expect(page.getByRole("checkbox")).toBeChecked();
+    await page
+      .getByRole("checkbox", { name: "Выбрать изменение для 001" })
+      .click();
+    await expect(
+      page.getByRole("checkbox", { name: "Выбрать изменение для 001" }),
+    ).toBeChecked();
     await page.reload();
     await page.getByRole("button", { name: "Обмен XLSX" }).click();
     await expect(page.getByRole("searchbox")).toHaveValue("001");
-    await expect(page.getByRole("checkbox")).toBeChecked();
+    await expect(
+      page.getByRole("checkbox", { name: "Выбрать изменение для 001" }),
+    ).toBeChecked();
     await page.getByRole("button", { name: "Проверить итоги" }).click();
     await page.getByRole("button", { name: "Подтвердить применение" }).click();
     await expect(
       page.getByText("Данные изменились.", { exact: false }),
     ).toBeVisible();
-    await expect(page.getByRole("checkbox")).not.toBeChecked();
-    await page.getByRole("checkbox").click();
+    await expect(
+      page.getByRole("checkbox", { name: "Выбрать изменение для 001" }),
+    ).not.toBeChecked();
+    await page
+      .getByRole("checkbox", { name: "Выбрать изменение для 001" })
+      .click();
     await page.getByRole("button", { name: "Проверить итоги" }).click();
     await page.getByRole("button", { name: "Подтвердить применение" }).click();
     await expect(page.getByText("Изменения применены")).toBeVisible();

@@ -68,6 +68,37 @@ function formatValue(value: unknown) {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
+const numericFields = new Set([
+  ...stockFields,
+  "Цена",
+  "Цена(Руб)",
+  "Год выпуска",
+  "Остаток",
+  "Диаметр",
+  "Ширина",
+  "Вылет",
+  "Диаметр ЦО(Dia)",
+  "Количество дисков в комплекте",
+]);
+
+function fieldLabel(field: string, kind: string) {
+  if (field === "stock" || field === "quantity")
+    return kind === "wheel" ? "Количество комплектов" : "Количество шин";
+  return field;
+}
+
+function fieldSummary(change: Change, kind: string) {
+  const label = fieldLabel(change.field, kind);
+  if (!numericFields.has(change.field)) return label;
+  const previous = formatValue(change.before);
+  const next = formatValue(change.after);
+  const before = Number(previous.replace(",", "."));
+  const after = Number(next.replace(",", "."));
+  if (!Number.isFinite(before) || !Number.isFinite(after) || before === after)
+    return label;
+  return `${label} ${after > before ? "↑" : "↓"} ${next}`;
+}
+
 function downloadLink(value: string) {
   const url = new URL(value, window.location.href);
   if (url.origin !== window.location.origin) {
@@ -369,6 +400,7 @@ export function AdminExchange({
             {statuses.map((status) => (
               <button
                 key={status}
+                className={`exchange-${status}`}
                 aria-pressed={review.filter === status}
                 onClick={() => remember({ ...review, filter: status })}
               >
@@ -423,31 +455,45 @@ export function AdminExchange({
                       });
                     }}
                   >
-                    {labels[row.status]} · {row.sku || "Без артикула"}{" "}
+                    <span className="exchange-badge">{labels[row.status]}</span>{" "}
+                    <span className="exchange-sku">
+                      {row.sku || "Без артикула"}
+                    </span>{" "}
                     {row.name}
                     {updatedKeys.includes(row.key) && " · Перепроверьте"}
+                    {row.status === "update" && (
+                      <span className="exchange-fields">
+                        {row.changes.map((change) => (
+                          <span key={change.field}>
+                            {fieldSummary(change, preview.kind)}
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </summary>
                   {row.status !== "error" && row.message && (
                     <p>{row.message}</p>
                   )}
 
                   {row.changes.length > 0 && (
-                    <dl className="exchange-changes">
+                    <dl
+                      className={
+                        row.status === "add"
+                          ? "exchange-new-fields"
+                          : "exchange-changes"
+                      }
+                    >
                       {row.changes.map((change, index) => (
                         <div key={index}>
-                          <dt>
-                            {change.field === "stock"
-                              ? preview.kind === "wheel"
-                                ? "Количество комплектов"
-                                : "Количество шин"
-                              : change.field}
-                          </dt>
+                          <dt>{fieldLabel(change.field, preview.kind)}</dt>
+                          {row.status !== "add" && (
+                            <dd>
+                              <strong>Сейчас в каталоге</strong>
+                              {formatValue(change.before)}
+                            </dd>
+                          )}
                           <dd>
-                            <strong>Сейчас в каталоге</strong>
-                            {formatValue(change.before)}
-                          </dd>
-                          <dd>
-                            <strong>Из файла</strong>
+                            {row.status !== "add" && <strong>Из файла</strong>}
                             {formatValue(change.after)}
                           </dd>
                         </div>
@@ -469,7 +515,7 @@ export function AdminExchange({
                         mutate("decisions", [...selected]);
                       }}
                     />
-                    Выбрать изменение
+                    Выбрать
                   </label>
                 )}
               </li>

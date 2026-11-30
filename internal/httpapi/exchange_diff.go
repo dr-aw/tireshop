@@ -82,6 +82,9 @@ func compareBook(kind string, rows []exchangexlsx.Row, products []exchangeProduc
 	for _, r := range rows {
 		sku := strings.TrimSpace(r.Values["Артикул"])
 		p, exists := bySKU[sku]
+		if exists && !ambiguous[sku] && !r.UncertainSKU && p.Kind == kind && !p.Available {
+			continue
+		}
 		_, fieldError := exchangeValues(columns, r.Values)
 		line := exchangeRow{Key: fmt.Sprintf("row-%d", r.Number), SKU: sku, Name: r.Values["Название"], Status: "error", Message: r.Error, Changes: []exchangeChange{}}
 		switch {
@@ -140,14 +143,13 @@ func compareBook(kind string, rows []exchangexlsx.Row, products []exchangeProduc
 	}
 	for _, p := range products {
 		sku := strings.TrimSpace(p.Values["Артикул"])
-		if p.Kind != kind || (sku != "" && seen[sku] > 0) {
+		if p.Kind != kind || !p.Available || (sku != "" && seen[sku] > 0) {
 			continue
 		}
-		line := exchangeRow{Key: p.ID, SKU: sku, Name: p.Values["Название"], Changes: []exchangeChange{}, Status: "same", Message: "Товар уже отключён"}
+		line := exchangeRow{Key: p.ID, SKU: sku, Name: p.Values["Название"], Changes: []exchangeChange{}}
 		switch {
 		case sku == "":
 			line.Status, line.Message = "error", "У карточки в каталоге отсутствует артикул"
-		case !p.Available:
 		case seen[""] > 0 || unresolvedSKU || ambiguous[sku]:
 			line.Status, line.Message = "error", "Для отключения нужны однозначные артикулы"
 		default:
