@@ -67,6 +67,8 @@ CATALOG_PASSWORD_FILE или REQUESTS_PASSWORD_FILE (пути к secret), APP_OR
 Для обновления существующего окружения выполните команды хоста из раздела
 «Запуск магазина локально». Скрипт добавит файлы `exchange_password` и
 `exchange_token` в каталог секретов, Compose подключит их к контейнеру.
+Если проект уже открыт в VS Code, после запуска скрипта на хосте выполните
+**Dev Containers: Rebuild Container**, чтобы подключить новые файлы к dev.
 В контейнере выполните `mise run db:bootstrap`, `mise run db:migrate`,
 `mise run db:runtime` и `mise run dev`. Каталогу нужна миграция 00008,
 обмену — схема exchange с миграцией 00001.
