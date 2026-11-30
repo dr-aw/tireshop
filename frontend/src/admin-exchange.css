@@ -1,0 +1,82 @@
+.admin-exchange {
+  margin-top: 24px;
+  overflow-wrap: anywhere;
+}
+.exchange-panel {
+  padding: 16px;
+  margin: 12px 0;
+}
+.exchange-filters,
+.exchange-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.administrator .exchange-filters [aria-pressed="true"] {
+  background: #20242c;
+  color: #fff;
+}
+.exchange-rows {
+  padding: 0;
+  list-style: none;
+}
+.exchange-rows summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 10px 0;
+  font-weight: 600;
+}
+.exchange-rows summary:focus-visible,
+.admin-exchange a:focus-visible {
+  outline: 3px solid #3973c6;
+  outline-offset: 2px;
+}
+.exchange-add {
+  border-inline-start: 5px solid #27854d;
+}
+.exchange-update {
+  border-inline-start: 5px solid #ad6900;
+}
+.exchange-disable,
+.exchange-error {
+  border-inline-start: 5px solid #c92332;
+}
+.exchange-changes > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.exchange-changes dd {
+  margin: 0;
+  padding: 8px;
+  background: #f4f5f7;
+  color: #20242c;
+  white-space: pre-wrap;
+}
+.exchange-changes dd strong {
+  display: block;
+}
+.exchange-add .exchange-changes dd:last-child {
+  background: #e6f5eb;
+}
+.exchange-update .exchange-changes dd:last-child {
+  background: #fff1d7;
+}
+.exchange-disable .exchange-changes dd:last-child {
+  background: #fce6e8;
+}
+.exchange-footer {
+  position: sticky;
+  bottom: 0;
+  justify-content: space-between;
+}
+@media (max-width: 600px) {
+  .exchange-changes > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-exchange input[type="file"] {
+    width: 100%;
+  }
+}
