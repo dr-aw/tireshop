@@ -1,0 +1,71 @@
+name: Deploy Cloud Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful CI run ID from main
+        required: true
+        type: string
+      mode:
+        description: Plan or apply the selected API release
+        type: choice
+        default: plan
+        options:
+          - plan
+          - apply
+
+permissions: {}
+
+concurrency:
+  group: cloud-run-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+    env:
+      MISE_ENV: ""
+      MISE_EXEC_AUTO_INSTALL: "false"
+      TF_IN_AUTOMATION: "true"
+      GCP_PROJECT: tireshop-513806
+      CLOUD_RUN_REGION: europe-west4
+      ARTIFACT_REGISTRY: asia-southeast1-docker.pkg.dev/tireshop-513806/tireshop
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Download the release from successful CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+        run: bash .github/scripts/cloud-run-release.sh fetch
+      - name: Prepare locked Terraform
+        run: bash .github/scripts/setup-ci.sh terraform
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ env.GCP_PROJECT }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          token_format: access_token
+      - name: Prepare and check the deployment plan
+        env:
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+          GHCR_TOKEN: ${{ github.token }}
+          ARTIFACT_REGISTRY_TOKEN: ${{ steps.auth.outputs.access_token }}
+          TF_STATE_BUCKET: ${{ vars.GCP_TF_STATE_BUCKET }}
+          TF_PRODUCTION_TFVARS: ${{ vars.GCP_TF_PRODUCTION_TFVARS }}
+        run: bash .github/scripts/cloud-run-release.sh plan
+      - name: Apply the validated plan
+        if: inputs.mode == 'apply'
+        run: bash .github/scripts/cloud-run-release.sh apply

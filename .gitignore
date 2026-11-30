@@ -36,6 +36,7 @@ test-results/
 *.tfplan
 *.tfvars
 *.tfvars.json
+gha-creds-*.json
 crash.log
 /frontend/dist-next/
 /frontend/dist-previous/

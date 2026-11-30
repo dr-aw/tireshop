@@ -8,7 +8,11 @@ set -euo pipefail
 ci_mise_version=$(sed -n 's/^ARG MISE_VERSION=//p' .devcontainer/Dockerfile)
 [[ "$ci_mise_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 curl -fsSL https://mise.run -o "$RUNNER_TEMP/install-mise.sh"
-MISE_VERSION="$ci_mise_version" MISE_INSTALL_PATH=/usr/local/bin/mise sh "$RUNNER_TEMP/install-mise.sh"
+ci_bin_dir="$RUNNER_TEMP/ci-bin"
+mkdir -p "$ci_bin_dir"
+MISE_VERSION="$ci_mise_version" MISE_INSTALL_PATH="$ci_bin_dir/mise" sh "$RUNNER_TEMP/install-mise.sh"
+export PATH="$ci_bin_dir:$PATH"
+printf '%s\n' "$ci_bin_dir" >> "$GITHUB_PATH"
 mise trust "$PWD/mise.toml"
 # With no arguments install the full common profile; small jobs install only
 # their locked tools. Never enable the agent profile in CI.
