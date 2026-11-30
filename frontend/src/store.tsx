@@ -747,6 +747,10 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                           return;
                         event.preventDefault();
                         navigateCatalog(changeStorefrontKind(filters, value));
+                        // Cancel any checkout scroll before the result list changes height.
+                        document
+                          .getElementById("catalog")
+                          ?.scrollIntoView({ behavior: "instant" });
                       }}
                     >
                       {value && <DiameterIcon wheel={value === "wheel"} />}
