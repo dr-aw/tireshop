@@ -93,6 +93,24 @@ for (const width of [360, 1280]) {
     });
     await page.getByRole("button", { name: "Загрузить для проверки" }).click();
     await expect(page.getByText("A3: пустой артикул")).toBeVisible();
+    const selectAll = page.getByRole("button", {
+      name: "Выделить все",
+      exact: true,
+    });
+    const clearAll = page.getByRole("button", {
+      name: "Снять все",
+      exact: true,
+    });
+    await selectAll.click();
+    await expect(page.locator(".exchange-rows input:checked")).toHaveCount(2);
+    await page.getByRole("searchbox").fill("001");
+    await clearAll.click();
+    await expect(selectAll).toBeEnabled();
+    await page.getByRole("searchbox").fill("");
+    await expect(page.locator(".exchange-add input")).toBeChecked();
+    await selectAll.click();
+    await clearAll.click();
+    await expect(page.locator(".exchange-rows input:checked")).toHaveCount(0);
     const added = page.locator(".exchange-rows .exchange-add");
     await added.locator("summary").click();
     await expect(added.locator("dt")).toHaveText(["Артикул", "Вылет"]);

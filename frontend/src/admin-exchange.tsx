@@ -209,6 +209,9 @@ export function AdminExchange({
       (review.filter === "all" || row.status === review.filter) &&
       row.sku.toLowerCase().includes(review.query.trim().toLowerCase()),
   );
+  const selectable = visible.filter(actionable);
+  const allSelected =
+    selectable.length > 0 && selectable.every((row) => selected.has(row.key));
   const eligible = rows.filter(actionable);
   const stockChanges = selectedRows.filter((row) =>
     row.changes.some((change) => stockFields.includes(change.field)),
@@ -418,24 +421,23 @@ export function AdminExchange({
               }
             />
           </label>
-          {!preview.applied &&
-            !confirming &&
-            review.filter !== "all" &&
-            visible.some(actionable) && (
-              <button
-                disabled={busy}
-                onClick={() =>
-                  mutate("decisions", [
-                    ...new Set([
-                      ...selected,
-                      ...visible.filter(actionable).map((row) => row.key),
-                    ]),
-                  ])
+          {!preview.applied && !confirming && (
+            <button
+              className="exchange-select-all"
+              disabled={busy || selectable.length === 0}
+              onClick={() => {
+                const next = new Set(selected);
+                for (const row of selectable) {
+                  if (allSelected) next.delete(row.key);
+                  else next.add(row.key);
                 }
-              >
-                Выбрать все по фильтру ({visible.filter(actionable).length})
-              </button>
-            )}
+                mutate("decisions", [...next]);
+              }}
+            >
+              <span aria-hidden="true">{allSelected ? "−" : "✓"}</span>
+              {allSelected ? "Снять все" : "Выделить все"}
+            </button>
+          )}
           <ul className="exchange-rows">
             {visible.map((row) => (
               <li
