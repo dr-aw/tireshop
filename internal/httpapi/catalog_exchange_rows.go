@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -83,11 +85,12 @@ func exchangeSnapshot(ctx context.Context, db exchangeQueryer, kind string) ([]e
 	rows, err := db.Query(ctx, `SELECT p.product_id::text,p.kind,p.version,p.is_available,
  CASE p.kind WHEN 'tyre' THEN `+exchangeProjection("tyre")+` ELSE `+exchangeProjection("wheel")+` END
  FROM catalog.product_details p JOIN catalog.products b USING (product_id)
+ LEFT JOIN catalog.source_rows src ON src.product_id=p.product_id
  LEFT JOIN LATERAL (
   SELECT string_agg(regexp_replace(translate(source_path,chr(92),'/'),'^.*/',''), ', ' ORDER BY position) AS names
   FROM catalog.product_images i WHERE i.product_id=p.product_id
  ) gallery ON true
- WHERE $1='' OR p.kind=$1 ORDER BY p.product_id`, kind)
+ WHERE $1='' OR p.kind=$1 ORDER BY p.kind,src.row_number NULLS LAST,p.sku,p.product_id`, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -127,6 +130,9 @@ func exchangeValues(columns []exchangeColumn, values map[string]string) ([]any, 
 				}
 				value = trimmed
 			case "name":
+				if utf8.RuneCountInString(trimmed) > 300 {
+					return nil, invalid
+				}
 				value = trimmed
 			}
 			args = append(args, value)
@@ -144,9 +150,38 @@ func exchangeValues(columns []exchangeColumn, values map[string]string) ([]any, 
 		if len(trimmed) > 80 || !pattern.MatchString(trimmed) {
 			return nil, invalid
 		}
+		if err := checkExchangeNumber(col.column, trimmed); err != nil {
+			return nil, invalid
+		}
 		args = append(args, trimmed)
 	}
 	return args, nil
+}
+
+func checkExchangeNumber(column, value string) error {
+	n, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		return err
+	}
+	valid := true
+	switch column {
+	case "unit_price_rub", "stock":
+		valid = n >= 0 && n <= 9007199254740991
+	case "units_per_sale":
+		valid = n >= 1 && n <= 100
+	case "production_year":
+		valid = n >= 1900 && n <= 2200
+	case "diameter_inches":
+		valid = n >= 11 && n <= 25
+	case "tread_percent":
+		valid = n >= 0 && n <= 100
+	case "width_inches", "center_bore_mm":
+		valid = n > 0 && n <= 10000
+	}
+	if !valid {
+		return exchangeValidation("Значение вне диапазона")
+	}
+	return nil
 }
 
 func exchangeAssignments(columns []exchangeColumn) (names, params, assignments []string) {
@@ -176,6 +211,9 @@ func saveExchangeRow(ctx context.Context, tx pgx.Tx, kind string, previous excha
 	specValues, err := exchangeValues(specCols, action.Values)
 	if err != nil {
 		return err
+	}
+	if previous.ID != "" && kind == "wheel" && comparableField("Количество дисков в комплекте", action.Values["Количество дисков в комплекте"]) != comparableField("Количество дисков в комплекте", previous.Values["Количество дисков в комплекте"]) {
+		return exchangeValidation("Количество дисков в комплекте существующего товара зафиксировано")
 	}
 	id := previous.ID
 	names, params, assignments := exchangeAssignments(productCols)

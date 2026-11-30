@@ -15,7 +15,7 @@ cleanup() {
     fi
     if ! psql -X -d postgres -v ON_ERROR_STOP=1 -v database="$PGDATABASE" <<'SQL'
 SELECT format('DROP ROLE IF EXISTS %I', :'database' || suffix)
-FROM (VALUES ('_requests'), ('_catalog'), ('_migrator')) AS roles(suffix)
+FROM (VALUES ('_requests'), ('_exchange'), ('_catalog'), ('_migrator')) AS roles(suffix)
 \gexec
 SQL
     then

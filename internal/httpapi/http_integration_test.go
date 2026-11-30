@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"tireshop/internal/exchangexlsx"
 )
 
 // These tests use real SQL permissions and migrations in the disposable DB
@@ -166,8 +167,28 @@ func TestBrowserLostResponse(t *testing.T) {
 	defer rs.Close()
 	t.Setenv("ADMIN_SESSION_URL", rs.URL+"/api/admin/session")
 	t.Setenv("APP_ORIGINS", origin)
+	token := filepath.Join(t.TempDir(), "exchange_token")
+	if err := os.WriteFile(token, []byte("synthetic-browser-exchange"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("EXCHANGE_TOKEN_FILE", token)
 	cs := httptest.NewServer(Catalog(catalog))
 	defer cs.Close()
+	t.Setenv("EXCHANGE_CATALOG_URL", cs.URL)
+	handler, err := Exchange(t.Context(), exchangeTestPool(t), []string{origin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	xs := httptest.NewServer(handler)
+	defer xs.Close()
+	book, err := exchangexlsx.Export("tyre", []exchangexlsx.Row{{Values: map[string]string{"Артикул": "XLSX-BROWSER-01", "Название": "Шина для проверки обмена", "Цена": "1900", "Количество": "2"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture := filepath.Join(t.TempDir(), "tyres.xlsx")
+	if err = os.WriteFile(fixture, book, 0600); err != nil {
+		t.Fatal(err)
+	}
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
@@ -175,7 +196,7 @@ func TestBrowserLostResponse(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
 	// Child processes do not need DB credentials: they only talk HTTP.
-	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "CATALOG_PROXY_TARGET=" + cs.URL, "REQUESTS_PROXY_TARGET=" + rs.URL}
+	env := []string{"LANG=C.UTF-8", "EXCHANGE_PROXY_TARGET=" + xs.URL, "EXCHANGE_TEST_BOOK=" + fixture, "PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "CATALOG_PROXY_TARGET=" + cs.URL, "REQUESTS_PROXY_TARGET=" + rs.URL}
 	// Allow a user-local Chromium library/font installation in an older dev
 	// container; never pass the PostgreSQL environment to browser processes.
 	for _, key := range []string{"LD_LIBRARY_PATH", "FONTCONFIG_FILE"} {

@@ -17,8 +17,8 @@ import (
 var templates embed.FS
 
 var (
-	sampleRow  = regexp.MustCompile(`(?s)(<row r="2"[^>]*>)(.*?)</row>`)
-	cellStyle  = regexp.MustCompile(`<c r="([A-P])2" s="([0-9]+)"/>`)
+	sampleRow  = regexp.MustCompile(`(?s)(<row r="([0-9]+)"[^>]*>)(.*?)</row>`)
+	cellStyle  = regexp.MustCompile(`<c r="([A-P])[0-9]+" s="([0-9]+)"/>`)
 	lastRow    = regexp.MustCompile(`(A1:[OP]|[FI]2:[FI])2"`)
 	totalEnd   = regexp.MustCompile(`(:[AGHJ])2([),])`)
 	xlsxEscape = regexp.MustCompile(`(?i)_x[0-9a-f]{4}_`)
@@ -89,19 +89,25 @@ func Export(kind string, rows []Row) ([]byte, error) {
 }
 
 func productSheet(content, kind string, p profile, rows []Row, end string) (string, error) {
-	sample := sampleRow.FindStringSubmatch(content)
-	if len(sample) == 0 {
-		return "", fmt.Errorf("missing style row in %s template", kind)
+	samples := sampleRow.FindAllStringSubmatch(content, -1)
+	if len(samples) < 2 {
+		return "", fmt.Errorf("missing style rows in %s template", kind)
 	}
-	styles := make(map[byte]string)
-	for _, cell := range cellStyle.FindAllStringSubmatch(sample[2], -1) {
-		styles[cell[1][0]] = ` s="` + cell[2] + `"`
-	}
+	// Row 1 is the header. Reuse the original position's height and cell styles.
+	// Rows beyond the template inherit the first regular product row.
 	var data strings.Builder
 	for position, row := range rows {
 		number := position + 2
 		suffix := strconv.Itoa(number)
-		data.WriteString(strings.Replace(sample[1], `r="2"`, `r="`+suffix+`"`, 1))
+		sample := samples[1]
+		if position+1 < len(samples) {
+			sample = samples[position+1]
+		}
+		data.WriteString(strings.Replace(sample[1], `r="`+sample[2]+`"`, `r="`+suffix+`"`, 1))
+		styles := make(map[byte]string)
+		for _, cell := range cellStyle.FindAllStringSubmatch(sample[3], -1) {
+			styles[cell[1][0]] = ` s="` + cell[2] + `"`
+		}
 		for index, header := range p.headers {
 			column := byte('A' + index)
 			ref := string(column) + suffix
@@ -133,10 +139,15 @@ func productSheet(content, kind string, p profile, rows []Row, end string) (stri
 				}
 			}
 		}
+		if style := styles['P']; style != "" {
+			fmt.Fprintf(&data, `<c r="P%s"%s/>`, suffix, style)
+		}
 		data.WriteString("</row>")
 	}
-	content = lastRow.ReplaceAllString(content, "${1}"+end+`"`)
-	return strings.Replace(content, sample[0], data.String(), 1), nil
+	before, _, _ := strings.Cut(content, samples[1][0])
+	_, after, _ := strings.Cut(content, samples[len(samples)-1][0])
+	content = before + data.String() + after
+	return lastRow.ReplaceAllString(content, "${1}"+end+`"`), nil
 }
 
 func writeText(dst *strings.Builder, value string) {

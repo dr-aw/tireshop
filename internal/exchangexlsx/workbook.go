@@ -13,9 +13,10 @@ import (
 
 // Row holds worksheet coordinates, catalog cell values and any import diagnostic.
 type Row struct {
-	Number int
-	Values map[string]string
-	Error  string
+	Number       int
+	Values       map[string]string
+	Error        string
+	UncertainSKU bool
 }
 
 type profile struct {
@@ -132,6 +133,7 @@ func Parse(data []byte) (kind string, rows []Row, err error) {
 			if err != nil {
 				return "", nil, err
 			}
+			priorError := row.Error
 			if cellType == excelize.CellTypeError {
 				row.addError(ref + ": ошибка Excel " + raw)
 			} else if formula != "" {
@@ -142,6 +144,9 @@ func Parse(data []byte) (kind string, rows []Row, err error) {
 				} else {
 					value = calculated
 				}
+			}
+			if index == 0 && row.Error != priorError {
+				row.UncertainSKU = true
 			}
 			value = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(value)
 			if index == 0 {

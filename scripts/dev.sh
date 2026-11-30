@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run all three independently built programs for local development. Each API
+# Run the APIs and frontend for local development. Each API
 # still has its own entry point, port, restricted DB login and lifecycle.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -8,6 +8,7 @@ export ADMIN_LOCAL_HTTP=1
 mkdir -p build
 mise exec -- go build -o build/catalog ./cmd/catalog
 mise exec -- go build -o build/requests ./cmd/requests
+mise exec -- go build -o build/exchange ./cmd/exchange
 pids=()
 cleanup() {
   trap - EXIT
@@ -23,11 +24,13 @@ trap 'exit 143' TERM
 pids+=("$!")
 ./build/requests &
 pids+=("$!")
-# Fail before opening the UI if either service cannot start with its own login.
+./build/exchange &
+pids+=("$!")
+# Fail before opening the UI if any service cannot start with its own login.
 ready=false
 for attempt in {1..50}; do
-  kill -0 "${pids[0]}" "${pids[1]}" 2>/dev/null || exit 1
-  if curl -fsS http://127.0.0.1:8081/readyz >/dev/null 2>&1 && curl -fsS http://127.0.0.1:8082/readyz >/dev/null 2>&1; then
+  kill -0 "${pids[@]}" 2>/dev/null || exit 1
+  if curl -fsS http://127.0.0.1:8081/readyz >/dev/null 2>&1 && curl -fsS http://127.0.0.1:8082/readyz >/dev/null 2>&1 && curl -fsS http://127.0.0.1:8083/readyz >/dev/null 2>&1; then
     ready=true
     break
   fi

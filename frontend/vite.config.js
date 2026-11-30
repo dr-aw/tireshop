@@ -23,6 +23,8 @@ export default {
   server: {
     allowedHosts: ["dev"],
     proxy: {
+      "/api/admin/exchange":
+        process.env.EXCHANGE_PROXY_TARGET || "http://127.0.0.1:8083",
       "/api/admin/products":
         process.env.CATALOG_PROXY_TARGET || "http://127.0.0.1:8081",
       "/api/admin":

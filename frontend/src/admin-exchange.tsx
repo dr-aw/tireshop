@@ -27,8 +27,23 @@ type Preview = {
   selected: string[];
   revision: number;
   applied: boolean;
+  emptyBook?: boolean;
 };
-type Export = { id: string; tyre: string; wheel: string };
+type Job = Preview | { id: string; pending: true };
+async function awaitPreview(job: Job): Promise<Preview> {
+  while ("pending" in job) {
+    await new Promise((resolve) => window.setTimeout(resolve, 600));
+    job = await api<Job>(path(job.id));
+  }
+  return job;
+}
+type Export = {
+  id: string;
+  tyre: string;
+  wheel: string;
+  counts?: { tyre: number; wheel: number };
+  requestedAt?: string;
+};
 type Review = {
   id?: string;
   file?: string;
@@ -55,7 +70,7 @@ function formatValue(value: unknown) {
 
 function downloadLink(value: string) {
   const url = new URL(value, window.location.href);
-  if (url.protocol !== "https:" && url.origin !== window.location.origin) {
+  if (url.origin !== window.location.origin) {
     throw new Error("Сервер вернул недопустимую ссылку для скачивания");
   }
   return url.href;
@@ -120,7 +135,7 @@ export function AdminExchange({
   function restore(id: string) {
     operation("Загружаем сохранённый разбор…", async () => {
       setRevisit(true);
-      setPreview(await api<Preview>(path(id)));
+      setPreview(await awaitPreview(await api<Job>(path(id))));
     });
   }
 
@@ -170,6 +185,8 @@ export function AdminExchange({
 
   function mutate(action: "decisions" | "apply", keys?: string[]) {
     if (!preview) return;
+    if (action === "decisions" && keys)
+      setPreview({ ...preview, selected: keys });
     operation(
       action === "apply" ? "Применяем изменения…" : "Сохраняем выбор…",
       async () => {
@@ -188,7 +205,10 @@ export function AdminExchange({
           setConfirming(false);
           setUpdatedKeys([]);
         } catch (error) {
-          if (!(error instanceof APIError) || error.status !== 409) throw error;
+          if (!(error instanceof APIError) || error.status !== 409) {
+            setPreview(preview);
+            throw error;
+          }
           setConfirming(false);
           setMessage(
             "Сравнение устарело. Если обновление не загрузится, нажмите «Обновить разбор».",
@@ -241,13 +261,24 @@ export function AdminExchange({
         >
           Скачать весь каталог
         </button>
+        {exported?.requestedAt && (
+          <p>
+            Снимок на {new Date(exported.requestedAt).toLocaleString("ru-RU")}
+          </p>
+        )}
         {exported && (
           <ul>
             <li>
-              <a href={exported.tyre}>Скачать шины (.xlsx)</a>
+              <a href={exported.tyre} download="Каталог шин.xlsx">
+                Скачать шины (.xlsx)
+              </a>{" "}
+              {exported.counts && `· ${exported.counts.tyre} поз.`}
             </li>
             <li>
-              <a href={exported.wheel}>Скачать диски (.xlsx)</a>
+              <a href={exported.wheel} download="Каталог Диски.xlsx">
+                Скачать диски (.xlsx)
+              </a>{" "}
+              {exported.counts && `· ${exported.counts.wheel} поз.`}
             </li>
           </ul>
         )}
@@ -258,9 +289,9 @@ export function AdminExchange({
           event.preventDefault();
           if (!file || busy) return;
           operation(`Загружаем и проверяем ${file.name}…`, async () => {
-            const next = await api<Preview>("exchange/imports", "POST", file);
+            const next = await api<Job>("exchange/imports", "POST", file);
             resume.current = true;
-            setPreview(next);
+            setPreview(undefined);
             setConfirming(false);
             setUpdatedKeys([]);
             remember({
@@ -269,6 +300,7 @@ export function AdminExchange({
               filter: "all",
               query: "",
             });
+            setPreview(await awaitPreview(next));
           });
         }}
       >
@@ -285,6 +317,25 @@ export function AdminExchange({
         <button disabled={busy || !file}>Загрузить для проверки</button>
       </form>
       <div role="status">{activity || message}</div>
+      {!review.id && (
+        <button
+          disabled={busy}
+          onClick={() =>
+            operation("Ищем сохранённый разбор…", async () => {
+              const { id } = await api<{ id: string }>("exchange/imports");
+              if (!id) {
+                setMessage("Незавершённых разборов нет.");
+                return;
+              }
+              resume.current = true;
+              remember({ id, filter: "all", query: "" });
+              setPreview(await awaitPreview(await api<Job>(path(id))));
+            })
+          }
+        >
+          Продолжить последний разбор
+        </button>
+      )}
       {review.id && (
         <button disabled={busy} onClick={() => restore(review.id!)}>
           Обновить разбор
@@ -335,6 +386,24 @@ export function AdminExchange({
               }
             />
           </label>
+          {!preview.applied &&
+            !confirming &&
+            review.filter !== "all" &&
+            visible.some(actionable) && (
+              <button
+                disabled={busy}
+                onClick={() =>
+                  mutate("decisions", [
+                    ...new Set([
+                      ...selected,
+                      ...visible.filter(actionable).map((row) => row.key),
+                    ]),
+                  ])
+                }
+              >
+                Выбрать все по фильтру ({visible.filter(actionable).length})
+              </button>
+            )}
           <ul className="exchange-rows">
             {visible.map((row) => (
               <li
@@ -361,9 +430,7 @@ export function AdminExchange({
                   {row.status !== "error" && row.message && (
                     <p>{row.message}</p>
                   )}
-                  {row.status === "disable" && (
-                    <p>Отсутствует в файле. Доступен → Отключён.</p>
-                  )}
+
                   {row.changes.length > 0 && (
                     <dl className="exchange-changes">
                       {row.changes.map((change, index) => (
@@ -432,8 +499,8 @@ export function AdminExchange({
               </ul>
               {confirming && (
                 <>
-                  {rows.length > 0 &&
-                    rows.every((row) => row.status === "disable") && (
+                  {preview.emptyBook &&
+                    selectedRows.some((row) => row.status === "disable") && (
                       <p role="alert">
                         Книга без товарных строк. Подтвердите отключение
                         выбранных позиций ({selectedRows.length} из{" "}
@@ -457,8 +524,8 @@ export function AdminExchange({
           {!preview.applied && !confirming && (
             <div className="admin-card exchange-panel exchange-footer">
               <span>
-                К выбору ещё {eligible.length - selectedRows.length} · Выбрано{" "}
-                {selectedRows.length} · Требует разбора {counts.error}
+                Доступно для выбора {eligible.length - selectedRows.length} ·
+                Выбрано {selectedRows.length} · Требует разбора {counts.error}
               </span>
               <button
                 className="admin-primary"

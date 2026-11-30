@@ -41,7 +41,7 @@ func TestExportRoundTrip(t *testing.T) {
 				}
 				t.Cleanup(func() { book.Close() })
 				props, err := book.GetDocProps()
-				if err != nil || props.Creator != "openpyxl" || !reflect.DeepEqual(book.GetSheetList(), sheets) {
+				if err != nil || props.Creator != "gruztyres38.ru" || !reflect.DeepEqual(book.GetSheetList(), sheets) {
 					t.Fatalf("unexpected metadata: %v, %v, %v", props, book.GetSheetList(), err)
 				}
 				gotKind, got, err := Parse(data)
@@ -159,6 +159,38 @@ func TestOriginals(t *testing.T) {
 			exported, err := Export(kind, rows)
 			if err != nil {
 				t.Fatal(err)
+			}
+			source, err := excelize.OpenReader(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer source.Close()
+			output, err := excelize.OpenReader(bytes.NewReader(exported))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer output.Close()
+			sheet := profiles[kind].sheet
+			for _, row := range rows {
+				before, err := source.GetRowHeight(sheet, row.Number)
+				if err != nil {
+					t.Fatal(err)
+				}
+				after, err := output.GetRowHeight(sheet, row.Number)
+				if err != nil || before != after {
+					t.Fatalf("row %d height: %v -> %v (%v)", row.Number, before, after, err)
+				}
+				for col := 1; col <= len(profiles[kind].headers); col++ {
+					ref, _ := excelize.CoordinatesToCellName(col, row.Number)
+					a, err := source.GetCellStyle(sheet, ref)
+					if err != nil {
+						t.Fatal(err)
+					}
+					b, err := output.GetCellStyle(sheet, ref)
+					if err != nil || a != b {
+						t.Fatalf("style %s: %d -> %d (%v)", ref, a, b, err)
+					}
+				}
 			}
 			_, roundTrip, err := Parse(exported)
 			if err != nil || len(roundTrip) != len(rows) {
