@@ -27,6 +27,26 @@ jobs:
           SITE_ORIGIN: ${{ vars.SITE_ORIGIN }}
           VITE_MEDIA_BASE_URL: ${{ vars.VITE_MEDIA_BASE_URL }}
         run: bash scripts/timeweb-static-build.sh
+      - name: Archive the storefront build
+        id: archive
+        run: |
+          set -euo pipefail
+          test -s frontend/dist/index.html
+          test -s frontend/dist/publication.json
+          release_dir="$RUNNER_TEMP/storefront-release"
+          mkdir -p "$release_dir"
+          tar -czf "$release_dir/storefront.tar.gz" -C frontend/dist .
+          cd "$release_dir"
+          sha256sum storefront.tar.gz > storefront.tar.gz.sha256
+          read -r checksum _ < storefront.tar.gz.sha256
+          printf 'checksum=%s\n' "$checksum" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: release
+        with:
+          name: storefront-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/storefront-release/
+          if-no-files-found: error
+          retention-days: 30
       - name: Publish storefront
         env:
           BUCKET: ${{ vars.YANDEX_STATIC_BUCKET }}
@@ -42,3 +62,15 @@ jobs:
           # Publish assets before HTML that may reference their new filenames.
           aws s3 sync frontend/dist/ "s3://${BUCKET}/" --exclude '*.html' --no-progress
           aws s3 sync frontend/dist/ "s3://${BUCKET}/" --exclude '*' --include '*.html' --no-progress
+      - name: Record storefront publication
+        env:
+          ARCHIVE_URL: ${{ steps.release.outputs.artifact-url }}
+          ARCHIVE_SHA256: ${{ steps.archive.outputs.checksum }}
+        run: |
+          snapshot=$(jq -er '.snapshot' frontend/dist/publication.json)
+          {
+            printf 'Storefront published\n\n'
+            printf -- '- Git commit: `%s`\n' "$GITHUB_SHA"
+            printf -- '- Catalog snapshot: `%s`\n' "$snapshot"
+            printf -- '- [Storefront archive](%s), SHA-256: `%s`\n' "$ARCHIVE_URL" "$ARCHIVE_SHA256"
+          } >> "$GITHUB_STEP_SUMMARY"

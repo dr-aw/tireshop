@@ -252,6 +252,7 @@ jobs:
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           repository="ghcr.io/${GITHUB_REPOSITORY,,}"
+          declare -A published
           for service in catalog requests; do
             image="$repository/$service:$GITHUB_SHA"
             docker build --platform linux/amd64 --build-arg SERVICE="$service" \
@@ -260,5 +261,17 @@ jobs:
               -f deploy/api.Dockerfile -t "$image" release/build
             docker push "$image"
             digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image")
+            [[ "$digest" == "$repository/$service@sha256:"* && "${digest##*@sha256:}" =~ ^[a-f0-9]{64}$ ]]
+            published[$service]=$digest
             printf '%s: `%s`\n\n' "$service" "$digest" >> "$GITHUB_STEP_SUMMARY"
           done
+          jq -n --arg commit "$GITHUB_SHA" \
+            --arg catalog "${published[catalog]}" --arg requests "${published[requests]}" \
+            '{schema_version: 1, commit: $commit, images: {catalog: $catalog, requests: $requests}}' \
+            > "$RUNNER_TEMP/api-release.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: api-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/api-release.json
+          if-no-files-found: error
+          retention-days: 30

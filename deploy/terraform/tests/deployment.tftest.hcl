@@ -28,8 +28,8 @@ run "deployment_uses_pinned_images" {
     }
   }
   assert {
-    condition     = length(google_cloud_run_v2_service.api) == 2
-    error_message = "A complete release requires both independent API services."
+    condition     = output.service_images == var.images
+    error_message = "The release output must report both configured image digests."
   }
   assert {
     condition = anytrue([

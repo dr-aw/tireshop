@@ -196,3 +196,7 @@ output "registry" {
 output "service_urls" {
   value = { for name, service in google_cloud_run_v2_service.api : name => service.uri }
 }
+output "service_images" {
+  description = "Digest-pinned image references from the Cloud Run service templates."
+  value       = tomap({ for name, service in google_cloud_run_v2_service.api : name => service.template[0].containers[0].image })
+}

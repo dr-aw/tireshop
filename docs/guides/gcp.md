@@ -102,12 +102,13 @@ Aiven остаётся публичным TLS endpoint. Cloud Run по умол�
 
 ## 3. Скопировать выбранные образы в Artifact Registry
 
-После успешного CI взять по одному GHCR reference с digest для каждого API.
+После успешного CI взять GHCR references с digest из `api-release.json`
+или из job summary. Сохрани действующий digest для сервиса, который не обновляется.
 Никакой новой сборки не требуется. Пример для каталога, повторить для заявок:
 
 ```bash
 gcloud auth configure-docker asia-southeast1-docker.pkg.dev
-# Заменить OWNER/REPO и DIGEST; SHA — тот же commit для обоих сервисов.
+# Заменить OWNER/REPO, DIGEST и SHA из манифеста выбранного образа.
 docker pull ghcr.io/OWNER/REPO/catalog@sha256:DIGEST
 docker tag ghcr.io/OWNER/REPO/catalog@sha256:DIGEST \
   asia-southeast1-docker.pkg.dev/tireshop-513806/tireshop/catalog:SHA
@@ -136,6 +137,7 @@ images = {
 mise exec -- terraform -chdir=deploy/terraform plan -var-file=production.tfvars -out=release.tfplan
 mise exec -- terraform -chdir=deploy/terraform apply release.tfplan
 mise exec -- terraform -chdir=deploy/terraform output service_urls
+mise exec -- terraform -chdir=deploy/terraform output -json service_images
 ```
 
 Cloud Run: request-based CPU, минимум 0, максимум 2 экземпляра в ревизии,
@@ -169,6 +171,28 @@ Frontend должен обращаться к `/api` на собственном
 Справка: [Cloud Run secrets](https://docs.cloud.google.com/run/docs/configuring/services/secrets),
 [Terraform resource](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/cloud_run_v2_service),
 [Aiven TLS](https://aiven.io/docs/platform/concepts/tls-ssl-certificates).
+
+## Автоматизация деплоя из GitHub
+
+Деплой может выполнять отдельный workflow GitHub Actions. Он берёт
+`api-release.json` из выбранного успешного запуска CI в main и сверяет
+`commit` с SHA этого запуска. Затем копирует выбранные образы из GHCR по
+digest в Artifact Registry, получает digest из реестра назначения и передаёт
+Terraform полный объект `images`. Для неизменившихся сервисов в этом объекте
+используются действующие ссылки. Terraform передаёт их Cloud Run, который
+загружает образы из Artifact Registry.
+
+Для подключения workflow потребуется Workload Identity Federation с доступом
+из доверенного репозитория и ветки, права на запись в Artifact Registry
+и права на ресурсы из Terraform-плана. Существующий Terraform state нужно
+перенести в общий backend с блокировкой, например GCS. Настрой одну очередь
+выкладки на окружение, затем проверь `plan` без `apply`. Перед обновлением API
+подтверди готовность схем. После `apply` проверь сервисы и запиши развёрнутые
+digest из `service_images`. Для отката выбери прежние digest и проверь
+совместимость образов с текущей схемой.
+
+[Федерация для GitHub Actions](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines) ·
+[Terraform backend GCS](https://developer.hashicorp.com/terraform/language/backend/gcs).
 
 ## Подготовка пустой Aiven: ручная процедура
 
