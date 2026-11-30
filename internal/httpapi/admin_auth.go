@@ -28,12 +28,16 @@ type adminGate struct {
 }
 
 func adminBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	return adminJSONBody(w, r, v, 64<<10)
+}
+
+func adminJSONBody(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
 		fail(w, 415, "json_required", "Ожидается JSON")
 		return false
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		fail(w, 413, "body_limit", "Слишком большой запрос")
 		return false
