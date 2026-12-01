@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { CatalogFilters, type FilterValues } from "./catalog-filters";
+import { storefrontAPIParams } from "./storefront-selection-state";
 
 type Option = {
   value: string;
@@ -42,7 +43,7 @@ export function StorefrontSelection({
   values: FilterValues;
   apply: (v: FilterValues) => void;
 }) {
-  const params = new URLSearchParams(values);
+  const params = storefrontAPIParams(values);
   for (const key of ["page", "sort", "direction"]) params.delete(key);
   params.sort();
   const query = params.toString();

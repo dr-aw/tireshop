@@ -7,8 +7,8 @@ test("HTML contains crawlable catalog and real error status without JS", async (
   const page = await context.newPage();
   await page.goto("/");
   await expect(page.locator(".product")).toHaveCount(24);
-  await page.getByRole("link", { name: "Далее →" }).click();
-  await expect(page.locator(".product")).toHaveCount(6);
+  await expect(page.getByText("В наличии: 0", { exact: false })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Далее →" })).toHaveCount(0);
   await page.locator(".product h3 a").first().click();
   await expect(page.locator("h1")).toContainText("Синтетический");
   const missing = await request.get("/missing");
@@ -19,6 +19,28 @@ test("HTML contains crawlable catalog and real error status without JS", async (
   expect(sitemap).not.toContain("/cart/");
   expect(sitemap).toContain("/products/");
   await context.close();
+});
+test("stock filter defaults on and restores the explicit opt-out", async ({
+  page,
+}) => {
+  const requests = [];
+  await page.route(/\/api\/products\?/, (route) => {
+    requests.push(new URL(route.request().url()).searchParams.get("in_stock"));
+    return route.fulfill({ json: { items: [], total: 0 } });
+  });
+  await page.goto("/");
+  const stock = page.getByRole("checkbox", { name: "Только в наличии" });
+  await expect(stock).toBeChecked();
+  await expect.poll(() => requests.at(-1)).toBe("true");
+  await stock.uncheck();
+  await page.getByRole("button", { name: "Применить", exact: true }).click();
+  await expect(page).toHaveURL(/in_stock=false/);
+  await expect.poll(() => requests.at(-1)).toBeNull();
+  await page.reload();
+  await expect(stock).not.toBeChecked();
+  await page.getByRole("button", { name: "Сбросить фильтры" }).click();
+  await expect(stock).toBeChecked();
+  await expect.poll(() => requests.at(-1)).toBe("true");
 });
 test("hydration preserves content, updates offers, cart persists across pages", async ({
   page,

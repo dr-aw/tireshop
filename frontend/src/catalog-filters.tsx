@@ -151,6 +151,7 @@ export function CatalogFilters({
       const value = data.get(key);
       if (typeof value === "string" && value.trim()) next[key] = value.trim();
     }
+    if (storefront && !data.has("in_stock")) next.in_stock = "false";
     apply(next);
   }
   function range(key: string, label: string, max: number, step = "1") {

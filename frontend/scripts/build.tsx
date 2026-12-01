@@ -173,7 +173,9 @@ const products: Product[] = [...snap.items].sort(
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
 );
 for (const [kind, { heading, description }] of Object.entries(catalogPages)) {
-  const items = products.filter((p) => !kind || p.details?.kind === kind);
+  const items = products.filter(
+    (p) => (p.stock ?? 0) > 0 && (!kind || p.details?.kind === kind),
+  );
   for (let n = 1; n <= Math.max(1, Math.ceil(items.length / 24)); n++) {
     await page(
       {
