@@ -45,10 +45,11 @@ description = "Check shell syntax, including CI and container setup"
 run = "for script in scripts/*.sh .github/scripts/*.sh .devcontainer/*.sh; do bash -n \"$script\" || exit; done"
 
 [tasks."db:lint"]
-description = "Validate both migration histories"
+description = "Validate service migration histories"
 run = '''
 goose -env none -dir migrations/catalog validate
 goose -env none -dir migrations/requests validate
+goose -env none -dir migrations/exchange validate
 '''
 
 [tasks."frontend:lint"]
@@ -64,7 +65,7 @@ depends = ["backend:build", "frontend:build"]
 
 [tasks."backend:build"]
 description = "Build independent Go APIs"
-run = "mkdir -p build && go build -o build/catalog ./cmd/catalog && go build -o build/requests ./cmd/requests"
+run = "mkdir -p build && go build -o build/catalog ./cmd/catalog && go build -o build/requests ./cmd/requests && go build -o build/exchange ./cmd/exchange"
 
 [tasks."test:integration"]
 description = "Test PostgreSQL storage in a new temporary local database, then remove it"
@@ -75,7 +76,7 @@ description = "Provision local database roles and empty schemas for migrations"
 run = "bash scripts/db-bootstrap.sh"
 
 [tasks."db:migrate"]
-description = "Apply catalog and requests SQL migrations to local PostgreSQL"
+description = "Apply service SQL migrations to local PostgreSQL"
 run = "bash scripts/db-migrate.sh"
 
 [tasks."frontend:install"]
@@ -91,7 +92,7 @@ description = "Insert synthetic dev products without resetting existing data"
 run = "bash scripts/seed-dev.sh"
 
 [tasks.dev]
-description = "Run local catalog, requests API and Vite"
+description = "Run local catalog, requests, exchange and Vite"
 run = "bash scripts/dev.sh"
 
 [tasks."admin:user"]

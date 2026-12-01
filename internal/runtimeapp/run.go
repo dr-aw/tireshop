@@ -22,7 +22,7 @@ import (
 // Run owns the server and pool lifetime. Runtime logins inherit only their
 // business role; migrations are never executed by the serving process.
 func Run(service string) error {
-	if service != "catalog" && service != "requests" {
+	if service != "catalog" && service != "requests" && service != "exchange" {
 		return errors.New("unknown service")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -47,12 +47,23 @@ func Run(service string) error {
 	addr := "127.0.0.1:8081"
 	if service == "catalog" {
 		handler = httpapi.Catalog(pool)
+	} else if service == "exchange" {
+		addr = "127.0.0.1:8083"
+		handler, err = httpapi.Exchange(ctx, pool, strings.Split(env("APP_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"), ","))
+		if err != nil {
+			return err
+		}
 	} else {
 		addr = "127.0.0.1:8082"
 		handler = httpapi.Requests(pool, strings.Split(env("APP_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"), ","))
 	}
 	server := &http.Server{Addr: env("HTTP_ADDR", addr), Handler: handler, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
+
+	if service == "exchange" {
+		server.ReadTimeout = 60 * time.Second
+		server.WriteTimeout = 90 * time.Second
+	}
 
 	// buffered to avoid goroutine leak if shutdown is immediate
 	finished := make(chan error, 1)

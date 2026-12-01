@@ -1,0 +1,184 @@
+.admin-exchange {
+  margin-top: 24px;
+  overflow-wrap: anywhere;
+}
+.exchange-panel {
+  padding: 16px;
+  margin: 12px 0;
+}
+.exchange-filters,
+.exchange-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.admin-exchange {
+  --exchange-ink: #435166;
+  --exchange-tint: #edf0f4;
+}
+.exchange-add {
+  --exchange-ink: #17603a;
+  --exchange-tint: #dff5e7;
+}
+.exchange-update {
+  --exchange-ink: #705500;
+  --exchange-tint: #fff1ab;
+}
+.exchange-disable {
+  --exchange-ink: #982532;
+  --exchange-tint: #ffe2e4;
+}
+.exchange-error {
+  --exchange-ink: #65398a;
+  --exchange-tint: #f0e6fa;
+}
+.administrator .admin-exchange .exchange-filters button,
+.exchange-badge {
+  background: var(--exchange-tint);
+  color: var(--exchange-ink);
+  border-radius: 6px;
+  font-weight: 600;
+}
+.administrator .admin-exchange .exchange-filters button {
+  border: 1px solid transparent;
+  padding: 6px 10px;
+}
+.administrator .admin-exchange .exchange-filters [aria-pressed="true"] {
+  color: white;
+  background: var(--exchange-ink);
+  border-color: currentColor;
+}
+.exchange-rows {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+.administrator .exchange-select-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.administrator .admin-exchange .exchange-rows > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 8px;
+  margin: 0;
+  padding: 3px 10px;
+  border-inline-start: 4px solid var(--exchange-ink);
+}
+.administrator .exchange-rows details {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.exchange-rows summary {
+  min-height: 42px;
+  padding: 9px 0;
+  font-weight: 600;
+}
+.exchange-badge,
+.exchange-fields > span {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 0.83rem;
+}
+.exchange-sku {
+  font-weight: normal;
+}
+.exchange-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.exchange-fields > span {
+  border-radius: 4px;
+  background: var(--exchange-tint);
+  color: var(--exchange-ink);
+  font-weight: normal;
+}
+.administrator .exchange-rows .admin-check {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 6px 9px;
+  cursor: pointer;
+  margin: 0;
+}
+.administrator .exchange-rows .admin-check input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  cursor: inherit;
+}
+.exchange-rows > li > p {
+  grid-column: 1 / -1;
+  margin: 0 0 6px;
+}
+.exchange-rows summary:focus-visible,
+.admin-exchange a:focus-visible {
+  outline: 3px solid #3973c6;
+  outline-offset: 2px;
+}
+.exchange-new-fields {
+  margin: 2px 0 10px;
+}
+.exchange-new-fields > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 0;
+}
+.exchange-new-fields dt {
+  font-weight: 600;
+}
+.exchange-new-fields dd {
+  flex: 1;
+  margin: 0;
+  white-space: pre-wrap;
+}
+.exchange-new-fields dd::before {
+  content: "— ";
+}
+.exchange-changes > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.exchange-changes dd {
+  margin: 0;
+  padding: 8px;
+  background: #f4f5f7;
+  color: #20242c;
+  white-space: pre-wrap;
+}
+.exchange-changes dd strong {
+  display: block;
+}
+.exchange-update .exchange-changes dd:last-child {
+  background: var(--exchange-tint);
+}
+.exchange-disable .exchange-changes dd:last-child {
+  background: #fce6e8;
+}
+.exchange-footer {
+  position: sticky;
+  bottom: 0;
+  justify-content: space-between;
+}
+@media (max-width: 600px) {
+  .administrator .exchange-rows .admin-check {
+    font-size: 0;
+    justify-content: center;
+  }
+  .exchange-changes > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-exchange input[type="file"] {
+    width: 100%;
+  }
+}

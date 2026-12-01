@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Provision separate LOGIN accounts; API processes never receive the admin
-# password. Run inside dev after mounting the two runtime Compose secrets.
+# password. Run inside dev after mounting the runtime Compose secrets.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/local-db-env.sh
-for service in catalog requests; do
+for service in catalog requests exchange; do
   password_file="/run/secrets/${service}_password"
   if [[ ! -r "$password_file" || ! -s "$password_file" ]]; then
     echo 'Runtime Compose secrets are missing. Create/mount them from the host first.' >&2
     exit 1
   fi
 done
-for service in catalog requests; do
+for service in catalog requests exchange; do
   runtime_role="${PGDATABASE}_${service}_login"
   psql -X -q -v ON_ERROR_STOP=1 -v login="$runtime_role" -v runtime="${PGDATABASE}_${service}" <<'SQL'
 SELECT format('CREATE ROLE %I LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE', :'login')
