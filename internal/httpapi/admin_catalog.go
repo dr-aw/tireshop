@@ -67,6 +67,7 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 			next(w, r)
 		}
 	}
+	registerExchange(mux, pool, protect)
 	mux.HandleFunc("GET /api/admin/products", protect(func(w http.ResponseWriter, r *http.Request) {
 
 		query, err := parseCatalogQuery(r.URL.Query(), true)
@@ -134,6 +135,10 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 					adminError(w, e)
 					return false
 				}
+			}
+			if e := tx.QueryRow(r.Context(), "SELECT version FROM catalog.products WHERE product_id=$1", id).Scan(&p.Version); e != nil {
+				adminError(w, e)
+				return false
 			}
 			if e := tx.Commit(r.Context()); e != nil {
 				adminError(w, e)

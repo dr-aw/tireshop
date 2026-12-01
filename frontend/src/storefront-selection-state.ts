@@ -7,6 +7,7 @@ import {
 export const selectionKeys = ["diameter", "radius", "tyre_size"];
 export function cleanStorefrontFilters(values: FilterValues): FilterValues {
   const next = cleanCategoryFilters(values);
+  next.in_stock = values.in_stock === "false" ? "false" : "true";
   // The shared admin cleaner still treats diameter as a wheel editor field.
   if (values.diameter) next.diameter = values.diameter;
   const allowed = new Set([
@@ -38,6 +39,11 @@ export function cleanStorefrontFilters(values: FilterValues): FilterValues {
   if (next.diameter && Number.isFinite(Number(next.diameter)))
     next.diameter = String(Number(next.diameter));
   return next;
+}
+export function storefrontAPIParams(values: FilterValues): URLSearchParams {
+  const params = new URLSearchParams(values);
+  if (values.in_stock === "false") params.delete("in_stock");
+  return params;
 }
 export function changeStorefrontKind(
   values: FilterValues,

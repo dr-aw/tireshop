@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import "./administrator.css";
+import { api, APIError } from "./admin-api";
+import { AdminExchange } from "./admin-exchange";
 import { ThemeToggle } from "./theme-toggle";
 import { displayPhone, phoneNumber } from "./phone";
 import {
@@ -73,36 +75,6 @@ const money = (n: number) =>
     maximumFractionDigits: 0,
   }).format(n);
 const date = (s: string) => new Date(s).toLocaleString("ru-RU");
-class APIError extends Error {
-  constructor(
-    message: string,
-    public status: number,
-    public code?: string,
-  ) {
-    super(message);
-  }
-}
-async function api<T>(
-  path: string,
-  method = "GET",
-  body?: unknown,
-): Promise<T> {
-  const response = await fetch(`/api/admin/${path}`, {
-    method,
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json", "X-Admin-Request": "1" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await response.json();
-  if (!response.ok)
-    throw new APIError(
-      data.error?.message || "Не удалось выполнить запрос",
-      response.status,
-      data.error?.code,
-    );
-  return data;
-}
-
 export function Administrator() {
   const [user, setUser] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
@@ -346,6 +318,18 @@ export function Administrator() {
                 Каталог и остатки
               </button>
               <button
+                aria-pressed={tab === "exchange"}
+                disabled={busy}
+                onClick={() => {
+                  setError("");
+                  setNotice("");
+                  setTab("exchange");
+                }}
+              >
+                Обмен XLSX
+              </button>
+              <button
+                hidden={tab === "exchange"}
                 className="admin-refresh"
                 disabled={busy}
                 onClick={() =>
@@ -359,7 +343,10 @@ export function Administrator() {
                 <span aria-hidden="true">⟳</span> Обновить данные
               </button>
             </nav>
-            <div className="admin-heading">
+            {tab === "exchange" && (
+              <AdminExchange key={user} user={user} busy={busy} run={run} />
+            )}
+            <div className="admin-heading" hidden={tab === "exchange"}>
               <div>
                 <h1>
                   {tab === "requests"
@@ -446,7 +433,7 @@ export function Administrator() {
             )}
             <div
               className="admin-card admin-table-wrap"
-              hidden={!!detail || !!product}
+              hidden={!!detail || !!product || tab === "exchange"}
             >
               <table>
                 <thead>
@@ -542,7 +529,10 @@ export function Administrator() {
                 <p className="admin-empty">Записей пока нет</p>
               )}
             </div>
-            <div className="admin-pagination" hidden={!!detail || !!product}>
+            <div
+              className="admin-pagination"
+              hidden={!!detail || !!product || tab === "exchange"}
+            >
               <button
                 disabled={busy || offset === 0}
                 onClick={() => void run(() => load(tab, offset - 50))}

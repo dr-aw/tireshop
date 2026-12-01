@@ -15,7 +15,7 @@ import (
 
 // Production is explicit. Local tooling retains its independent local-only guards.
 func databaseConfig(service string) (*pgxpool.Config, error) {
-	if service != "catalog" && service != "requests" {
+	if service != "catalog" && service != "requests" && service != "exchange" {
 		return nil, errors.New("unknown service")
 	}
 	mode := env("APP_ENV", "development")
@@ -40,7 +40,7 @@ func databaseConfig(service string) (*pgxpool.Config, error) {
 		if os.Getenv("ADMIN_LOCAL_HTTP") == "1" {
 			return nil, errors.New("production requires secure admin cookies")
 		}
-		if service == "requests" {
+		if service == "requests" || service == "exchange" {
 			origins := strings.Split(os.Getenv("APP_ORIGINS"), ",")
 			for _, origin := range origins {
 				u, e := url.Parse(origin)

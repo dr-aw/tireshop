@@ -18,6 +18,8 @@ services:
     environment:
       PGHOST: postgres
       PGPORT: "5432"
+      EXCHANGE_TOKEN_FILE: /run/secrets/exchange_token
+      EXCHANGE_PASSWORD_FILE: /run/secrets/exchange_password
       PGUSER: tireshop
       PGDATABASE: tireshop_dev
       PGPASSWORD_FILE: /run/secrets/postgres_password
@@ -26,6 +28,8 @@ services:
       - postgres_password
       - catalog_password
       - requests_password
+      - exchange_password
+      - exchange_token
 
     volumes:
       - type: bind
@@ -75,3 +79,7 @@ secrets:
     file: ${CATALOG_PASSWORD_PATH:-../tireshop-secrets/catalog_password}
   requests_password:
     file: ${REQUESTS_PASSWORD_PATH:-../tireshop-secrets/requests_password}
+  exchange_password:
+    file: ${EXCHANGE_PASSWORD_PATH:-../tireshop-secrets/exchange_password}
+  exchange_token:
+    file: ${EXCHANGE_TOKEN_PATH:-../tireshop-secrets/exchange_token}

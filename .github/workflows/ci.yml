@@ -184,6 +184,7 @@ jobs:
           mkdir -p build
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -trimpath -o build/catalog ./cmd/catalog
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -trimpath -o build/requests ./cmd/requests
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -trimpath -o build/exchange ./cmd/exchange
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: needs.repository.outputs.backend == 'true'
         with:
@@ -191,6 +192,7 @@ jobs:
           path: |
             build/catalog
             build/requests
+            build/exchange
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -253,7 +255,7 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           repository="ghcr.io/${GITHUB_REPOSITORY,,}"
           declare -A published
-          for service in catalog requests; do
+          for service in catalog requests exchange; do
             image="$repository/$service:$GITHUB_SHA"
             docker build --platform linux/amd64 --build-arg SERVICE="$service" \
               --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
@@ -266,8 +268,8 @@ jobs:
             printf '%s: `%s`\n\n' "$service" "$digest" >> "$GITHUB_STEP_SUMMARY"
           done
           jq -n --arg commit "$GITHUB_SHA" \
-            --arg catalog "${published[catalog]}" --arg requests "${published[requests]}" \
-            '{schema_version: 1, commit: $commit, images: {catalog: $catalog, requests: $requests}}' \
+            --arg catalog "${published[catalog]}" --arg requests "${published[requests]}" --arg exchange "${published[exchange]}" \
+            '{schema_version: 1, commit: $commit, images: {catalog: $catalog, requests: $requests}, exchange_image: $exchange}' \
             > "$RUNNER_TEMP/api-release.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

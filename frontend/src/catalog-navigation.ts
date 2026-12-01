@@ -8,6 +8,7 @@ import {
 import {
   cleanStorefrontFilters,
   selectionKeys,
+  storefrontAPIParams,
 } from "./storefront-selection-state";
 const keys = new Set([
   ...selectionKeys,
@@ -29,7 +30,7 @@ function read(defaults: FilterValues = {}): FilterValues {
 }
 export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
   const [values, setValues] = useState(() =>
-    live ? read(defaults) : defaults,
+    live ? read(defaults) : cleanStorefrontFilters(defaults),
   );
   useEffect(() => {
     const restore = () => setValues(read(routeFilters(location.pathname)));
@@ -44,7 +45,10 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
     )
       return;
     const filtered = Object.keys(values).some(
-      (k) => !["kind", "page"].includes(k) && values[k],
+      (k) =>
+        !["kind", "page"].includes(k) &&
+        values[k] &&
+        !(k === "in_stock" && values[k] === "true"),
     );
     let tag = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if (filtered) {
@@ -73,7 +77,8 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
   function navigate(next: FilterValues, page = 1) {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(cleanStorefrontFilters(next)))
-      if (key !== "page" && value) params.set(key, value);
+      if (key !== "page" && value && !(key === "in_stock" && value === "true"))
+        params.set(key, value);
     if (page > 1) params.set("page", String(page));
     const query = params.toString();
     history.pushState(null, "", `/${query ? `?${query}` : ""}#catalog`);
@@ -82,7 +87,7 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
   const rawPage = Number(values.page || 1);
   const page =
     Number.isInteger(rawPage) && rawPage > 0 && rawPage <= 4167 ? rawPage : 1;
-  const params = new URLSearchParams(values);
+  const params = storefrontAPIParams(values);
   params.delete("page");
   params.set("limit", "24");
   params.set("offset", String((page - 1) * 24));

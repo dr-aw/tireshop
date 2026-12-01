@@ -385,20 +385,56 @@ gcloud iam workload-identity-pools providers describe "$provider" \
 | Приватный бакет Terraform state | `roles/storage.objectAdmin` для state и блокировки |
 | Artifact Registry `tireshop` в `asia-southeast1` | `roles/artifactregistry.writer` |
 | Оба Cloud Run сервиса в `europe-west4` | `roles/run.developer` |
-| Runtime-аккаунты `tireshop-catalog` и `tireshop-requests` | `roles/iam.serviceAccountUser` для deploy и `roles/iam.serviceAccountViewer` для refresh |
-| Проект GCP | `roles/serviceusage.serviceUsageViewer` |
+| Runtime-аккаунты `tireshop-catalog` и `tireshop-requests` | `roles/iam.serviceAccountUser` для `iam.serviceAccounts.get` при refresh и `iam.serviceAccounts.actAs` при deploy |
+| Проект GCP | `roles/serviceusage.serviceUsageViewer` для списка API и `roles/browser` для чтения метаданных проекта |
 | Три секрета `tireshop-catalog`, `tireshop-requests` и `tireshop-ca` | `roles/secretmanager.viewer` для чтения метаданных и IAM |
 | Бакет фотографий, если он есть в state | Custom role с `storage.buckets.get` и `storage.buckets.getIamPolicy` на этом бакете |
 
-Для бакета фотографий можно создать роль и привязать её так:
+Перед чтением списка API провайдер Google вызывает Cloud Resource Manager
+`projects.get`. Если в логе `google_project_service` возвращает 403 при
+наличии Service Usage Viewer, проверь право `resourcemanager.projects.get`
+у учётки деплоя. [Права роли Browser](https://docs.cloud.google.com/iam/docs/roles-permissions/browser).
+
+Выдать эти права на конкретные ресурсы можно из Cloud Shell. Подставь в
+`state_bucket` имя своего бакета Terraform state:
 
 ```bash
-gcloud iam roles create tireshopMediaMetadataReader --project="$project" \
-  --title='Tireshop media metadata reader' \
-  --permissions=storage.buckets.get,storage.buckets.getIamPolicy
+state_bucket='ИМЯ_БАКЕТА_STATE'
+member="serviceAccount:$deploy_sa"
+
+for role in roles/serviceusage.serviceUsageViewer roles/browser; do
+  gcloud projects add-iam-policy-binding "$project" \
+    --member="$member" --role="$role" --condition=None
+done
+gcloud storage buckets add-iam-policy-binding "gs://$state_bucket" \
+  --member="$member" --role=roles/storage.objectAdmin --condition=None
+gcloud artifacts repositories add-iam-policy-binding tireshop \
+  --project="$project" --location=asia-southeast1 \
+  --member="$member" --role=roles/artifactregistry.writer --condition=None
+for service in catalog requests; do
+  gcloud iam service-accounts add-iam-policy-binding "tireshop-$service@$project.iam.gserviceaccount.com" \
+    --project="$project" --member="$member" --role=roles/iam.serviceAccountUser --condition=None
+  gcloud run services add-iam-policy-binding "tireshop-$service" \
+    --project="$project" --region=europe-west4 \
+    --member="$member" --role=roles/run.developer --condition=None
+done
+for secret in tireshop-catalog tireshop-requests tireshop-ca; do
+  gcloud secrets add-iam-policy-binding "$secret" \
+    --project="$project" --member="$member" --role=roles/secretmanager.viewer --condition=None
+done
+```
+
+Если Terraform управляет бакетом фотографий, создай роль для чтения его
+метаданных и IAM. Если эта роль уже создана, достаточно привязки:
+
+```bash
+if ! gcloud iam roles describe tireshopMediaMetadataReader --project="$project" >/dev/null 2>&1; then
+  gcloud iam roles create tireshopMediaMetadataReader --project="$project" \
+    --title='Tireshop media metadata reader' \
+    --permissions=storage.buckets.get,storage.buckets.getIamPolicy
+fi
 gcloud storage buckets add-iam-policy-binding "gs://$project-product-media" \
-  --member="serviceAccount:$deploy_sa" \
-  --role="projects/$project/roles/tireshopMediaMetadataReader"
+  --member="$member" --role="projects/$project/roles/tireshopMediaMetadataReader" --condition=None
 ```
 
 Добавь в **Settings → Environments → production → Environment variables**:
