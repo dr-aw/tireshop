@@ -9,6 +9,11 @@ services:
 
     environment:
       MISE_ENV: agent
+      CLAUDE_CONFIG_DIR: /home/vscode/.claude
+      DISABLE_AUTOUPDATER: "1"
+
+    secrets:
+      - tokscale_token
 
     entrypoint: ["/usr/local/bin/tireshop-bootstrap"]
     # Foreground serve prints pairing credentials to stdout.
@@ -44,9 +49,15 @@ services:
       - agent_codex:/home/vscode/.codex
       - agent_t3:/home/vscode/.t3
       - agent_gemini:/home/vscode/.gemini
+      - agent_claude:/home/vscode/.claude
 
 volumes:
   agent_tools:
   agent_codex:
   agent_t3:
   agent_gemini:
+  agent_claude:
+
+secrets:
+  tokscale_token:
+    file: ${TOKSCALE_TOKEN_PATH:-../tireshop-secrets/tokscale_token}

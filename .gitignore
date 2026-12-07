@@ -40,3 +40,4 @@ gha-creds-*.json
 crash.log
 /frontend/dist-next/
 /frontend/dist-previous/
+.aliases

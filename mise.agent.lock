@@ -37,6 +37,15 @@ checksum = "sha256:8391d67757496bfd14893eca6cbf0c96994bf2627566ff1f018f70600c9ef
 url = "https://github.com/openai/codex/releases/download/rust-v0.171.0/codex-package-x86_64-unknown-linux-musl.tar.gz"
 url_api = "https://api.github.com/repos/openai/codex/releases/assets/769869089"
 
+[[tools."npm:@anthropic-ai/claude-code"]]
+version = "2.1.336"
+aube = { path = ".mise/locks/mise.agent/npm-anthropic-ai-claude-code/2.1.336~c130a719", digest = "sha256:b8a7ee5e7ee88657b1fd973a344595fa713c47a6e1820b3024586038b8414069" }
+backend = "npm:@anthropic-ai/claude-code"
+specifiers = ["2.1.336"]
+
+[tools."npm:@anthropic-ai/claude-code".options]
+allow_builds = '["@anthropic-ai/claude-code"]'
+
 [[tools."npm:@google/gemini-cli"]]
 version = "0.71.1"
 aube = { path = ".mise/locks/mise.agent/npm-google-gemini-cli/0.71.1", digest = "sha256:576399ff17436a2aece4ac67858284511d95c751192238acb1e6a2c246e57497" }
