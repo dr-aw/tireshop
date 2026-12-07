@@ -24,7 +24,11 @@ import {
   type CatalogDetails,
 } from "./catalog-details";
 
+import { AdminPhotos, type AdminPhoto } from "./admin-photos";
+
 type Product = {
+  photos?: AdminPhoto[];
+  photo_order?: string[];
   image_url?: string;
   details?: CatalogDetails;
   id: string;
@@ -672,6 +676,16 @@ export function Administrator() {
                       />
                     </label>
                   </div>
+                  <AdminPhotos
+                    photos={product.photos ?? []}
+                    move={(photos) =>
+                      setProduct({
+                        ...product,
+                        photos,
+                        photo_order: photos.map((p) => p.id),
+                      })
+                    }
+                  />
                   {product.details && (
                     <DetailsEditor
                       value={product.details}

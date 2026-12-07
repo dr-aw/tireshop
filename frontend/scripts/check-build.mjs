@@ -73,6 +73,23 @@ try {
     )[1],
   );
   assert.equal(schema.image[0], mediaBase + "/media/synthetic.webp");
+  const v4 = "/media/v4/TEST-1/" + "b".repeat(64) + "/";
+  photographed.images = [{ url: v4 + "full.webp" }];
+  await writeFile(
+    join(temp, "snapshot.json"),
+    JSON.stringify({ ...snap, items: [photographed] }),
+  );
+  const migrated = run({ VITE_MEDIA_BASE_URL: mediaBase });
+  assert.equal(migrated.status, 0, migrated.stderr?.toString());
+  const cdn = "https://cdn.gruztyres38.ru" + v4;
+  const grid = await readFile("frontend/dist/index.html", "utf8");
+  assert(grid.includes('src="' + cdn + 'catalog.webp"'));
+  const detail = await readFile(
+    `frontend/dist/products/${photographed.id}.html`,
+    "utf8",
+  );
+  assert(detail.includes('src="' + cdn + 'full.webp"'));
+  assert(detail.includes('href="' + cdn + 'full.webp"'));
   const attack = "$& </script><script>window.PWNED=true</script>";
   await writeFile(
     join(temp, "snapshot.json"),

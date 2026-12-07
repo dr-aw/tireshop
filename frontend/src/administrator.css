@@ -543,3 +543,24 @@
     grid-column: 1 / -1;
   }
 }
+
+.admin-photos > div {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 6px;
+  margin: 4px;
+  border: 2px solid transparent;
+}
+.admin-photos .main-photo {
+  border-color: currentColor;
+}
+.admin-photos img,
+.admin-photos strong,
+.admin-photos button:first-of-type:not([aria-label]) {
+  grid-column: span 2;
+}
+.admin-photos img {
+  width: 100px;
+  height: 100px;
+  object-fit: cover;
+}

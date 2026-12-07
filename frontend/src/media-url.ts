@@ -19,15 +19,23 @@ export function validateMediaBase(value: string) {
   return url.href.replace(/\/$/, "");
 }
 const base = validateMediaBase(configured);
-export function mediaURL(value: string): string {
+const photoCDN = "https://cdn.gruztyres38.ru";
+export function mediaURL(
+  value: string,
+  variant: "full" | "catalog" | "small" = "full",
+): string {
+  if (value.startsWith("/media/v4/")) {
+    return photoCDN + value.replace(/\/full\.webp$/, "/" + variant + ".webp");
+  }
   return base && value.startsWith("/media/") ? base + value : value;
 }
 // Cart data may come from browser storage. Accept local media or this deployment's
 // configured media host/path, never arbitrary remote URLs from stored data.
 export function safeMediaURL(value: unknown): string | undefined {
   if (typeof value !== "string") return;
-  const path =
-    base && value.startsWith(base + "/media/")
+  const path = value.startsWith(photoCDN + "/media/v4/")
+    ? value.slice(photoCDN.length)
+    : base && value.startsWith(base + "/media/")
       ? value.slice(base.length)
       : value;
   if (!path.startsWith("/media/")) return;

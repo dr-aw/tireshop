@@ -1,4 +1,3 @@
-import { mediaURL } from "./media-url";
 import {
   ProductPhotos,
   labelsFor,
@@ -46,17 +45,6 @@ export function ProductPage({
             name={p.name}
             fallback={fallback}
           />
-          {!!p.images?.length && (
-            <p>
-              <a
-                href={mediaURL(p.images[0].url)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Открыть полный кадр ↗
-              </a>
-            </p>
-          )}
         </div>
         <div className="product-page-info">
           <p className="eyebrow">

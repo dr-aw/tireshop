@@ -122,6 +122,23 @@ func TestAdministratorHTTP(t *testing.T) {
 	call("PUT", cs.URL+"/api/admin/products/"+id, p, false, 403)
 	call("PUT", cs.URL+"/api/admin/products/"+id, p, true, 200)
 	call("PUT", cs.URL+"/api/admin/products/"+id, p, true, 409)
+	_, err := catalog.Exec(t.Context(), `INSERT INTO catalog.product_images(product_id,position,source_path,source_sha256,webp_path,width,height)
+VALUES ($1,0,'a','a','/media/a.webp',10,10), ($1,1,'b','b','/media/b.webp',10,10)`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = catalog.QueryRow(t.Context(), "SELECT version FROM catalog.products WHERE product_id=$1", id).Scan(&p.Version); err != nil {
+		t.Fatal(err)
+	}
+	p.PhotoOrder = []string{"a", "a"}
+	call("PUT", cs.URL+"/api/admin/products/"+id, p, true, 422)
+	p.PhotoOrder = []string{"b", "a"}
+	call("PUT", cs.URL+"/api/admin/products/"+id, p, true, 200)
+	call("PUT", cs.URL+"/api/admin/products/"+id, p, true, 409)
+	var first string
+	if err = catalog.QueryRow(t.Context(), "SELECT source_sha256 FROM catalog.product_images WHERE product_id=$1 AND position=0", id).Scan(&first); err != nil || first != "b" {
+		t.Fatal(first, err)
+	}
 	call("GET", cs.URL+"/api/admin/products?sort=not_a_column", nil, false, 400)
 	for _, direction := range []string{"asc", "desc"} {
 		var result struct {

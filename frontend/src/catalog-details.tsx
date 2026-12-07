@@ -150,123 +150,134 @@ export function ProductPhotos({
   const gesture = useRef<{ id: number; x: number; y: number } | null>(null);
   const suppressClickUntil = useRef(0);
   const galleryRef = useRef<HTMLDivElement>(null);
-  useAdjacentPreload(
-    galleryRef,
-    (images || []).map((i) => mediaURL(i.url)),
-    index,
-    failed,
+  const sources = (images || []).map((image) =>
+    mediaURL(image.url, href ? "catalog" : "full"),
   );
+  useAdjacentPreload(galleryRef, sources, index, failed);
   if (!images?.length || failed) return <>{fallback}</>;
   return (
-    <div
-      className="catalog-photos"
-      ref={galleryRef}
-      onPointerDown={(e) => {
-        if (
-          e.isPrimary &&
-          e.pointerType !== "mouse" &&
-          !(e.target as HTMLElement).closest("button")
-        )
-          gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      }}
-      onPointerMove={(e) => {
-        const g = gesture.current;
-        if (
-          g?.id === e.pointerId &&
-          Math.abs(e.clientX - g.x) > 12 &&
-          Math.abs(e.clientX - g.x) > Math.abs(e.clientY - g.y) * 1.3
-        )
-          e.currentTarget.setPointerCapture(e.pointerId);
-      }}
-      onPointerUp={(e) => {
-        const g = gesture.current;
-        gesture.current = null;
-        if (!g || g.id !== e.pointerId) return;
-        const dx = e.clientX - g.x,
-          dy = e.clientY - g.y;
-        if (
-          images.length > 1 &&
-          Math.abs(dx) >= 45 &&
-          Math.abs(dx) > Math.abs(dy) * 1.3
-        ) {
-          setIndex(
-            (i) => (i + (dx < 0 ? 1 : images.length - 1)) % images.length,
-          );
-          suppressClickUntil.current = performance.now() + 500;
-          e.preventDefault();
-        }
-      }}
-      onPointerCancel={() => {
-        gesture.current = null;
-      }}
-      onClickCapture={(e) => {
-        if (performance.now() < suppressClickUntil.current) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-      }}
-    >
-      <a
-        href={href || mediaURL(images[index].url)}
-        target={href ? undefined : "_blank"}
-        rel={href ? undefined : "noreferrer"}
-        aria-label={href ? `Открыть: ${name}` : undefined}
-        className="catalog-photo-link"
+    <>
+      <div
+        className="catalog-photos"
+        ref={galleryRef}
+        onPointerDown={(e) => {
+          if (
+            e.isPrimary &&
+            e.pointerType !== "mouse" &&
+            !(e.target as HTMLElement).closest("button")
+          )
+            gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        }}
+        onPointerMove={(e) => {
+          const g = gesture.current;
+          if (
+            g?.id === e.pointerId &&
+            Math.abs(e.clientX - g.x) > 12 &&
+            Math.abs(e.clientX - g.x) > Math.abs(e.clientY - g.y) * 1.3
+          )
+            e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerUp={(e) => {
+          const g = gesture.current;
+          gesture.current = null;
+          if (!g || g.id !== e.pointerId) return;
+          const dx = e.clientX - g.x,
+            dy = e.clientY - g.y;
+          if (
+            images.length > 1 &&
+            Math.abs(dx) >= 45 &&
+            Math.abs(dx) > Math.abs(dy) * 1.3
+          ) {
+            setIndex(
+              (i) => (i + (dx < 0 ? 1 : images.length - 1)) % images.length,
+            );
+            suppressClickUntil.current = performance.now() + 500;
+            e.preventDefault();
+          }
+        }}
+        onPointerCancel={() => {
+          gesture.current = null;
+        }}
+        onClickCapture={(e) => {
+          if (performance.now() < suppressClickUntil.current) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }}
       >
-        <img
-          src={mediaURL(images[index].url)}
-          alt={`${name} — фото ${index + 1}`}
-          width={1280}
-          height={1280}
-          loading="lazy"
-          draggable={false}
-          onError={() => setFailed(true)}
-        />
-      </a>
-      {images.length > 1 && (
-        <div className="catalog-photo-controls">
-          <button
-            type="button"
-            aria-label={`Предыдущее фото: ${name}`}
-            onClick={() =>
-              setIndex((index + images.length - 1) % images.length)
-            }
-          >
-            <svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+        <a
+          href={href || mediaURL(images[index].url)}
+          target={href ? undefined : "_blank"}
+          rel={href ? undefined : "noreferrer"}
+          aria-label={href ? `Открыть: ${name}` : undefined}
+          className="catalog-photo-link"
+        >
+          <img
+            src={sources[index]}
+            alt={`${name} — фото ${index + 1}`}
+            width={1280}
+            height={1280}
+            loading="lazy"
+            draggable={false}
+            onError={() => setFailed(true)}
+          />
+        </a>
+        {images.length > 1 && (
+          <div className="catalog-photo-controls">
+            <button
+              type="button"
+              aria-label={`Предыдущее фото: ${name}`}
+              onClick={() =>
+                setIndex((index + images.length - 1) % images.length)
+              }
             >
-              <path d="m15 6-6 6 6 6" />
-            </svg>
-          </button>
-          <span>
-            {index + 1} / {images.length}
-          </span>
-          <button
-            type="button"
-            aria-label={`Следующее фото: ${name}`}
-            onClick={() => setIndex((index + 1) % images.length)}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="m15 6-6 6 6 6" />
+              </svg>
+            </button>
+            <span>
+              {index + 1} / {images.length}
+            </span>
+            <button
+              type="button"
+              aria-label={`Следующее фото: ${name}`}
+              onClick={() => setIndex((index + 1) % images.length)}
             >
-              <path d="m9 6 6 6-6 6" />
-            </svg>
-          </button>
-        </div>
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="m9 6 6 6-6 6" />
+              </svg>
+            </button>
+          </div>
+        )}
+      </div>
+      {!href && (
+        <p>
+          <a
+            href={mediaURL(images[index].url)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Открыть полный кадр ↗
+          </a>
+        </p>
       )}
-    </div>
+    </>
   );
 }
 export function ProductSpecifications({

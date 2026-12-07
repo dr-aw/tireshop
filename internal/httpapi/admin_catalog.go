@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,7 +17,13 @@ import (
 	"tireshop/internal/requests/postgres"
 )
 
+type adminPhoto struct {
+	ID  string `json:"id"`
+	URL string `json:"url"`
+}
 type adminProduct struct {
+	Photos       []adminPhoto         `json:"photos,omitempty"`
+	PhotoOrder   []string             `json:"photo_order,omitempty"`
 	ID           string               `json:"id"`
 	Name         string               `json:"name"`
 	UnitPriceRub *int64               `json:"unit_price_rub"`
@@ -81,7 +88,7 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 			return
 		}
 		args := append(query.Args, query.Limit, query.Offset)
-		rows, err := pool.Query(r.Context(), "SELECT product_id::text,name,unit_price_rub,is_available,stock,version,"+catalogdata.Select("p")+",coalesce((SELECT webp_path FROM catalog.product_images i WHERE i.product_id=p.product_id ORDER BY position LIMIT 1),'') FROM catalog.product_details p WHERE "+query.Where+" ORDER BY "+query.Order+fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)-1, len(args)), args...)
+		rows, err := pool.Query(r.Context(), "SELECT product_id::text,name,unit_price_rub,is_available,stock,version,"+catalogdata.Select("p")+",(SELECT coalesce(jsonb_agg(jsonb_build_object('id',source_sha256,'url',webp_path) ORDER BY position),'[]'::jsonb) FROM catalog.product_images i WHERE i.product_id=p.product_id) FROM catalog.product_details p WHERE "+query.Where+" ORDER BY "+query.Order+fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)-1, len(args)), args...)
 
 		if err != nil {
 			adminError(w, err)
@@ -91,14 +98,21 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 		items := []adminProduct{}
 		for rows.Next() {
 			var p adminProduct
-			var raw []byte
-			if err := rows.Scan(&p.ID, &p.Name, &p.UnitPriceRub, &p.Available, &p.Stock, &p.Version, &raw, &p.ImageURL); err != nil {
+			var raw, photos []byte
+			if err := rows.Scan(&p.ID, &p.Name, &p.UnitPriceRub, &p.Available, &p.Stock, &p.Version, &raw, &photos); err != nil {
 				adminError(w, err)
 				return
 			}
 			if err := json.Unmarshal(raw, &p.Details); err != nil {
 				adminError(w, err)
 				return
+			}
+			if err := json.Unmarshal(photos, &p.Photos); err != nil {
+				adminError(w, err)
+				return
+			}
+			if len(p.Photos) > 0 {
+				p.ImageURL = p.Photos[0].URL
 			}
 			items = append(items, p)
 		}
@@ -130,6 +144,34 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 		}
 		defer tx.Rollback(r.Context())
 		finish := func(id string) bool {
+			if p.PhotoOrder != nil {
+				var current []string
+				e := tx.QueryRow(r.Context(), "SELECT ARRAY(SELECT source_sha256 FROM catalog.product_images WHERE product_id=$1 ORDER BY position)", id).Scan(&current)
+				if e != nil {
+					adminError(w, e)
+					return false
+				}
+				existing, requested := slices.Clone(current), slices.Clone(p.PhotoOrder)
+				slices.Sort(existing)
+				slices.Sort(requested)
+				if !slices.Equal(existing, requested) {
+					fail(w, 422, "validation_error", "Состав фотографий изменился")
+					return false
+				}
+				if !slices.Equal(current, p.PhotoOrder) {
+					// Move all positions above the current maximum before assigning the new order.
+					_, e = tx.Exec(r.Context(), `UPDATE catalog.product_images SET position=position+1+
+            (SELECT max(position) FROM catalog.product_images WHERE product_id=$1) WHERE product_id=$1`, id)
+					if e == nil {
+						_, e = tx.Exec(r.Context(), `UPDATE catalog.product_images i SET position=o.n-1
+            FROM unnest($2::text[]) WITH ORDINALITY o(hash,n) WHERE i.product_id=$1 AND i.source_sha256=o.hash`, id, p.PhotoOrder)
+					}
+					if e != nil {
+						adminError(w, e)
+						return false
+					}
+				}
+			}
 			if p.Details != nil {
 				if e := catalogdata.Save(r.Context(), tx, id, *p.Details); e != nil {
 					adminError(w, e)
