@@ -340,7 +340,7 @@ terraform plan -lock-timeout=60s -var-file=production.tfvars
 проверяет Terraform-план с текущими образами, затем копирует образы в
 Artifact Registry и строит план с новыми digest. Режим `plan` тоже копирует
 образы в реестр. Режим `apply` применяет сохранённый в том же запуске план и
-проверяет `/ready` у обоих API. Job summary содержит прежние и новые digest.
+проверяет `/ready` у каждого включённого API. Job summary содержит прежние и новые digest.
 
 ### Один раз подключить GitHub к GCP
 

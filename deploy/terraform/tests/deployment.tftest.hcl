@@ -118,11 +118,11 @@ run "exchange_uses_isolated_runtime_and_keeps_cpu" {
   assert {
     condition = (
       output.service_images == var.images &&
-      google_cloud_run_v2_service.api["exchange"].scaling[0].min_instance_count == 1 &&
+      google_cloud_run_v2_service.api["exchange"].scaling[0].min_instance_count == 0 &&
       google_cloud_run_v2_service.api["exchange"].scaling[0].max_instance_count == 1 &&
       !google_cloud_run_v2_service.api["exchange"].template[0].containers[0].resources[0].cpu_idle
     )
-    error_message = "The exchange background worker must run between requests."
+    error_message = "The exchange background worker must scale to zero with CPU available while alive."
   }
   assert {
     condition = alltrue([

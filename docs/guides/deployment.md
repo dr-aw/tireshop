@@ -44,17 +44,17 @@ Digest каждого — в job summary.
 
 После публикации образов CI сохраняет артефакт
 `api-release-<run_id>-<run_attempt>` на 30 дней. В `api-release.json`
-поля `schema_version` (сейчас 1), `commit` (полный SHA) и `images`
-(объект с ключами `catalog` и `requests`). Значение каждого ключа —
-полная ссылка GHCR с `@sha256:…`. Поле `exchange_image` содержит такую же ссылку
-для exchange. Для переноса образов используй манифест
+поля `schema_version` (2), `commit` (полный SHA) и `images`. Карта содержит
+GHCR-ссылку с digest каждого сервиса, включая exchange. Для переноса образов используй манифест
 из успешной попытки выбранного запуска CI.
+Список команд для сборки задаётся в [.github/api-services.txt](../../.github/api-services.txt).
 
 После frontend-only изменения новых API images с SHA этого commit не будет:
 сохраняются предыдущие проверенные API digest, обновляется только frontend.
-Аналогично Terraform-only правка не требует новых образов. Для принудительной
-пересборки (например, при обновлении runtime base tag) выбрать Run workflow
-в main: он выполняет полный набор и публикует все три образа.
+Аналогично Terraform-only правка не требует новых образов. При backend-проверке CI компилирует executable каждого сервиса. Если байты
+бинарника, Dockerfile и digest базового образа прежние, CI берёт образ из GHCR
+по тегу входных данных и добавляет тег коммита. Ручной запуск в main также
+проверяет обновление базового образа.
 
 ## Порядок релиза
 
@@ -201,7 +201,7 @@ Legacy HTTP-параметры обслуживает новый backend. Reques
    bash scripts/aiven-migrate.sh status exchange
    ```
 
-4. Из `api-release.json` успешного CI возьми `images.catalog` и `exchange_image`.
+4. Из `api-release.json` успешного CI возьми `images.catalog` и `images.exchange`.
    Перенеси эти два образа в тот же Artifact Registry, что использует CD.
    Вот пример для выпуска CI `46614757447`, с артефактом в
    `release-46614757447/api-release.json` и уже настроенным доступом Docker
@@ -215,7 +215,7 @@ Legacy HTTP-параметры обслуживает новый backend. Reques
    cp current-images.tfvars.json exchange-images.tfvars.json
    for service in catalog exchange; do
      source=$(jq -er --arg service "$service" \
-       'if $service == "exchange" then .exchange_image else .images.catalog end' "$manifest")
+       '.images[$service] // (if $service == "exchange" then .exchange_image else null end)' "$manifest")
      tag="$registry/$service:bootstrap-46614757447"
      docker pull --platform linux/amd64 "$source"
      docker tag "$source" "$tag"
@@ -246,7 +246,10 @@ Legacy HTTP-параметры обслуживает новый backend. Reques
    ```
 
    До применения проверь, что создаётся exchange и обновляется catalog с общим
-   токеном. Exchange работает с CPU между запросами на одном инстансе.
+   токеном. Exchange масштабируется от нуля до одного инстанса. HTTP-запрос запускает
+   холодный инстанс. Пока он жив, worker получает CPU и между запросами.
+   Очередь в Aiven сама сервис не будит. После остановки обработка продолжится
+   при следующем запросе и истечении аренды незавершённой задачи.
 
 5. После готовности API добавь маршруты `/api/admin/exchange` и
    `/api/admin/exchange/*` перед общим `/api/admin` в Gateway. Сохрани исходный
