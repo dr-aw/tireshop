@@ -181,18 +181,15 @@ jobs:
       - name: Build portable Linux executables
         if: needs.repository.outputs.backend == 'true'
         run: |
-          mkdir -p build
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -trimpath -o build/catalog ./cmd/catalog
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -trimpath -o build/requests ./cmd/requests
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -trimpath -o build/exchange ./cmd/exchange
+          mkdir -p build/api
+          while read -r service; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -buildvcs=false -trimpath -o "build/api/$service" "./cmd/$service"
+          done < .github/api-services.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: needs.repository.outputs.backend == 'true'
         with:
           name: linux-amd64-${{ github.sha }}
-          path: |
-            build/catalog
-            build/requests
-            build/exchange
+          path: build/api/
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -254,23 +251,7 @@ jobs:
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           repository="ghcr.io/${GITHUB_REPOSITORY,,}"
-          declare -A published
-          for service in catalog requests exchange; do
-            image="$repository/$service:$GITHUB_SHA"
-            docker build --platform linux/amd64 --build-arg SERVICE="$service" \
-              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-              -f deploy/api.Dockerfile -t "$image" release/build
-            docker push "$image"
-            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image")
-            [[ "$digest" == "$repository/$service@sha256:"* && "${digest##*@sha256:}" =~ ^[a-f0-9]{64}$ ]]
-            published[$service]=$digest
-            printf '%s: `%s`\n\n' "$service" "$digest" >> "$GITHUB_STEP_SUMMARY"
-          done
-          jq -n --arg commit "$GITHUB_SHA" \
-            --arg catalog "${published[catalog]}" --arg requests "${published[requests]}" --arg exchange "${published[exchange]}" \
-            '{schema_version: 1, commit: $commit, images: {catalog: $catalog, requests: $requests}, exchange_image: $exchange}' \
-            > "$RUNNER_TEMP/api-release.json"
+          bash .github/scripts/publish-images.sh "$repository" release/build "$RUNNER_TEMP/api-release.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: api-release-${{ github.run_id }}-${{ github.run_attempt }}

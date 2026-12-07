@@ -44,17 +44,17 @@ Digest каждого — в job summary.
 
 После публикации образов CI сохраняет артефакт
 `api-release-<run_id>-<run_attempt>` на 30 дней. В `api-release.json`
-поля `schema_version` (сейчас 1), `commit` (полный SHA) и `images`
-(объект с ключами `catalog` и `requests`). Значение каждого ключа —
-полная ссылка GHCR с `@sha256:…`. Поле `exchange_image` содержит такую же ссылку
-для exchange. Для переноса образов используй манифест
+поля `schema_version` (2), `commit` (полный SHA) и `images`. Карта содержит
+GHCR-ссылку с digest каждого сервиса, включая exchange. Для переноса образов используй манифест
 из успешной попытки выбранного запуска CI.
+Список команд для сборки задаётся в [.github/api-services.txt](../../.github/api-services.txt).
 
 После frontend-only изменения новых API images с SHA этого commit не будет:
 сохраняются предыдущие проверенные API digest, обновляется только frontend.
-Аналогично Terraform-only правка не требует новых образов. Для принудительной
-пересборки (например, при обновлении runtime base tag) выбрать Run workflow
-в main: он выполняет полный набор и публикует все три образа.
+Аналогично Terraform-only правка не требует новых образов. При backend-проверке CI компилирует executable каждого сервиса. Если байты
+бинарника, Dockerfile и digest базового образа прежние, CI берёт образ из GHCR
+по тегу входных данных и добавляет тег коммита. Ручной запуск в main также
+проверяет обновление базового образа.
 
 ## Порядок релиза
 
@@ -137,49 +137,120 @@ Legacy HTTP-параметры обслуживает новый backend. Reques
 
 ## Первый выпуск обмена XLSX
 
-Для существующей схемы Aiven + Cloud Run + Yandex API Gateway выпускай exchange
-третьим сервисом. CI уже публикует образ exchange и записывает его digest в
-`exchange_image` в `api-release.json`. Terraform и Deploy Cloud Run пока
-управляют только catalog и requests. Перед первым выпуском добавь exchange
-и общий секрет в Terraform отдельным инфраструктурным изменением. Проверь
-план создания exchange и обновления catalog с монтированием токена. Для
-первого выпуска используй этот план, а дальнейшее продвижение образа exchange
-подключи к workflow отдельно.
+Первый выпуск выполняет владелец проекта в Cloud Shell из checkout этого PR.
+Дальше GitHub Actions будет обновлять все три образа. Terraform пользуется
+существующим бакетом GCS с префиксом `tireshop/production`.
 
-1. После merge в main дождись успешного CI и возьми образы catalog и exchange из
-   одного манифеста. Перенеси их в Artifact Registry по digest по процедуре из
-   [руководства GCP](gcp.md#автоматизация-деплоя-из-github).
-2. Сделай резервную копию Aiven. Владелец БД создаёт роль `defaultdb_exchange`
+1. На GitHub открой **Settings → Environments → production**. Возьми имя бакета
+   из `GCP_TF_STATE_BUCKET`, а значения настроек из `GCP_TF_PRODUCTION_TFVARS`
+   скопируй в свой файл `production.tfvars` в Cloud Shell. В приложенных ниже
+   командах подставь имя бакета без `gs://` и путь к этому файлу.
+
+   ```bash
+   state_bucket='имя-бакета-из-GitHub'
+   production_vars="$PWD/production.tfvars"
+   terraform -chdir=deploy/terraform init -lockfile=readonly -backend-config="bucket=$state_bucket"
+   terraform -chdir=deploy/terraform state list
+   terraform -chdir=deploy/terraform output -json service_images | jq '{images: .}' > current-images.tfvars.json
+   ```
+
+   В списке state должны быть действующие Cloud Run `catalog` и `requests`.
+   Если их нет, проверь бакет и Terraform workspace, прежде чем идти дальше.
+
+2. Добавь `prepare_exchange = true` в свой `production.tfvars` и подготовь
+   пустые секреты и аккаунт. Сохрани план и проверь, что он только добавляет
+   ресурсы для обмена и необходимые IAM-привязки. Затем примени его.
+
+   ```bash
+   terraform -chdir=deploy/terraform plan -var-file="$production_vars" \
+     -var-file="$PWD/current-images.tfvars.json" -out=prepare-exchange.tfplan
+   terraform -chdir=deploy/terraform apply prepare-exchange.tfplan
+   ```
+
+3. Сделай резервную копию Aiven. Владелец БД создаёт роль `defaultdb_exchange`
    (NOLOGIN), runtime-логин `defaultdb_exchange_login` с отдельным паролем и
    схему `exchange` с владельцем `defaultdb_migrator`. Выдай логину CONNECT к
    `defaultdb` и членство в `defaultdb_exchange` с `INHERIT TRUE, SET FALSE`.
-   Права внутри схемы выдают миграции. Для действующей базы используй отдельное
-   добавление этих объектов, полная инициализация Aiven рассчитана на пустую БД.
-3. Из доверенной среды с ролью мигратора примени catalog до 00008
-   (`bash scripts/aiven-migrate.sh up-to 8 3`, если requests на 00003) и
-   exchange до 00001. Текущий скрипт охватывает catalog и requests.
-   Для exchange используй тот же TLS и миграционный логин с
-   `options='-c role=defaultdb_migrator'`. В доверенной оболочке с настроенными
-   `GOOSE_DRIVER`, `GOOSE_DBSTRING` и паролем из файла выполни:
+   В SQL-консоли, подключённой к `defaultdb` под владельцем базы,
+   выполни один раз:
 
-   ```sh
-   mise exec -- goose -env none -dir migrations/exchange -table exchange.goose_db_version status
-   mise exec -- goose -env none -dir migrations/exchange -table exchange.goose_db_version up-to 1
-   mise exec -- goose -env none -dir migrations/exchange -table exchange.goose_db_version status
+   ```sql
+   BEGIN;
+   CREATE ROLE defaultdb_exchange NOLOGIN NOINHERIT;
+   CREATE ROLE defaultdb_exchange_login LOGIN NOINHERIT;
+   GRANT defaultdb_exchange TO defaultdb_exchange_login WITH ADMIN FALSE, INHERIT TRUE, SET FALSE;
+   GRANT CONNECT ON DATABASE defaultdb TO defaultdb_exchange_login;
+   CREATE SCHEMA exchange AUTHORIZATION defaultdb_migrator;
+   COMMIT;
    ```
 
-4. В Cloud Run обнови catalog и затем разверни exchange. Для exchange укажи
-   `APP_ENV=production`, `HTTP_ADDR=0.0.0.0:10000`, параметры Aiven
-   `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER=defaultdb_exchange_login` и
-   путь к файлу CA в `PGSSLROOTCERT`. Укажи фактические HTTPS origin админки
-   в `APP_ORIGINS`, базовый HTTPS URL catalog в `EXCHANGE_CATALOG_URL` и
-   полный URL `/api/admin/session` сервиса requests в `ADMIN_SESSION_URL`.
-   Смонтируй пароль из Secret Manager через `EXCHANGE_PASSWORD_FILE` и одну
-   версию общего токена через `EXCHANGE_TOKEN_FILE` в catalog и exchange.
-   Дай сервисным аккаунтам доступ к нужным версиям секретов. Для exchange
-   начни с одного минимального и одного максимального инстанса, instance-based
-   billing и проверки запуска по `/ready`. Воркер разбирает очередь и между
-   HTTP-запросами. [Настройки CPU и биллинга Cloud Run](https://docs.cloud.google.com/run/docs/configuring/billing-settings).
+   Задай пароль логина через `\password defaultdb_exchange_login` в `psql`.
+   Права внутри схемы выдаются миграцией. В Google Cloud Console открой
+   **Security → Secret Manager**. В `tireshop-exchange` через **Add new version**
+   добавь пароль runtime-логина, в `tireshop-exchange-token` — отдельно
+   сгенерированный случайный токен. Запиши только номера версий.
+
+   Из доверенной среды, с `PGSSLROOTCERT` и `MIGRATION_PASSWORD_FILE` как
+   в [настройках Aiven](gcp.md), проверь версии и примени миграции.
+   Команда ниже рассчитана на requests версии 00003.
+
+   ```bash
+   bash scripts/aiven-migrate.sh status
+   bash scripts/aiven-migrate.sh status exchange
+   bash scripts/aiven-migrate.sh up-to 8 3 1
+   bash scripts/aiven-migrate.sh status exchange
+   ```
+
+4. Из `api-release.json` успешного CI возьми `images.catalog` и `images.exchange`.
+   Перенеси эти два образа в тот же Artifact Registry, что использует CD.
+   Вот пример для выпуска CI `46614757447`, с артефактом в
+   `release-46614757447/api-release.json` и уже настроенным доступом Docker
+   к GHCR и Artifact Registry.
+
+   ```bash
+   (
+   set -euo pipefail
+   registry=$(terraform -chdir=deploy/terraform output -raw registry)
+   manifest=release-46614757447/api-release.json
+   cp current-images.tfvars.json exchange-images.tfvars.json
+   for service in catalog exchange; do
+     source=$(jq -er --arg service "$service" \
+       '.images[$service] // (if $service == "exchange" then .exchange_image else null end)' "$manifest")
+     tag="$registry/$service:bootstrap-46614757447"
+     docker pull --platform linux/amd64 "$source"
+     docker tag "$source" "$tag"
+     docker push "$tag"
+     digest=$(docker image inspect --format '{{json .RepoDigests}}' "$tag" | \
+       jq -er --arg prefix "$registry/$service@sha256:" 'map(select(startswith($prefix))) | unique | select(length == 1) | .[0]')
+     jq --arg service "$service" --arg digest "$digest" '.images[$service] = $digest' \
+       exchange-images.tfvars.json > next-images.tfvars.json
+     mv next-images.tfvars.json exchange-images.tfvars.json
+   done
+   cat exchange-images.tfvars.json
+   )
+   ```
+
+   Убедись, что `catalog` и `exchange` указывают на новые digest, а `requests`
+   взят из действующего state. В свой `production.tfvars` добавь
+   `catalog_service_url` с адресом catalog из `terraform output -json service_urls`
+   и `exchange_secret_versions = { password = "1", token = "1" }`, подставив
+   фактические номера. Проверь, что `requests_service_url` заполнен. Если политика
+   GCP запрещает `allUsers`, добавь `"exchange"` в существующий список
+   `public_without_invoker_iam`. Приложение проверяет сессию администратора.
+
+   ```bash
+   terraform -chdir=deploy/terraform plan -var-file="$production_vars" \
+     -var-file="$PWD/exchange-images.tfvars.json" -out=start-exchange.tfplan
+   terraform -chdir=deploy/terraform apply start-exchange.tfplan
+   terraform -chdir=deploy/terraform output -json service_urls
+   ```
+
+   До применения проверь, что создаётся exchange и обновляется catalog с общим
+   токеном. Exchange масштабируется от нуля до одного инстанса. HTTP-запрос запускает
+   холодный инстанс. Пока он жив, worker получает CPU и между запросами.
+   Очередь в Aiven сама сервис не будит. После остановки обработка продолжится
+   при следующем запросе и истечении аренды незавершённой задачи.
+
 5. После готовности API добавь маршруты `/api/admin/exchange` и
    `/api/admin/exchange/*` перед общим `/api/admin` в Gateway. Сохрани исходный
    путь, методы, тело, `Cookie`, `Origin` и `X-Admin-Request`. Внутренние
@@ -194,6 +265,18 @@ Legacy HTTP-параметры обслуживает новый backend. Reques
    Для отката интерфейса верни предыдущую статику, затем при необходимости
    верни маршруты и ревизии API. Новые схемы оставь на месте. Откат кода
    сохраняет уже применённые изменения каталога.
+
+7. На GitHub открой **Settings → Environments → production** и обнови
+   `GCP_TF_PRODUCTION_TFVARS` настройками из применённого `production.tfvars`.
+   Выдай действующей учётке CD те же права для новых ресурсов: Cloud Run
+   Developer на `tireshop-exchange`, Service Account User на runtime-аккаунт
+   `tireshop-exchange`, Secret Manager Viewer на `tireshop-exchange` и
+   `tireshop-exchange-token`. Как и для двух других API, значения секретов
+   читает runtime, а deploy-аккаунт читает метаданные и IAM. Открой **Actions →
+   Deploy Cloud Run → Run workflow**, выбери `main`, введи успешный `ci_run_id`
+   и запусти `plan`. Job summary должен показать digest всех трёх сервисов.
+   Обычные релизы выкладываются тем же workflow в режиме `apply`.
+   [Настройка прав CD](gcp.md#автоматизация-деплоя-из-github).
 
 Для следующих выпусков с изменениями только интерфейса обмена достаточно
 опубликовать свежую статику после успешного CI, если совместимые API уже работают.
