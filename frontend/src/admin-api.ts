@@ -11,6 +11,7 @@ export async function api<T>(
   path: string,
   method = "GET",
   body?: unknown,
+  headers?: Record<string, string>,
 ): Promise<T> {
   const file = body instanceof File;
   const response = await fetch(`/api/admin/${path}`, {
@@ -21,6 +22,7 @@ export async function api<T>(
         ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         : "application/json",
       "X-Admin-Request": "1",
+      ...headers,
     },
     body: body === undefined ? undefined : file ? body : JSON.stringify(body),
   });
