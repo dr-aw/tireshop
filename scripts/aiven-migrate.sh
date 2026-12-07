@@ -3,12 +3,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command=${1:-status}
+services=(catalog requests)
 case "$command" in
-  status|version) [[ $# -le 1 ]] ;;
+  status|version)
+    if [[ $# -eq 2 && "$2" == exchange ]]; then
+      services=(exchange)
+    else
+      [[ $# -le 1 ]]
+    fi
+    ;;
   up-to)
-    [[ $# -eq 3 && "$2" =~ ^[0-9]+$ && "$3" =~ ^[0-9]+$ ]] || {
-      echo 'Usage: aiven-migrate.sh up-to <catalog-version> <requests-version>' >&2; exit 1;
-    } ;;
+    [[ ( $# -eq 3 || $# -eq 4 ) && "$2" =~ ^[0-9]+$ && "$3" =~ ^[0-9]+$ && "${4:-0}" =~ ^[0-9]+$ ]] || {
+      echo 'Usage: aiven-migrate.sh up-to <catalog-version> <requests-version> [exchange-version]' >&2; exit 1;
+    }
+    if [[ $# -eq 4 ]]; then services+=(exchange); fi
+    ;;
   *) echo 'Only status, version or up-to are supported; automatic down is prohibited.' >&2; exit 1 ;;
 esac
 # Fixed target prevents a local script or inherited PG environment choosing a DB.
@@ -30,10 +39,14 @@ ca_path=${PGSSLROOTCERT//\\/\\\\}
 ca_path=${ca_path//\'/\\\'}
 export GOOSE_DRIVER=postgres
 export GOOSE_DBSTRING="host=$PGHOST port=$PGPORT dbname=$PGDATABASE user=$PGUSER sslmode=verify-full sslrootcert='$ca_path' options='-c role=defaultdb_migrator' connect_timeout=10"
-for service in catalog requests; do
+for service in "${services[@]}"; do
   args=("$command")
   if [[ "$command" == up-to ]]; then
-    if [[ "$service" == catalog ]]; then args+=("$2"); else args+=("$3"); fi
+    case "$service" in
+      catalog) args+=("$2") ;;
+      requests) args+=("$3") ;;
+      exchange) args+=("$4") ;;
+    esac
   fi
   # Diagnostic output never includes connection strings. Capture provider errors:
   # they can contain server-provided text, so don't print them automatically.

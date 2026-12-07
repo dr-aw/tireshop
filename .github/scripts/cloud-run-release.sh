@@ -31,7 +31,7 @@ fetch_release() {
   jq -e --arg commit "$commit" --arg repo "ghcr.io/${GITHUB_REPOSITORY,,}" '
     .schema_version == 1 and .commit == $commit and
     (.images | keys == ["catalog", "requests"]) and
-    all(.images | to_entries[]; (.value | type == "string") and
+    all((.images + (if has("exchange_image") then {exchange: .exchange_image} else {} end)) | to_entries[]; (.value | type == "string") and
       (.key as $name | .value | startswith($repo + "/" + $name + "@sha256:")) and
       (.value | split("@") | length == 2 and (.[1] | test("^sha256:[a-f0-9]{64}$"))))
   ' "$manifest" >/dev/null
@@ -46,6 +46,7 @@ plan_release() {
   local candidate_plan="$release_dir/candidate.tfplan"
   local registry_host="${ARTIFACT_REGISTRY%%/*}"
   local service source destination tag digest
+  local -a services=(catalog requests)
   local -A published
 
   printf '%s\n' "$TF_PRODUCTION_TFVARS" > "$production_vars"
@@ -59,13 +60,21 @@ plan_release() {
     return 1
   fi
 
+  if jq -e '.images | has("exchange")' "$current_images" >/dev/null; then
+    if ! jq -e '.exchange_image' "$manifest" >/dev/null; then
+      echo 'This release has no exchange image. Select a CI run with all three images.' >&2
+      return 1
+    fi
+    services+=(exchange)
+  fi
+
   export DOCKER_CONFIG="$release_dir/docker"
   mkdir -p "$DOCKER_CONFIG"
   printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
   printf '%s' "$ARTIFACT_REGISTRY_TOKEN" |
     docker login "$registry_host" -u oauth2accesstoken --password-stdin
-  for service in catalog requests; do
-    source=$(jq -er --arg service "$service" '.images[$service]' "$manifest")
+  for service in "${services[@]}"; do
+    source=$(jq -er --arg service "$service" 'if $service == "exchange" then .exchange_image else .images[$service] end' "$manifest")
     destination="$ARTIFACT_REGISTRY/$service"
     tag="$destination:release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
     docker pull --platform linux/amd64 "$source"
@@ -82,7 +91,8 @@ plan_release() {
   docker logout "$registry_host"
 
   jq -n --arg catalog "${published[catalog]}" --arg requests "${published[requests]}" \
-    '{images: {catalog: $catalog, requests: $requests}}' > "$release_images"
+    --arg exchange "${published[exchange]:-}" \
+    '{images: ({catalog: $catalog, requests: $requests} + if $exchange == "" then {} else {exchange: $exchange} end)}' > "$release_images"
   terraform plan -input=false -lock-timeout=60s -out="$candidate_plan" \
     -var-file="$production_vars" -var-file="$release_images"
   if ! terraform show -json "$candidate_plan" |
@@ -92,7 +102,7 @@ plan_release() {
           .change.actions == ["no-op"] or (
             .change.actions == ["update"] and .mode == "managed" and
             .address == ("google_cloud_run_v2_service.api[" + (.index | tojson) + "]") and
-            (.index == "catalog" or .index == "requests") and
+            (.index as $name | $release[0].images | has($name)) and
             .change.before.id == ("projects/" + $project + "/locations/" + $region + "/services/tireshop-" + .index) and
             .change.after.template[0].containers[0].image == $release[0].images[.index] and
             .change.before.template[0].containers[0].image != $release[0].images[.index]
@@ -120,7 +130,11 @@ apply_release() {
 
   local service service_url
   terraform output -json service_urls > "$release_dir/service-urls.json"
-  for service in catalog requests; do
+  local -a services=(catalog requests)
+  if jq -e 'has("exchange")' "$release_dir/service-urls.json" >/dev/null; then
+    services+=(exchange)
+  fi
+  for service in "${services[@]}"; do
     service_url=$(jq -er --arg service "$service" '.[$service]' "$release_dir/service-urls.json")
     curl --fail --silent --show-error --output /dev/null \
       --retry 6 --retry-delay 3 --retry-max-time 80 --max-time 10 "$service_url/ready"
