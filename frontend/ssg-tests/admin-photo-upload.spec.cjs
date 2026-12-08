@@ -209,6 +209,7 @@ test("marks and restores photos in a draft and submits the remaining order", asy
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/>',
     }),
   );
+  await page.setViewportSize({ width: 390, height: 844 });
   const photos = ["1", "2", "3"].map((id) => ({
     id,
     url: `/media/photo-${id}.webp`,
@@ -227,7 +228,9 @@ test("marks and restores photos in a draft and submits the remaining order", asy
     page.getByRole("button", { name: `Пометить фото ${index} к удалению` });
 
   await mark(1).click();
-  await expect(page.getByText("К удалению", { exact: true })).toBeVisible();
+  const marked = page.locator("[data-removed] .admin-photo-frame");
+  await expect(marked.getByText("К удалению", { exact: true })).toBeVisible();
+  await expect(marked.locator("img")).toHaveCSS("opacity", "0.45");
   await expect(page.locator(".main-photo img")).toHaveAttribute(
     "src",
     /photo-2/,

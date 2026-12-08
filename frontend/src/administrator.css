@@ -1038,9 +1038,18 @@ body:has(.administrator) {
   cursor: default;
   touch-action: auto;
 }
-.admin-photo-grid [data-removed] .admin-photo-frame > :not(button) {
+.admin-photo-grid [data-removed] .admin-photo-frame > :is(img, span) {
   opacity: 0.45;
 }
-.admin-photo-grid [data-removed] strong {
-  color: #ad2323;
+.admin-photo-grid .admin-photo-overlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #482324;
+  color: white;
+  white-space: nowrap;
+  pointer-events: none;
 }

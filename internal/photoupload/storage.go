@@ -27,6 +27,7 @@ type Storage interface {
 	Original(context.Context, string) ([]byte, error)
 	SaveWebP(context.Context, string, []byte) error
 	DeleteWebP(context.Context, string) error
+	DeleteOriginal(context.Context, string) error
 }
 
 type objectStore struct {
@@ -126,7 +127,15 @@ func (s *objectStore) SaveWebP(ctx context.Context, key string, data []byte) err
 }
 
 func (s *objectStore) DeleteWebP(ctx context.Context, key string) error {
-	r, err := s.request(ctx, http.MethodDelete, s.public, key, nil)
+	return s.delete(ctx, s.public, key)
+}
+
+func (s *objectStore) DeleteOriginal(ctx context.Context, hash string) error {
+	return s.delete(ctx, s.private, "originals/"+hash)
+}
+
+func (s *objectStore) delete(ctx context.Context, bucket, key string) error {
+	r, err := s.request(ctx, http.MethodDelete, bucket, key, nil)
 	if err != nil {
 		return err
 	}

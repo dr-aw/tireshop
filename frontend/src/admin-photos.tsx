@@ -186,6 +186,9 @@ export function AdminPhotos({
                   lookup={false}
                   fallback={<span>Фото {index + 1}</span>}
                 />
+                {removed && (
+                  <strong className="admin-photo-overlay">К удалению</strong>
+                )}
                 <button
                   type="button"
                   className="admin-photo-removal"
@@ -200,9 +203,7 @@ export function AdminPhotos({
                   {removed ? "↶" : "×"}
                 </button>
               </div>
-              {removed ? (
-                <strong>К удалению</strong>
-              ) : (
+              {!removed && (
                 <>
                   {position === 0 ? (
                     <strong>Основная</strong>

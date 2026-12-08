@@ -4,12 +4,19 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 )
 
 var managedPhoto = regexp.MustCompile(`^/?(media/v4/[a-zA-Z0-9_-]+/[a-f0-9]{64}/(?:upload-v1/)?)(?:full|catalog|small)\.webp$`)
+
+// LockOriginal serializes registration and cleanup of a shared source object.
+func LockOriginal(ctx context.Context, tx pgx.Tx, hash string) error {
+	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,42113))", hash)
+	return err
+}
 
 // EnqueueRemoval records cleanup in the same transaction as the gallery edit.
 func EnqueueRemoval(ctx context.Context, tx pgx.Tx, product, path string) error {
@@ -38,6 +45,10 @@ func (w *Worker) cleanup(ctx context.Context, tx pgx.Tx) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	hash := strings.Split(prefix, "/")[3] // validated media/v4/SKU/hash/ prefix
+	if err = LockOriginal(ctx, tx, hash); err != nil {
+		return false, err
+	}
 	// Block gallery and inventory writes between checking references and deleting.
 	// NOWAIT lets active catalog edits finish without a lock upgrade deadlock.
 	if _, err = tx.Exec(ctx, `LOCK TABLE catalog.product_images, catalog.initial_product_photos IN SHARE MODE NOWAIT`); err != nil {
@@ -52,17 +63,31 @@ func (w *Worker) cleanup(ctx context.Context, tx pgx.Tx) (bool, error) {
 		return false, err
 	}
 	if !referenced {
+		var removeOriginal bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM catalog.photo_uploads WHERE source_hash=$1)
+ AND NOT EXISTS (SELECT FROM catalog.photo_uploads WHERE source_hash=$1 AND status='pending')
+ AND NOT EXISTS (SELECT FROM catalog.product_images WHERE source_sha256=$1)
+ AND NOT EXISTS (SELECT FROM catalog.initial_product_photos WHERE source_sha256=$1)`, hash).Scan(&removeOriginal)
+		if err != nil {
+			return false, err
+		}
 		deleteCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 		defer cancel()
 		for _, key := range keys {
 			if err = w.Store.DeleteWebP(deleteCtx, key); err != nil {
-				_, err = tx.Exec(ctx, `UPDATE catalog.photo_cleanup SET attempts=LEAST(attempts+1, 60),
- available_at=clock_timestamp()+interval '5 seconds'*LEAST(attempts+1, 60) WHERE prefix=$1`, prefix)
-				if err != nil {
-					return false, err
-				}
-				return true, tx.Commit(ctx)
+				break
 			}
+		}
+		if err == nil && removeOriginal {
+			err = w.Store.DeleteOriginal(deleteCtx, hash)
+		}
+		if err != nil {
+			_, err = tx.Exec(ctx, `UPDATE catalog.photo_cleanup SET attempts=LEAST(attempts+1, 60),
+ available_at=clock_timestamp()+interval '5 seconds'*LEAST(attempts+1, 60) WHERE prefix=$1`, prefix)
+			if err != nil {
+				return false, err
+			}
+			return true, tx.Commit(ctx)
 		}
 	}
 	_, err = tx.Exec(ctx, "DELETE FROM catalog.photo_cleanup WHERE prefix=$1", prefix)

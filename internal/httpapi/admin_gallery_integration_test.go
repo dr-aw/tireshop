@@ -30,6 +30,11 @@ func (s *cleanupStore) DeleteWebP(_ context.Context, key string) error {
 	return nil
 }
 
+func (s *cleanupStore) DeleteOriginal(_ context.Context, hash string) error {
+	s.calls <- "originals/" + hash
+	return nil
+}
+
 func testPhotoRemoval(t *testing.T, pool *pgxpool.Pool, id string, p adminProduct, endpoint string,
 	call func(string, string, any, bool, int) []byte,
 ) {
@@ -37,7 +42,8 @@ func testPhotoRemoval(t *testing.T, pool *pgxpool.Pool, id string, p adminProduc
 	ctx := t.Context()
 	hash := strings.Repeat("a", 64)
 	shared := "media/v4/shared/" + hash + "/"
-	unique := "media/v4/removed/" + hash + "/upload-v1/"
+	uniqueHash := strings.Repeat("b", 64)
+	unique := "media/v4/removed/" + uniqueHash + "/upload-v1/"
 	other := newTestProduct(t, pool, 1)
 	if _, err := pool.Exec(ctx, "UPDATE catalog.products SET sku='shared' WHERE product_id=$1", id); err != nil {
 		t.Fatal(err)
@@ -51,6 +57,9 @@ func testPhotoRemoval(t *testing.T, pool *pgxpool.Pool, id string, p adminProduc
  VALUES ($1,2,'unique','unique',$3,10,10), ($1,3,'shared','shared',$4,10,10),
  ($2,0,'shared','shared',$5,10,10)`, id, other, "/"+unique+"full.webp", "/"+shared+"full.webp", shared+"small.webp")
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO catalog.photo_uploads(product_id,sku,source_name,source_hash,status) VALUES($1,'removed','unique',$2,'ready')`, id, uniqueHash); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, "SELECT version FROM catalog.products WHERE product_id=$1", id).Scan(&p.Version); err != nil {
@@ -96,11 +105,11 @@ func testPhotoRemoval(t *testing.T, pool *pgxpool.Pool, id string, p adminProduc
 	}()
 
 	deadline := time.After(12 * time.Second)
-	for _, suffix := range []string{"small.webp", "catalog.webp", "small.webp", "catalog.webp", "full.webp"} {
+	for _, want := range []string{unique + "small.webp", unique + "catalog.webp", unique + "small.webp", unique + "catalog.webp", unique + "full.webp", "originals/" + uniqueHash} {
 		select {
 		case key := <-store.calls:
-			if key != unique+suffix {
-				t.Fatalf("unexpected delete %s, wanted %s", key, unique+suffix)
+			if key != want {
+				t.Fatalf("unexpected delete %s, wanted %s", key, want)
 			}
 		case <-deadline:
 			t.Fatal("timed out waiting for cleanup retry")
