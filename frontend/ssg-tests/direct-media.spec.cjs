@@ -7,6 +7,7 @@ for (const v4 of [false, true])
       ? "https://cdn.gruztyres38.ru"
       : process.env.VITE_MEDIA_BASE_URL;
     test.skip(!base, "Run against a build with VITE_MEDIA_BASE_URL");
+    await page.setViewportSize({ width: 375, height: 800 });
     const requests = [];
     page.on("request", (r) => {
       if (r.resourceType() === "image") requests.push(r.url());
@@ -19,7 +20,7 @@ for (const v4 of [false, true])
     );
     const id = "10000000-0000-4000-8000-000000000002";
     const images = v4
-      ? ["a", "b"].map((hash) => ({
+      ? ["a", "b", "c", "d", "e", "f", "1", "2"].map((hash) => ({
           url: "/media/v4/TEST-1/" + hash.repeat(64) + "/full.webp",
         }))
       : [{ url: "/media/a-1280-v1.webp" }, { url: "/media/b-1280-v1.webp" }];
@@ -36,23 +37,54 @@ for (const v4 of [false, true])
       }),
     );
     await page.goto("/products/" + id);
-    await expect(page.locator(".product-page-gallery img")).toHaveAttribute(
-      "src",
-      base + images[0].url,
-    );
+    await expect(
+      page.locator(".product-page-gallery .catalog-photo-link img"),
+    ).toHaveAttribute("src", base + images[0].url);
     await expect(
       page.getByRole("link", { name: "Открыть полный кадр" }),
     ).toHaveAttribute("href", base + images[0].url);
     await page
       .getByRole("button", { name: "Следующее фото: Direct photo" })
       .click();
-    await expect(page.locator(".product-page-gallery img")).toHaveAttribute(
-      "src",
-      base + images[1].url,
-    );
+    await expect(
+      page.locator(".product-page-gallery .catalog-photo-link img"),
+    ).toHaveAttribute("src", base + images[1].url);
     await expect(
       page.getByRole("link", { name: "Открыть полный кадр" }),
     ).toHaveAttribute("href", base + images[1].url);
+    const first = page.getByRole("button", {
+      name: `Фото 1 из ${images.length}`,
+      exact: true,
+    });
+    const second = page.getByRole("button", {
+      name: `Фото 2 из ${images.length}`,
+      exact: true,
+    });
+    await expect(second).toHaveAttribute("aria-pressed", "true");
+    await expect(first.locator("img")).toHaveAttribute(
+      "src",
+      base +
+        (v4
+          ? images[0].url.replace("/full.webp", "/small.webp")
+          : "/media/a-320-v1.webp"),
+    );
+    await first.click();
+    await expect(first).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.getByRole("link", { name: "Открыть полный кадр" }),
+    ).toHaveAttribute("href", base + images[0].url);
+    if (v4) {
+      const strip = page.getByRole("group", { name: "Миниатюры фотографий" });
+      await page
+        .getByRole("button", { name: "Предыдущее фото: Direct photo" })
+        .click();
+      await expect(
+        strip.getByRole("button", { name: "Фото 8 из 8" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect
+        .poll(() => strip.evaluate((el) => el.scrollLeft))
+        .toBeGreaterThan(0);
+    }
     await page.getByRole("button", { name: "В корзину", exact: true }).click();
     expect(
       await page.evaluate(

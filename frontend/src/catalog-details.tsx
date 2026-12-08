@@ -1,6 +1,7 @@
 import { useAdjacentPreload } from "./photo-preload";
 import { mediaURL } from "./media-url";
-import { useRef, useState, type ReactNode } from "react";
+import { thumbnailURL } from "./basket-photo";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 export type CatalogDetails = {
   tyre_width: number | null;
   tyre_width_unit: string;
@@ -145,15 +146,36 @@ export function ProductPhotos({
   fallback: ReactNode;
   href?: string;
 }) {
-  const [index, setIndex] = useState(0);
+  const [selected, setIndex] = useState(0);
   const [failed, setFailed] = useState(false);
   const gesture = useRef<{ id: number; x: number; y: number } | null>(null);
   const suppressClickUntil = useRef(0);
   const galleryRef = useRef<HTMLDivElement>(null);
+  const thumbnailsRef = useRef<HTMLDivElement>(null);
+  const changed = useRef(false);
+  const index = Math.min(selected, Math.max(0, (images?.length ?? 0) - 1));
   const sources = (images || []).map((image) =>
     mediaURL(image.url, href ? "catalog" : "full"),
   );
   useAdjacentPreload(galleryRef, sources, index, failed);
+  useEffect(() => {
+    const strip = thumbnailsRef.current;
+    const active = strip?.children[index];
+    if (!strip || !active) return;
+    const frame = strip.getBoundingClientRect();
+    const thumb = active.getBoundingClientRect();
+    if (thumb.left >= frame.left + 2 && thumb.right <= frame.right - 2) return;
+    strip.scrollTo({
+      left:
+        strip.scrollLeft +
+        (thumb.left + thumb.right - frame.left - frame.right) / 2,
+    });
+  }, [index]);
+
+  function selectPhoto(next: number) {
+    changed.current = true;
+    setIndex(next);
+  }
   if (!images?.length || failed) return <>{fallback}</>;
   return (
     <>
@@ -188,8 +210,8 @@ export function ProductPhotos({
             Math.abs(dx) >= 45 &&
             Math.abs(dx) > Math.abs(dy) * 1.3
           ) {
-            setIndex(
-              (i) => (i + (dx < 0 ? 1 : images.length - 1)) % images.length,
+            selectPhoto(
+              (index + (dx < 0 ? 1 : images.length - 1)) % images.length,
             );
             suppressClickUntil.current = performance.now() + 500;
             e.preventDefault();
@@ -213,13 +235,29 @@ export function ProductPhotos({
           className="catalog-photo-link"
         >
           <img
+            key={href ? undefined : sources[index]}
             src={sources[index]}
             alt={`${name} — фото ${index + 1}`}
             width={1280}
             height={1280}
-            loading="lazy"
+            loading={!href && changed.current ? "eager" : "lazy"}
             draggable={false}
             onError={() => setFailed(true)}
+            onLoad={(event) => {
+              if (
+                href ||
+                !changed.current ||
+                matchMedia("(prefers-reduced-motion: reduce)").matches
+              )
+                return;
+              event.currentTarget.animate(
+                [
+                  { opacity: 0.4, transform: "scale(1.025)" },
+                  { opacity: 1, transform: "none" },
+                ],
+                { duration: 240, easing: "ease-out" },
+              );
+            }}
           />
         </a>
         {images.length > 1 && (
@@ -228,7 +266,7 @@ export function ProductPhotos({
               type="button"
               aria-label={`Предыдущее фото: ${name}`}
               onClick={() =>
-                setIndex((index + images.length - 1) % images.length)
+                selectPhoto((index + images.length - 1) % images.length)
               }
             >
               <svg
@@ -249,7 +287,7 @@ export function ProductPhotos({
             <button
               type="button"
               aria-label={`Следующее фото: ${name}`}
-              onClick={() => setIndex((index + 1) % images.length)}
+              onClick={() => selectPhoto((index + 1) % images.length)}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -266,6 +304,42 @@ export function ProductPhotos({
           </div>
         )}
       </div>
+      {!href && images.length > 1 && (
+        <div
+          className="product-photo-thumbnails"
+          ref={thumbnailsRef}
+          role="group"
+          aria-label="Миниатюры фотографий"
+        >
+          {sources.map((source, photoIndex) => {
+            const thumbnail = thumbnailURL(source);
+            return (
+              <button
+                key={photoIndex}
+                type="button"
+                aria-label={`Фото ${photoIndex + 1} из ${sources.length}`}
+                aria-pressed={index === photoIndex}
+                onClick={() => selectPhoto(photoIndex)}
+              >
+                <span aria-hidden="true">{photoIndex + 1}</span>
+                {thumbnail !== source && (
+                  <img
+                    src={thumbnail}
+                    alt=""
+                    width={320}
+                    height={320}
+                    loading="lazy"
+                    draggable={false}
+                    onError={(event) => {
+                      event.currentTarget.hidden = true;
+                    }}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {!href && (
         <p>
           <a

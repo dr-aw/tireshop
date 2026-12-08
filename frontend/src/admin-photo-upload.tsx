@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useImperativeHandle, type Ref, useState } from "react";
 import { api, APIError } from "./admin-api";
 import type { AdminPhoto } from "./admin-photos";
 
@@ -15,6 +15,7 @@ type PhotoJob = {
 };
 
 export function AdminPhotoUpload({
+  createUploadRef,
   productId,
   version,
   photoCount,
@@ -25,6 +26,10 @@ export function AdminPhotoUpload({
   lock,
   reload,
 }: {
+  createUploadRef: Ref<{
+    hasFiles: boolean;
+    upload: (version: number) => Promise<void>;
+  }>;
   productId: string;
   version: number;
   photoCount: number;
@@ -48,10 +53,15 @@ export function AdminPhotoUpload({
     setError("Версия товара изменилась. Обновите данные перед продолжением.");
   }
 
-  async function upload() {
+  useImperativeHandle(createUploadRef, () => ({
+    hasFiles: files.length > 0,
+    upload,
+  }));
+
+  async function upload(initialVersion = version) {
     setError("");
-    let expectedVersion = version;
-    let previousCount = photoCount;
+    let expectedVersion = initialVersion;
+    let previousCount: number | undefined = version ? photoCount : undefined;
     let activeJob = jobId;
     for (const [index, file] of files.entries()) {
       setMessage(`${index + 1} из ${files.length} · ${file.name}`);
@@ -92,7 +102,10 @@ export function AdminPhotoUpload({
           throw new Error("Некорректный ответ сервера о загрузке фото.");
         }
         // Adopting a later version could let this draft overwrite concurrent edits.
-        const added = result.photos.length - previousCount;
+        const added =
+          previousCount === undefined
+            ? result.version - expectedVersion
+            : result.photos.length - previousCount;
         if (
           (added !== 0 && added !== 1) ||
           result.version !== expectedVersion + added
@@ -129,12 +142,12 @@ export function AdminPhotoUpload({
         <button type="button" onClick={() => void run(reload)}>
           Обновить данные товара
         </button>
-      ) : dirty ? (
+      ) : dirty && version > 0 ? (
         <p>Сохраните изменения товара перед загрузкой фотографий.</p>
       ) : (
         <>
           <label>
-            Выбрать фотографии JPEG, PNG или WebP
+            Загрузить файл (JPEG, PNG или WebP)
             <input
               type="file"
               accept={formats.join(",")}
@@ -162,13 +175,17 @@ export function AdminPhotoUpload({
           {files.length > 0 && (
             <>
               <p>{files.map((file) => file.name).join(", ")}</p>
-              <button type="button" onClick={() => void run(upload)}>
-                {jobId
-                  ? "Проверить обработку"
-                  : error
-                    ? "Повторить загрузку"
-                    : "Загрузить фотографии"}
-              </button>
+              {version === 0 ? (
+                <p>Фотографии загрузятся при сохранении товара.</p>
+              ) : (
+                <button type="button" onClick={() => void run(upload)}>
+                  {jobId
+                    ? "Проверить обработку"
+                    : error
+                      ? "Повторить загрузку"
+                      : "Загрузить фотографии"}
+                </button>
+              )}
             </>
           )}
         </>
