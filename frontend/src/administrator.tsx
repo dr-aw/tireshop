@@ -308,7 +308,7 @@ export function Administrator() {
           </form>
         ) : (
           <>
-            <nav className="admin-nav">
+            <nav className="admin-nav" aria-label="Разделы администрирования">
               <button
                 aria-pressed={tab === "requests"}
                 disabled={busy}
@@ -344,20 +344,6 @@ export function Administrator() {
               >
                 Обмен XLSX
               </button>
-              <button
-                hidden={tab === "exchange"}
-                className="admin-refresh"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await load(tab, offset);
-                    if (detail) await openRequest(detail.request.id);
-                    setProduct(null);
-                  })
-                }
-              >
-                <span aria-hidden="true">⟳</span> Обновить данные
-              </button>
             </nav>
             {tab === "exchange" && (
               <AdminExchange key={user} user={user} busy={busy} run={run} />
@@ -369,31 +355,50 @@ export function Administrator() {
                     ? "Заявки покупателей"
                     : "Каталог и остатки"}
                 </h1>
-                <p>
-                  {tab === "requests"
-                    ? "Передача в доставку списывает весь состав заявки со склада."
-                    : "Скрытая позиция исчезает с витрины. История заявок сохраняется."}
-                </p>
+                {(detail || product) && (
+                  <p>
+                    {tab === "requests"
+                      ? "Передача в доставку списывает весь состав заявки со склада."
+                      : "Скрытая позиция исчезает с витрины. История заявок сохраняется."}
+                  </p>
+                )}
               </div>
-              {tab === "products" && (
+              <div className="admin-heading-actions">
                 <button
-                  className="admin-primary"
+                  hidden={tab === "exchange"}
+                  className="admin-refresh"
+                  aria-label="Обновить данные"
                   disabled={busy}
                   onClick={() =>
-                    setProduct({
-                      id: crypto.randomUUID(),
-                      name: "",
-                      unit_price_rub: 0,
-                      stock: 0,
-                      available: true,
-                      version: 0,
-                      details: emptyDetails(),
+                    void run(async () => {
+                      await load(tab, offset);
+                      if (detail) await openRequest(detail.request.id);
+                      setProduct(null);
                     })
                   }
                 >
-                  Добавить товар
+                  Обновить<span> данные</span>
                 </button>
-              )}
+                {tab === "products" && (
+                  <button
+                    className="admin-primary"
+                    disabled={busy}
+                    onClick={() =>
+                      setProduct({
+                        id: crypto.randomUUID(),
+                        name: "",
+                        unit_price_rub: 0,
+                        stock: 0,
+                        available: true,
+                        version: 0,
+                        details: emptyDetails(),
+                      })
+                    }
+                  >
+                    Добавить товар
+                  </button>
+                )}
+              </div>
             </div>
             {tab === "products" && !product && (
               <div className="admin-categories" aria-label="Категория каталога">
@@ -451,7 +456,13 @@ export function Administrator() {
               className="admin-card admin-table-wrap"
               hidden={!!detail || !!product || tab === "exchange"}
             >
-              <table>
+              <table
+                className={
+                  tab === "requests"
+                    ? "admin-requests-table"
+                    : "admin-products-table"
+                }
+              >
                 <thead>
                   <tr>
                     {tab === "requests" ? (
