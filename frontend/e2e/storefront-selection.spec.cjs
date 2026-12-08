@@ -24,7 +24,9 @@ test("selection follows the mockup, counts physical units, and restores history"
   expect(all.y + all.height).toBeLessThan(tyre.y);
   expect(tyre.y).toBe(wheel.y);
   await categories.getByRole("link", { name: "Диски", exact: true }).click();
-  await page.getByRole("button", { name: "17.5″, 2 шт", exact: true }).click();
+  await page
+    .getByRole("button", { name: "17.5″, позиций: 1, 2 шт", exact: true })
+    .click();
   const size = page.getByRole("button", {
     name: "6.75×17.5 2 шт",
     exact: true,
@@ -130,13 +132,13 @@ test("selection handles failures, stale replies and legacy restrictions", async 
   await categories.getByRole("link", { name: "Шины", exact: true }).click();
   await categories.getByRole("link", { name: "Диски", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "17.5″, 2 шт", exact: true }),
+    page.getByRole("button", { name: "17.5″, позиций: 1, 2 шт", exact: true }),
   ).toBeVisible();
   await page.waitForTimeout(450);
   await expect(page.getByRole("button", { name: /^R99/ })).toHaveCount(0);
   await page.goto("/?kind=wheel&diameter=99&width=123");
   await expect(
-    page.getByRole("button", { name: "99″, 0 шт", exact: true }),
+    page.getByRole("button", { name: "99″, позиций: 0, 0 шт", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByRole("button", { name: "123×99 0 шт", exact: true }),
@@ -145,7 +147,7 @@ test("selection handles failures, stale replies and legacy restrictions", async 
     .getByRole("button", { name: "Сбросить размер", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "17.5″, 2 шт", exact: true }),
+    page.getByRole("button", { name: "17.5″, позиций: 1, 2 шт", exact: true }),
   ).toBeVisible();
 });
 
