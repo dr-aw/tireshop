@@ -81,6 +81,7 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 		}
 	}
 	uploadRoutes(mux, pool, protect, worker)
+	materialRoutes(mux, pool, protect)
 	registerExchange(mux, pool, protect)
 	mux.HandleFunc("GET /api/admin/products", protect(func(w http.ResponseWriter, r *http.Request) {
 

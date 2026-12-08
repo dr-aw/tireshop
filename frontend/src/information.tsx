@@ -1,16 +1,48 @@
+import { BlogArticle } from "./blog-article";
 import { ContactMessengers } from "./contact-messengers";
 import { ContactMap } from "./contact-map";
 import { SiteHeader, SiteFooter, useCartCount } from "./site-shell";
-export function Information({ path }: { path: string }) {
+import { MaterialHTML } from "./material-html";
+import type { PublishedMaterial } from "./page-data";
+export function Information({
+  path,
+  materials = [],
+}: {
+  path: string;
+  materials?: PublishedMaterial[];
+}) {
+  const article = materials.find(
+    (m) =>
+      (!["about", "contacts"].includes(m.slug) &&
+        path === "/blog/" + m.slug + "/") ||
+      (["about", "contacts"].includes(m.slug) && path === "/" + m.slug + "/"),
+  );
   const count = useCartCount();
   return (
     <>
       <SiteHeader path={path} count={count} />
       <main className="wrap information">
-        <a className="back-link" href="/">
-          ← Каталог
+        <a
+          className="back-link"
+          href={path.startsWith("/blog/") && article ? "/blog/" : "/"}
+        >
+          {path.startsWith("/blog/") && article ? "← Все статьи" : "← Каталог"}
         </a>
-        {path === "/about/" ? (
+        {article && path.startsWith("/blog/") ? (
+          <BlogArticle material={article} />
+        ) : article ? (
+          <article>
+            <h1>{article.title}</h1>
+            <MaterialHTML value={article.body} />
+            {path === "/contacts/" && (
+              <>
+                <ContactMap />
+                <ContactMessengers />
+              </>
+            )}
+            {path === "/about/" && <a href="/contacts/">Связаться с нами →</a>}
+          </article>
+        ) : path === "/about/" ? (
           <>
             <p className="eyebrow">О КОМПАНИИ</p>
             <h1>
@@ -113,14 +145,22 @@ export function Information({ path }: { path: string }) {
           <>
             <p className="eyebrow">О ШИНАХ И ДИСКАХ</p>
             <h1>Блог</h1>
-            <section className="blog-empty">
-              <span aria-hidden="true">▤</span>
-              <h2>Полезные материалы — скоро</h2>
-              <p>
-                Готовим статьи о выборе шин и дисков для грузового транспорта.
-              </p>
-              <a href="/">Перейти в каталог →</a>
-            </section>
+            {materials.length > 0 ? (
+              <div className="blog-feed">
+                {materials.map((m) => (
+                  <BlogArticle key={m.slug} material={m} compact />
+                ))}
+              </div>
+            ) : (
+              <section className="blog-empty">
+                <span aria-hidden="true">▤</span>
+                <h2>Полезные материалы — скоро</h2>
+                <p>
+                  Готовим статьи о выборе шин и дисков для грузового транспорта.
+                </p>
+                <a href="/">Перейти в каталог →</a>
+              </section>
+            )}
           </>
         ) : (
           <>

@@ -114,6 +114,23 @@ func TestAdministratorHTTP(t *testing.T) {
 	call("GET", rs.URL+"/api/admin/session", nil, false, 200)
 	call("GET", rs.URL+"/api/admin/requests", nil, false, 200)
 	call("GET", cs.URL+"/api/admin/products", nil, false, 200)
+	endpoint := cs.URL + "/api/admin/materials"
+	call("GET", endpoint, nil, false, 200)
+	post := map[string]any{"slug": "synthetic-post", "title": "Synthetic post", "body": "<h2>Headline</h2><center><b>Text</b></center>", "action": "publish", "version": 0}
+	call("POST", endpoint, post, false, 403)
+	call("POST", endpoint, post, true, 200)
+	call("POST", endpoint, post, true, 409)
+	post["version"], post["body"], post["action"] = 1, "draft-only-text", "draft"
+	call("POST", endpoint, post, true, 200)
+	snapshot := string(call("GET", cs.URL+"/api/products/snapshot", nil, false, 200))
+	if strings.Contains(snapshot, "draft-only-text") || !strings.Contains(snapshot, "synthetic-post") {
+		t.Fatal("draft isolation")
+	}
+	post["version"], post["action"] = 2, "withdraw"
+	call("POST", endpoint, post, true, 200)
+	if strings.Contains(string(call("GET", cs.URL+"/api/products/snapshot", nil, false, 200)), "synthetic-post") {
+		t.Fatal("withdraw")
+	}
 	id := newTestProduct(t, catalog, 8)
 	order := newTestRequest(t, requests, []string{id}, 2)
 	var p adminProduct

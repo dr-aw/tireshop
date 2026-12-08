@@ -25,6 +25,8 @@ export default {
     proxy: {
       "/api/admin/exchange":
         process.env.EXCHANGE_PROXY_TARGET || "http://127.0.0.1:8083",
+      "/api/admin/materials":
+        process.env.CATALOG_PROXY_TARGET || "http://127.0.0.1:8081",
       "/api/admin/products":
         process.env.CATALOG_PROXY_TARGET || "http://127.0.0.1:8081",
       "/api/admin":

@@ -29,7 +29,7 @@ export async function api<T>(
   const data = await response.json().catch(() => null);
   if (!response.ok)
     throw new APIError(
-      data?.error?.message || "Не удалось выполнить запрос",
+      data?.error?.message || `Запрос не выполнен (HTTP ${response.status})`,
       response.status,
       data?.error?.code,
     );

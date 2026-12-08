@@ -51,12 +51,39 @@ try {
     join(temp, "snapshot.json"),
     JSON.stringify({
       ...snap,
+      materials: [
+        {
+          slug: "synthetic-post",
+          published_at: "2026-12-08T01:00:00Z",
+          summary: "Краткий анонс",
+          title: "Статья",
+          body: "<center><b>Обзор</b></center>",
+        },
+      ],
       items: [{ ...product, images: [] }, photographed],
     }),
   );
   const mediaBase = "https://storage.googleapis.com/tireshop-test";
   const ordered = run({ VITE_MEDIA_BASE_URL: mediaBase });
   assert.equal(ordered.status, 0, ordered.stderr?.toString());
+  assert(
+    (
+      await readFile("frontend/dist/blog/synthetic-post/index.html", "utf8")
+    ).includes("<center><b>Обзор</b></center>"),
+  );
+  assert(
+    (await readFile("frontend/dist/blog/index.html", "utf8")).includes(
+      'href="/blog/synthetic-post/"',
+    ),
+  );
+  for (const file of ["blog/index.html", "blog/synthetic-post/index.html"]) {
+    const markup = await readFile("frontend/dist/" + file, "utf8");
+    assert(
+      markup.includes('<time dateTime="2026-12-08T01:00:00Z">') ||
+        markup.includes('<time datetime="2026-12-08T01:00:00Z">'),
+    );
+    assert(markup.includes('class="blog-summary">Краткий анонс</p>'));
+  }
   const catalog = await readFile("frontend/dist/index.html", "utf8");
   const initial = JSON.parse(
     /id="page-data" type="application\/json">(.*?)<\/script>/.exec(catalog)[1],

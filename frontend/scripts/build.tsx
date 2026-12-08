@@ -1,5 +1,7 @@
+import { articleSummary } from "../src/blog-article";
 import { renderToString } from "react-dom/server";
 import { App } from "../src/store";
+import { materialText } from "../src/material-html";
 import { Information } from "../src/information";
 import { emptyDetails } from "../src/catalog-details";
 import {
@@ -7,6 +9,7 @@ import {
   categoryPath,
   jsonScript,
   productSchema,
+  type PublishedMaterial,
   type PageData,
   type Product,
 } from "../src/page-data";
@@ -137,7 +140,11 @@ async function page(
   noindex = false,
 ) {
   const markup = renderToString(
-    info ? <Information path={data.path} /> : <App data={data} />,
+    info ? (
+      <Information path={data.path} materials={data.materials} />
+    ) : (
+      <App data={data} />
+    ),
   );
   const canonical = new URL(data.path, origin).href;
   let html = templates[info ? "info" : "store"]
@@ -193,7 +200,34 @@ for (const p of products)
   await page(
     { path: "/products/" + p.id, products: [p], total: 1, generated: true },
     p.name,
-    p.details?.description || p.name,
+    materialText(p.details?.description || "") || p.name,
+  );
+const materials: PublishedMaterial[] = snap.materials ?? [];
+const seenSlugs = new Set<string>();
+for (const m of materials) {
+  if (
+    typeof m.slug !== "string" ||
+    !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(m.slug) ||
+    seenSlugs.has(m.slug) ||
+    typeof m.title !== "string" ||
+    typeof m.body !== "string"
+  )
+    throw Error("Invalid material");
+  seenSlugs.add(m.slug);
+}
+const posts = materials.filter((m) => !["about", "contacts"].includes(m.slug));
+for (const m of posts)
+  await page(
+    {
+      path: "/blog/" + m.slug + "/",
+      products: [],
+      total: 0,
+      generated: true,
+      materials: [m],
+    },
+    m.title,
+    m.summary || m.title,
+    true,
   );
 for (const [path, title, description] of [
   [
@@ -208,14 +242,30 @@ for (const [path, title, description] of [
   ],
   ["/blog/", "Блог", "Материалы о шинах и дисках для грузового транспорта."],
   ["/404.html", "Страница не найдена", "Вернитесь в каталог шин и дисков."],
-])
+]) {
+  const material = materials.find(
+    (m) =>
+      ["about", "contacts"].includes(m.slug) && path === "/" + m.slug + "/",
+  );
   await page(
-    { path, products: [], total: 0, generated: true },
-    title,
-    description,
+    {
+      path,
+      products: [],
+      total: 0,
+      generated: true,
+      materials:
+        path === "/blog/"
+          ? posts.map((m) => ({ ...m, summary: articleSummary(m), body: "" }))
+          : material
+            ? [material]
+            : [],
+    },
+    material?.title || title,
+    material?.summary || description,
     true,
     path === "/404.html",
   );
+}
 await page(
   { path: "/cart/", products: [], total: 0, generated: true },
   "Корзина",

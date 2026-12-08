@@ -26,6 +26,7 @@ func TestExportRoundTrip(t *testing.T) {
 				input[i].Values = map[string]string{
 					"Артикул":  "000-" + string(rune('А'+i)),
 					"Название": "  Название & <имя>\nстрока _x000A_  ",
+					"Описание": "<h2>Шины и диски</h2>\n<center><b>Текст &amp; ещё</b></center>",
 					stock:      "0",
 				}
 			}
@@ -72,7 +73,7 @@ func TestExportRoundTrip(t *testing.T) {
 				}
 				for i, row := range got {
 					if row.Number != i+2 || row.Error != "" || row.Values["Артикул"] != rows[i].Values["Артикул"] ||
-						row.Values["Название"] != rows[i].Values["Название"] || row.Values[stock] != "0" {
+						row.Values["Название"] != rows[i].Values["Название"] || row.Values["Описание"] != rows[i].Values["Описание"] || row.Values[stock] != "0" {
 						t.Fatalf("row %d: %+v", i, row)
 					}
 				}

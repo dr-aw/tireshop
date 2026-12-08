@@ -1,3 +1,4 @@
+import { AdminMaterials } from "./admin-materials";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import "./administrator.css";
 import { api, APIError } from "./admin-api";
@@ -310,6 +311,12 @@ export function Administrator() {
           <>
             <nav className="admin-nav" aria-label="Разделы администрирования">
               <button
+                aria-pressed={tab === "materials"}
+                onClick={() => setTab("materials")}
+              >
+                Материалы
+              </button>
+              <button
                 aria-pressed={tab === "requests"}
                 disabled={busy}
                 onClick={() =>
@@ -345,10 +352,14 @@ export function Administrator() {
                 Обмен XLSX
               </button>
             </nav>
+            {tab === "materials" && <AdminMaterials />}
             {tab === "exchange" && (
               <AdminExchange key={user} user={user} busy={busy} run={run} />
             )}
-            <div className="admin-heading" hidden={tab === "exchange"}>
+            <div
+              className="admin-heading"
+              hidden={tab === "exchange" || tab === "materials"}
+            >
               <div>
                 <h1>
                   {tab === "requests"
@@ -365,7 +376,7 @@ export function Administrator() {
               </div>
               <div className="admin-heading-actions">
                 <button
-                  hidden={tab === "exchange"}
+                  hidden={tab === "exchange" || tab === "materials"}
                   className="admin-refresh"
                   aria-label="Обновить данные"
                   disabled={busy}
@@ -454,7 +465,12 @@ export function Administrator() {
             )}
             <div
               className="admin-card admin-table-wrap"
-              hidden={!!detail || !!product || tab === "exchange"}
+              hidden={
+                !!detail ||
+                !!product ||
+                tab === "exchange" ||
+                tab === "materials"
+              }
             >
               <table
                 className={
@@ -558,7 +574,12 @@ export function Administrator() {
             </div>
             <div
               className="admin-pagination"
-              hidden={!!detail || !!product || tab === "exchange"}
+              hidden={
+                !!detail ||
+                !!product ||
+                tab === "exchange" ||
+                tab === "materials"
+              }
             >
               <button
                 disabled={busy || offset === 0}

@@ -1,3 +1,8 @@
+import { lazy, Suspense } from "react";
+const MaterialEditor = lazy(async () => ({
+  default: (await import("./material-editor")).MaterialEditor,
+}));
+import { MaterialHTML } from "./material-html";
 import { useAdjacentPreload } from "./photo-preload";
 import { mediaURL } from "./media-url";
 import { thumbnailURL } from "./basket-photo";
@@ -378,7 +383,7 @@ export function ProductSpecifications({
             </div>
           ))}
       </dl>
-      {details.description && <p>{details.description}</p>}
+      {details.description && <MaterialHTML value={details.description} />}
     </details>
   );
 }
@@ -481,13 +486,12 @@ export function DetailsEditor({
           }
         />
       </label>
-      <label>
-        Описание
-        <textarea
+      <Suspense fallback={<p>Загрузка редактора…</p>}>
+        <MaterialEditor
           value={value.description}
-          onChange={(e) => onChange({ ...value, description: e.target.value })}
+          onChange={(description) => onChange({ ...value, description })}
         />
-      </label>
+      </Suspense>
       <label>
         Замечания для проверки
         <textarea

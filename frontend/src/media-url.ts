@@ -53,3 +53,16 @@ export function safeMediaURL(value: unknown): string | undefined {
     return;
   return mediaURL(path);
 }
+
+// Rich text can link to an externally hosted image without importing it into the catalog.
+export function materialImageURL(value: unknown): string | undefined {
+  if (typeof value !== "string") return;
+  if (value.startsWith("/media/")) return safeMediaURL(value);
+  if (!/^https:\/\//i.test(value) || /[\\\s]/.test(value)) return;
+  try {
+    const parsed = new URL(value);
+    if (!parsed.username && !parsed.password && parsed.hostname) return value;
+  } catch {
+    return;
+  }
+}

@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"tireshop/internal/catalogdata"
 )
 
 type exchangeColumn struct {
@@ -124,6 +125,10 @@ func exchangeValues(columns []exchangeColumn, values map[string]string) ([]any, 
 		}
 		if col.sqlType == "text" {
 			switch col.column {
+			case "description":
+				if err := catalogdata.ValidateHTML(value); err != nil {
+					return nil, exchangeValidation("Описание: " + err.Error())
+				}
 			case "sku":
 				if len(trimmed) > 80 {
 					return nil, invalid

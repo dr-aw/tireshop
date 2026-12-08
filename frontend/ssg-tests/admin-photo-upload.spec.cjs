@@ -101,7 +101,7 @@ test("uploads in selection order and resumes polling without posting again", asy
   await page.locator("input[type=file]").setInputFiles(files);
   await page.getByRole("button", { name: "Загрузить фотографии" }).click();
   await expect(page.getByRole("alert")).toHaveText(
-    "Не удалось выполнить запрос",
+    "Запрос не выполнен (HTTP 503)",
   );
   await expect(
     page.getByRole("button", { name: "Сохранить товар" }),

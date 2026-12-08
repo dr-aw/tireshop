@@ -269,6 +269,89 @@ test("administrator edits stock and request, dispatches once and retains history
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await page.getByRole("button", { name: "Материалы", exact: true }).click();
+  await page.getByRole("button", { name: "О нас", exact: true }).click();
+  await expect(page.getByLabel("Заголовок", { exact: true })).toHaveValue(
+    /лет на рынке/,
+  );
+  await page.getByRole("button", { name: "Контакты", exact: true }).click();
+  await expect(page.getByLabel("Заголовок", { exact: true })).toHaveValue(
+    "Контакты",
+  );
+  await page.getByRole("button", { name: "Блог", exact: true }).click();
+  await page.getByRole("button", { name: "Новая статья", exact: true }).click();
+  await page.getByLabel("Адрес материала").fill("browser-material");
+  await page.getByLabel("Заголовок", { exact: true }).fill("Проверка статьи");
+  const visual = page.getByRole("textbox", { name: "Описание", exact: true });
+  await visual.fill("Пример");
+  await page.getByRole("button", { name: "H2", exact: true }).click();
+  await page.route("https://images.example.org/**", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>',
+    }),
+  );
+  await page.getByRole("button", { name: "Изображение", exact: true }).click();
+  await page
+    .getByLabel("Адрес", { exact: true })
+    .fill("https://images.example.org/wheel.webp");
+  await page.getByLabel("Описание изображения").fill("Колесо");
+  await page.getByRole("button", { name: "Вставить" }).click();
+  await expect(visual.getByRole("img", { name: "Колесо" })).toBeVisible();
+  await page.getByRole("button", { name: "Исходный HTML" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Исходный HTML" }),
+  ).toHaveValue(/<h2>Пример<\/h2>/);
+  await page
+    .getByRole("textbox", { name: "Исходный HTML" })
+    .fill(
+      '<h2>Пример</h2><blockquote>Совет</blockquote><img src="https://images.example.org/wheel.webp" alt="Колесо">',
+    );
+  await page.getByRole("button", { name: "Предпросмотр" }).click();
+  const preview = page.frameLocator('iframe[title="Предпросмотр на витрине"]');
+  await expect(
+    preview.getByRole("heading", { name: "Проверка статьи" }),
+  ).toBeVisible();
+  await expect(preview.locator("blockquote")).toHaveCSS(
+    "border-left-width",
+    "4px",
+  );
+  await expect(preview.getByRole("img", { name: "Колесо" })).toHaveAttribute(
+    "src",
+    "https://images.example.org/wheel.webp",
+  );
+  await page.getByRole("button", { name: "Сохранить черновик" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Черновик сохранён" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "К статьям" }).click();
+  await page.getByRole("button", { name: /Проверка статьи.*Черновик/ }).click();
+  await page.getByRole("button", { name: "Опубликовать", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Снимок обновлён" }),
+  ).toBeVisible();
+  const snap = await (await request.get("/api/products/snapshot")).json();
+  expect(
+    Date.parse(
+      snap.materials.find((m) => m.slug === "browser-material").published_at,
+    ),
+  ).toBeGreaterThan(0);
+  expect(
+    snap.materials.find((m) => m.slug === "browser-material").body,
+  ).toContain("<h2>Пример</h2>");
+  await page.getByRole("button", { name: "К статьям" }).click();
+  await page
+    .getByRole("button", { name: /Проверка статьи.*Опубликовано/ })
+    .click();
+  await page.getByLabel("Анонс").fill("Следующая версия");
+  await page.getByRole("button", { name: "Сохранить черновик" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Черновик сохранён" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "К статьям" }).click();
+  await expect(
+    page.getByRole("button", { name: /Проверка статьи.*есть правки/ }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Выйти", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Вход для сотрудников" }),
