@@ -133,6 +133,37 @@ func TestAdministratorHTTP(t *testing.T) {
 	}
 	id := newTestProduct(t, catalog, 8)
 	order := newTestRequest(t, requests, []string{id}, 2)
+	var baseline int64
+	if err := admin.QueryRow(t.Context(), `SELECT count(*) FROM requests.requests WHERE status='created'`).Scan(&baseline); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(t.Context(), `INSERT INTO requests.requests (customer_name, phone, total_rub)
+		SELECT 'Pagination fixture', '+79000000000', 0 FROM generate_series(1, 51)`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), `DELETE FROM requests.requests WHERE customer_name='Pagination fixture'`); err != nil {
+			t.Error(err)
+		}
+	})
+	list := func(offset int, wantCount int64) postgres.AdminListResult {
+		t.Helper()
+		var page postgres.AdminListResult
+		data := call("GET", fmt.Sprintf("%s/api/admin/requests?offset=%d", rs.URL, offset), nil, false, 200)
+		if err := json.Unmarshal(data, &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.CreatedCount != wantCount {
+			t.Fatalf("offset %d: created count %d, want %d", offset, page.CreatedCount, wantCount)
+		}
+		return page
+	}
+	firstPage := list(0, baseline+51)
+	secondPage := list(50, baseline+51)
+	emptyPage := list(100000, baseline+51)
+	if len(firstPage.Items) != 50 || len(secondPage.Items) == 0 || emptyPage.Items == nil || len(emptyPage.Items) != 0 {
+		t.Fatalf("unexpected pages: first %d, second %d, empty %v", len(firstPage.Items), len(secondPage.Items), emptyPage.Items)
+	}
 	var p adminProduct
 	price, stock, available := int64(150), int64(9), true
 	p = adminProduct{ID: id, Name: "Renamed tyre", UnitPriceRub: &price, Stock: &stock, Available: &available, Version: 1}
@@ -179,6 +210,7 @@ VALUES ($1,0,'a','a','/media/a.webp',10,10), ($1,1,'b','b','/media/b.webp',10,10
 	call("PUT", rs.URL+"/api/admin/requests/"+order, edit, false, 403)
 	call("PUT", rs.URL+"/api/admin/requests/"+order, edit, true, 200)
 	call("PUT", rs.URL+"/api/admin/requests/"+order, edit, true, 409)
+	list(50, baseline+50)
 	var detail postgres.AdminDetail
 	if err := json.Unmarshal(call("GET", rs.URL+"/api/admin/requests/"+order, nil, false, 200), &detail); err != nil {
 		t.Fatal(err)

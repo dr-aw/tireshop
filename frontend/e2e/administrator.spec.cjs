@@ -1,5 +1,23 @@
 const { test, expect } = require(process.env.PLAYWRIGHT_TEST_MODULE);
 
+test("requests tab hides the counter when no requests are created", async ({
+  page,
+}) => {
+  await page.route("**/api/admin/session", (route) =>
+    route.fulfill({ json: { username: "browser-admin" } }),
+  );
+  await page.route("**/api/admin/requests?offset=0", (route) =>
+    route.fulfill({ json: { items: [], created_count: 0 } }),
+  );
+  const loaded = page.waitForResponse("**/api/admin/requests?offset=0");
+  await page.goto("/administrator");
+  await loaded;
+  await expect(page.getByRole("button", { name: /^Заявки/ })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: /^Заявки/ }),
+  ).toHaveAccessibleName("Заявки");
+});
+
 test("administrator edits stock and request, dispatches once and retains history", async ({
   page,
   request,
@@ -15,6 +33,12 @@ test("administrator edits stock and request, dispatches once and retains history
   await expect(
     page.getByRole("heading", { name: "Заявки покупателей" }),
   ).toBeVisible();
+  const requestsTab = page.getByRole("button", { name: /^Заявки(?: |$)/ });
+  const initialList = await page.request.get("/api/admin/requests");
+  expect(initialList.ok()).toBe(true);
+  const { created_count: initialCount } = await initialList.json();
+  const tabName = (count) => (count > 0 ? `Заявки (${count})` : "Заявки");
+  await expect(requestsTab).toHaveAccessibleName(tabName(initialCount));
   await page
     .getByRole("button", { name: "Каталог и остатки", exact: true })
     .click();
@@ -42,7 +66,8 @@ test("administrator edits stock and request, dispatches once and retains history
     },
   });
   expect(response.status()).toBe(201);
-  await page.getByRole("button", { name: "Заявки", exact: true }).click();
+  await requestsTab.click();
+  await expect(requestsTab).toHaveAccessibleName(tabName(initialCount + 1));
   await page
     .getByRole("row")
     .filter({ hasText: "Admin Browser Buyer" })
@@ -59,6 +84,7 @@ test("administrator edits stock and request, dispatches once and retains history
     .fill("Уточнено по телефону");
   await page.getByRole("button", { name: "Сохранить заявку" }).click();
   await expect(page.locator(".admin-notice")).toHaveText("Заявка сохранена");
+  await expect(requestsTab).toHaveAccessibleName(tabName(initialCount + 1));
   await page
     .getByRole("combobox", { name: "Статус", exact: true })
     .selectOption("delivery");
@@ -118,6 +144,7 @@ test("administrator edits stock and request, dispatches once and retains history
   await page.getByRole("button", { name: "Сохранить заявку" }).click();
   await refreshed;
   await expect(page.getByRole("alert")).toContainText("статус не изменён");
+  await expect(requestsTab).toHaveAccessibleName(tabName(initialCount + 1));
   await expect(
     page.getByLabel("Комментарий сотрудника", { exact: false }),
   ).toHaveValue("Передано курьеру");
@@ -132,6 +159,7 @@ test("administrator edits stock and request, dispatches once and retains history
     }),
   ).toBeDisabled();
   await expect(editor.locator("summary")).toHaveCount(2);
+  await expect(requestsTab).toHaveAccessibleName(tabName(initialCount));
   await page.screenshot({
     path: ".tmp/administrator-desktop.png",
     fullPage: true,

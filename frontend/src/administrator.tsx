@@ -93,6 +93,7 @@ export function Administrator() {
   const [productFilters, setProductFilters] = useState<FilterValues>({});
   const [productTotal, setProductTotal] = useState(0);
   const [requests, setRequests] = useState<Request[]>([]);
+  const [createdCount, setCreatedCount] = useState(0);
   const [products, setProducts] = useState<Product[]>([]);
   const [choices, setChoices] = useState<Product[]>([]);
   const [offset, setOffset] = useState(0);
@@ -140,6 +141,7 @@ export function Administrator() {
         setDetail(null);
         setProduct(null);
         setRequests([]);
+        setCreatedCount(0);
         setProducts([]);
         setChoices([]);
       }
@@ -159,11 +161,13 @@ export function Administrator() {
     order = settings,
     filters = productFilters,
   ) {
-    if (which === "requests")
-      setRequests(
-        (await api<{ items: Request[] }>(`requests?offset=${start}`)).items,
+    if (which === "requests") {
+      const data = await api<{ items: Request[]; created_count: number }>(
+        `requests?offset=${start}`,
       );
-    else {
+      setRequests(data.items);
+      setCreatedCount(data.created_count);
+    } else {
       const params = new URLSearchParams({
         ...filters,
         kind: category,
@@ -259,6 +263,7 @@ export function Administrator() {
                     setDetail(null);
                     setProduct(null);
                     setRequests([]);
+                    setCreatedCount(0);
                     setProducts([]);
                     setChoices([]);
                   })
@@ -329,7 +334,7 @@ export function Administrator() {
                   })
                 }
               >
-                Заявки
+                Заявки{createdCount > 0 ? ` (${createdCount})` : ""}
               </button>
               <button
                 aria-pressed={tab === "products"}
@@ -631,8 +636,8 @@ export function Administrator() {
                       }
                       throw error;
                     }
-                    await openRequest(detail.request.id);
                     await load("requests", offset);
+                    await openRequest(detail.request.id);
                     setNotice("Заявка сохранена");
                   })
                 }

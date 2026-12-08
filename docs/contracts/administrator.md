@@ -16,7 +16,8 @@ POST/PUT требуют `Origin` из APP_ORIGINS, `X-Admin-Request: 1`, JSON.
 
 ## Заявки
 
-- `GET /requests?offset=0`: `{items: [...]}`, 50 записей, новые первыми.
+- `GET /requests?offset=0`: `{items: [...], created_count}`, 50 записей, новые первыми.
+  `created_count` — число всех заявок в статусе `created` независимо от страницы.
 - `GET /requests/{uuid}`: `{request, history}`. Последние 100 событий,
   новые первыми: `before`, `after`, `actor`, `comment`, `created_at`.
 - `PUT /requests/{uuid}`: `{version, status, comment, items?}`.

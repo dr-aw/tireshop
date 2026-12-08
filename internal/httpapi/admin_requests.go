@@ -48,12 +48,12 @@ func (a adminGate) requestRoutes(mux *http.ServeMux) {
 		if !ok {
 			return
 		}
-		items, err := store.AdminList(r.Context(), offset)
+		result, err := store.AdminList(r.Context(), offset)
 		if err != nil {
 			adminError(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"items": items})
+		writeJSON(w, 200, result)
 	}))
 	mux.HandleFunc("GET /api/admin/requests/{id}", a.protect(func(w http.ResponseWriter, r *http.Request, actor string) {
 		id := r.PathValue("id")
