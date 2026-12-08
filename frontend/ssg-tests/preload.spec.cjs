@@ -68,7 +68,9 @@ test("one photo has no neighbors; two photos request their neighbor once", async
     return reply(r);
   });
   await page.goto(await gallery(page, 1));
-  await expect(page.locator(".product-page-gallery img")).toBeVisible();
+  await expect(
+    page.locator(".product-page-gallery .catalog-photo-link img"),
+  ).toBeVisible();
   await page.waitForTimeout(200);
   expect(requested.length).toBe(1);
   await page.goto(await gallery(page, 2));
@@ -85,7 +87,9 @@ test("failed neighbor does not block the other neighbor", async ({ page }) => {
   });
   await page.goto(await gallery(page));
   await expect.poll(() => requested.includes(3)).toBe(true);
-  await expect(page.locator(".product-page-gallery img")).toBeVisible();
+  await expect(
+    page.locator(".product-page-gallery .catalog-photo-link img"),
+  ).toBeVisible();
   expect(requested).toEqual([0, 1, 3]);
 });
 
