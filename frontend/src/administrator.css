@@ -995,3 +995,28 @@ body:has(.administrator) {
   border-radius: 10px;
   padding: 12px 16px;
 }
+
+.administrator .admin-status.created {
+  background: #e8efff;
+  color: #244d92;
+}
+.administrator select.admin-status option {
+  background: var(--theme-surface, white);
+  color: var(--theme-text, #20242c);
+}
+:root[data-theme="dark"] .administrator .admin-status.created {
+  color: #b5cfff;
+  background: #233550;
+}
+:root[data-theme="dark"] .administrator .admin-status.delivery {
+  color: var(--theme-accent-text);
+  background: var(--theme-warning-bg);
+}
+:root[data-theme="dark"] .administrator .admin-status.delivered {
+  color: var(--theme-success);
+  background: var(--theme-success-bg);
+}
+:root[data-theme="dark"] .administrator .admin-status.cancelled {
+  color: var(--theme-danger);
+  background: var(--theme-danger-bg);
+}

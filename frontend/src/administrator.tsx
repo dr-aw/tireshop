@@ -1,3 +1,5 @@
+import { BasketPhoto } from "./basket-photo";
+import { RequestTime } from "./request-time";
 import { AdminMaterials } from "./admin-materials";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import "./administrator.css";
@@ -80,7 +82,6 @@ const money = (n: number) =>
     currency: "RUB",
     maximumFractionDigits: 0,
   }).format(n);
-const date = (s: string) => new Date(s).toLocaleString("ru-RU");
 export function Administrator() {
   const [user, setUser] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
@@ -518,7 +519,9 @@ export function Administrator() {
                         <tr key={r.id}>
                           <td>
                             <strong>№ {r.id.slice(0, 8)}</strong>
-                            <small>{date(r.created_at)}</small>
+                            <small>
+                              <RequestTime value={r.created_at} />
+                            </small>
                           </td>
                           <td>
                             {r.customer_name}
@@ -864,7 +867,7 @@ function RequestEditor({
       <p>
         {r.customer_name} ·{" "}
         <a href={`tel:${phoneNumber(r.phone)}`}>{displayPhone(r.phone)}</a> ·{" "}
-        {date(r.created_at)}
+        <RequestTime value={r.created_at} />
       </p>
       <p className="admin-comment">
         Комментарий покупателя: {r.comment || "—"}
@@ -890,72 +893,82 @@ function RequestEditor({
       >
         <fieldset disabled={busy}>
           <h3>Состав заявки</h3>
-          {items.map((item) => (
-            <div className="admin-line" key={item.product_id}>
-              <div>
-                <a
-                  className="admin-product-link"
-                  href={`/products/${item.product_id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {item.name}
-                </a>
-                <small>
-                  {money(item.unit_price_rub)} / {item.unit_label || "шт."}
-                  <br />
-                  На складе:{" "}
-                  {products.find((p) => p.id === item.product_id)?.stock ??
-                    "неизвестно"}{" "}
-                  {item.unit_label || "шт."}
-                  {editable &&
-                    item.quantity >
-                      (products.find((p) => p.id === item.product_id)?.stock ??
-                        0) && (
-                      <span className="admin-stock-shortage" role="status">
-                        {" "}
-                        — недостаточно для отправки
-                      </span>
-                    )}
-                </small>
+          {items.map((item) => {
+            const product = products.find((p) => p.id === item.product_id);
+            return (
+              <div className="admin-line" key={item.product_id}>
+                <div className="admin-product-name">
+                  <span className="admin-thumbnail" aria-hidden="true">
+                    <BasketPhoto
+                      key={product?.image_url}
+                      id={item.product_id}
+                      name=""
+                      url={product?.image_url}
+                      lookup={false}
+                      fallback="—"
+                    />
+                  </span>
+                  <div>
+                    <a
+                      className="admin-product-link"
+                      href={`/products/${item.product_id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {item.name}
+                    </a>
+                    <small>
+                      {money(item.unit_price_rub)} / {item.unit_label || "шт."}
+                      <br />
+                      На складе: {product?.stock ?? "неизвестно"}{" "}
+                      {item.unit_label || "шт."}
+                      {editable && item.quantity > (product?.stock ?? 0) && (
+                        <span className="admin-stock-shortage" role="status">
+                          {" "}
+                          — недостаточно для отправки
+                        </span>
+                      )}
+                    </small>
+                  </div>
+                </div>
+                <label>
+                  Количество
+                  <input
+                    aria-label={`Количество: ${item.name}`}
+                    type="number"
+                    required
+                    min={1}
+                    max={10000}
+                    step={1}
+                    disabled={!editable}
+                    value={item.quantity}
+                    onChange={(e) =>
+                      setItems(
+                        items.map((i) =>
+                          i.product_id === item.product_id
+                            ? { ...i, quantity: e.target.valueAsNumber }
+                            : i,
+                        ),
+                      )
+                    }
+                  />
+                </label>
+                <strong>{money(item.quantity * item.unit_price_rub)}</strong>
+                {editable && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setItems(
+                        items.filter((i) => i.product_id !== item.product_id),
+                      )
+                    }
+                  >
+                    Убрать
+                  </button>
+                )}
               </div>
-              <label>
-                Количество
-                <input
-                  aria-label={`Количество: ${item.name}`}
-                  type="number"
-                  required
-                  min={1}
-                  max={10000}
-                  step={1}
-                  disabled={!editable}
-                  value={item.quantity}
-                  onChange={(e) =>
-                    setItems(
-                      items.map((i) =>
-                        i.product_id === item.product_id
-                          ? { ...i, quantity: e.target.valueAsNumber }
-                          : i,
-                      ),
-                    )
-                  }
-                />
-              </label>
-              <strong>{money(item.quantity * item.unit_price_rub)}</strong>
-              {editable && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setItems(
-                      items.filter((i) => i.product_id !== item.product_id),
-                    )
-                  }
-                >
-                  Убрать
-                </button>
-              )}
-            </div>
-          ))}
+            );
+          })}
           {editable ? (
             <div className="admin-add">
               <label>
@@ -1013,7 +1026,12 @@ function RequestEditor({
           </p>
           <label>
             Статус
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select
+              className={`admin-status ${status}`}
+              aria-label="Статус"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
               {allowed.map((s) => (
                 <option key={s} value={s}>
                   {statuses[s]}
@@ -1061,9 +1079,15 @@ function RequestEditor({
         detail.history.map((event) => (
           <details key={event.after.version}>
             <summary>
-              {date(event.created_at)} · {event.actor} ·{" "}
-              {statuses[event.before.status]} → {statuses[event.after.status]} ·
-              версия {event.after.version}
+              <RequestTime value={event.created_at} /> · {event.actor} ·{" "}
+              <span className={`admin-status ${event.before.status}`}>
+                {statuses[event.before.status]}
+              </span>{" "}
+              →{" "}
+              <span className={`admin-status ${event.after.status}`}>
+                {statuses[event.after.status]}
+              </span>{" "}
+              · версия {event.after.version}
             </summary>
             <p className="admin-comment">
               {event.comment || "Без комментария"}
