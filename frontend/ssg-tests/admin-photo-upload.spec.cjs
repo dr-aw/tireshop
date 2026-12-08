@@ -1,0 +1,158 @@
+const { test, expect } = require(process.env.PLAYWRIGHT_TEST_MODULE);
+
+const productId = "00000000-0000-4000-8000-000000000001";
+const product = {
+  id: productId,
+  name: "Шина",
+  unit_price_rub: 120,
+  stock: 2,
+  available: true,
+  version: 10,
+};
+const files = [
+  {
+    name: "Первое фото.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from([255, 216]),
+  },
+  {
+    name: "Второе фото.webp",
+    mimeType: "image/webp",
+    buffer: Buffer.from("RIFF"),
+  },
+];
+
+async function openProduct(page, handler) {
+  await page.route("**/api/admin/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/session"))
+      return route.fulfill({ json: { username: "tester" } });
+    if (path.endsWith("/requests"))
+      return route.fulfill({ json: { items: [] } });
+    if (path.endsWith("/products"))
+      return route.fulfill({ json: { items: [product], total: 1 } });
+    return handler(route, path);
+  });
+  await page.goto("/administrator");
+  await page.getByRole("button", { name: "Каталог и остатки" }).click();
+  await page.getByRole("button", { name: "Изменить" }).click();
+}
+
+test("uploads in selection order and resumes polling without posting again", async ({
+  page,
+}) => {
+  await page.route("**/media/photo-*.webp", (route) => {
+    const wide = route.request().url().includes("photo-1");
+    return route.fulfill({
+      contentType: "image/svg+xml",
+      body:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+        (wide ? 160 : 80) +
+        '" height="' +
+        (wide ? 80 : 160) +
+        '"/>',
+    });
+  });
+  const posted = [];
+  let firstPoll = true;
+  let saved;
+  await openProduct(page, async (route, path) => {
+    const request = route.request();
+    expect(request.headers()["x-admin-request"]).toBe("1");
+    if (path.endsWith("/photos")) {
+      expect(request.method()).toBe("POST");
+      const file = files[posted.length];
+      expect(request.headers()["content-type"]).toBe(file.mimeType);
+      expect(request.headers()["x-photo-name"]).toBe(
+        encodeURIComponent(file.name),
+      );
+      expect(request.postDataBuffer()).toEqual(file.buffer);
+      posted.push(file.name);
+      return route.fulfill({
+        status: 202,
+        json: { id: String(posted.length), status: "pending" },
+      });
+    }
+    if (request.method() === "PUT") {
+      saved = request.postDataJSON();
+      return route.fulfill({ json: saved });
+    }
+    const id = path.split("/").pop();
+    if (id === "1" && firstPoll) {
+      firstPoll = false;
+      return route.fulfill({ status: 503, json: {} });
+    }
+    if (id === "1") expect(posted).toHaveLength(1);
+    const photos = posted.map((_, i) => ({
+      id: String(i + 1),
+      url: `/media/photo-${i + 1}.webp`,
+    }));
+    return route.fulfill({
+      json: { id, status: "ready", version: 10 + Number(id), photos },
+    });
+  });
+  await page.getByLabel("Название").fill("Изменённое название");
+  await expect(
+    page.getByText("Сохраните изменения товара перед загрузкой фотографий."),
+  ).toBeVisible();
+  await expect(page.locator("input[type=file]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Закрыть" }).click();
+  await page.getByRole("button", { name: "Изменить" }).click();
+  await page.locator("input[type=file]").setInputFiles(files);
+  await page.getByRole("button", { name: "Загрузить фотографии" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Не удалось выполнить запрос",
+  );
+  await expect(
+    page.getByRole("button", { name: "Сохранить товар" }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Проверить обработку" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Фотографии добавлены" }),
+  ).toBeVisible();
+  expect(posted).toEqual(files.map((file) => file.name));
+  const frames = page.locator(".admin-photo-frame");
+  await expect(frames).toHaveCount(2);
+  await frames.first().scrollIntoViewIfNeeded();
+  const first = await frames.first().boundingBox();
+  const second = await frames.last().boundingBox();
+  expect(first.width).toBeCloseTo(first.height, 0);
+  expect(second.width).toBeCloseTo(first.width, 0);
+  const card = frames.last().locator("..");
+  const before = await card.boundingBox();
+  await page.mouse.move(second.x + 20, second.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 20, first.y + 20, { steps: 8 });
+  const lifted = await card.boundingBox();
+  expect(lifted.width).toBe(before.width);
+  expect(lifted.height).toBe(before.height);
+  await page.mouse.up();
+  await expect(frames.first().locator("img")).toHaveAttribute("src", /photo-2/);
+  await page.getByRole("button", { name: "Сохранить товар" }).click();
+  await expect.poll(() => saved?.version).toBe(12);
+  expect(saved.photo_order).toEqual(["2", "1"]);
+});
+
+test("requires fresh product data after a concurrent change", async ({
+  page,
+}) => {
+  await openProduct(page, (route, path) =>
+    path.endsWith("/photos")
+      ? route.fulfill({ status: 202, json: { id: "1", status: "pending" } })
+      : route.fulfill({
+          json: { id: "1", status: "ready", version: 12, photos: [] },
+        }),
+  );
+  await page.locator("input[type=file]").setInputFiles(files);
+  await page.getByRole("button", { name: "Загрузить фотографии" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Версия товара изменилась",
+  );
+  await expect(
+    page.getByRole("button", { name: "Сохранить товар" }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Обновить данные товара" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Редактирование товара" }),
+  ).toHaveCount(0);
+});

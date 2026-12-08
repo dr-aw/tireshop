@@ -49,4 +49,4 @@ COPY .devcontainer/bootstrap.sh /usr/local/bin/tireshop-bootstrap
 RUN chmod 755 /usr/local/bin/tireshop-bootstrap \
     && rm -f /etc/sudoers.d/vscode
 USER vscode
-RUN install -d -m 700 /home/vscode/.codex /home/vscode/.t3 /home/vscode/.gemini
+RUN install -d -m 700 /home/vscode/.codex /home/vscode/.t3 /home/vscode/.gemini /home/vscode/.claude

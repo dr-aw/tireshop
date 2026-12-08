@@ -4,11 +4,11 @@
 
 ## Запуск агентного окружения
 
-Общие инструменты проекта задаются в `mise.toml`/`mise.lock`. Codex, T3 Code и Gemini CLI находятся
+Общие инструменты проекта задаются в `mise.toml`/`mise.lock`. Codex, Claude Code, T3 Code и Gemini CLI находятся
 только в `mise.agent.toml`/`mise.agent.lock`: сервис agent задаёт `MISE_ENV=agent`
 и устанавливает общий набор вместе с этим профилем. Dev и CI профиль agent
 не включают. Обновление agent-профиля выполняется
-в Linux через `mise -E agent lock codex npm:t3 npm:@google/gemini-cli`, обычный запуск — `mise install --locked`.
+в Linux через `mise -E agent lock codex npm:t3 npm:@google/gemini-cli npm:@anthropic-ai/claude-code`, обычный запуск — `mise install --locked`.
 
 Команды Docker выполнять в терминале **macOS**, из корня проекта.
 Runtime должен работать, активный Docker context — `lighter`.
@@ -49,6 +49,13 @@ mise exec -- codex
 После bootstrap контейнер запускает сервер T3 Code. Healthcheck проверяет HTTP
 на loopback внутри agent. При сбое запуска проверить логи Compose.
 
+Для провайдера Codex с `env_key = "MY_CLI_LLM_PROXY_API_KEY"` bootstrap читает
+ключ из Compose secret и передаёт его в окружение T3 и запущенного им Codex.
+Путь к файлу на хосте задаёт `MY_CLI_LLM_PROXY_API_KEY_PATH` в Compose.
+После изменения bootstrap пересоберите и пересоздайте agent командой
+`docker compose -f compose.yaml -f compose.agent.yaml up -d --build agent`.
+Затем отправьте сообщение в T3, чтобы проверить запрос через прокси.
+
 ### Подключение телефона и Gemini CLI
 
 В оболочке agent выполнить `mise exec -- t3 connect link --headless` и пройти
@@ -66,6 +73,16 @@ docker compose -f compose.yaml -f compose.agent.yaml exec agent mise exec -- t3 
 
 Для отдельной сессии Gemini в оболочке agent выполнить `mise exec -- gemini`
 и выбрать способ входа для своего аккаунта.
+
+Для Claude Code 2.1.336 в оболочке agent выполнить `mise exec -- claude`
+и пройти вход своим аккаунтом. Проверить версию: `mise exec -- claude --version`.
+Автообновление отключено через `DISABLE_AUTOUPDATER=1`: версия меняется
+в agent-профиле mise вместе с lock-файлом. `CLAUDE_CONFIG_DIR` указывает
+на `/home/vscode/.claude` в отдельном томе с правами 700; состояние CLI
+сохраняется при пересоздании контейнера. Авторизация выполняется отдельно
+от Codex и Gemini. [Настройки Claude Code](https://code.claude.com/docs/en/settings).
+В mise для этого пакета разрешён `postinstall` через `allow_builds`:
+он устанавливает нативный бинарник из зафиксированной платформенной зависимости.
 
 Для импорта локальных чатов Codex откройте в браузере на Mac
 `http://127.0.0.1:13773/pair`. Чтобы скопировать только одноразовый код,
@@ -161,6 +178,7 @@ GitHub noreply), а коммиты должны попасть в default branch
 | Настройки, сессии и файловая авторизация Codex | Volume `agent_codex` → `/home/vscode/.codex`, права 700 |
 | Состояние T3 Code, история и привязка T3 Connect | Volume `agent_t3` → `/home/vscode/.t3`, права 700 |
 | Настройки, история и файловая авторизация Gemini | Volume `agent_gemini` → `/home/vscode/.gemini`, права 700 |
+| Настройки, история и файловая авторизация Claude Code | Volume `agent_claude` → `/home/vscode/.claude`, права 700 |
 | PostgreSQL | Существующий volume `postgres_data` |
 | Локальный пароль БД | Файл вне проекта `../tireshop-secrets/postgres_password` |
 

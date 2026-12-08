@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"tireshop/internal/photoupload"
+
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -50,9 +52,13 @@ func readProduct(row pgx.Row) (productDTO, error) {
 // Pagination bounds responses; unavailable products are omitted from public
 // lists but can be read by ID.
 func Catalog(pool *pgxpool.Pool) http.Handler {
+	return CatalogWithUploads(pool, nil)
+}
+
+func CatalogWithUploads(pool *pgxpool.Pool, worker *photoupload.Worker) http.Handler {
 	mux := http.NewServeMux()
 	health(mux, pool)
-	catalogAdminDefaults(mux, pool)
+	catalogAdminDefaults(mux, pool, worker)
 	mux.HandleFunc("GET /api/products", func(w http.ResponseWriter, r *http.Request) {
 		query, err := parseCatalogQuery(r.URL.Query(), false)
 		if err != nil {

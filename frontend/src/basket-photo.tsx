@@ -1,6 +1,8 @@
 import { safeMediaURL } from "./media-url";
 import { useEffect, useState, type ReactNode } from "react";
 export function thumbnailURL(url: string) {
+  if (url.includes("/media/v4/"))
+    return url.replace(/\/full\.webp$/, "/small.webp");
   return url.replace(/-1280-v1\.webp$/, "-320-v1.webp");
 }
 export function BasketPhoto({

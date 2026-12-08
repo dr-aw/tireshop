@@ -9,6 +9,14 @@ services:
 
     environment:
       MISE_ENV: agent
+      CLAUDE_CONFIG_DIR: /home/vscode/.claude
+      DISABLE_AUTOUPDATER: "1"
+
+    secrets:
+      - tokscale_token
+      - MY_CLI_LLM_PROXY_API_KEY
+      - MY_CLI_LLM_PROXY_HOST
+      - MY_CLI_LLM_PROXY_URL
 
     entrypoint: ["/usr/local/bin/tireshop-bootstrap"]
     # Foreground serve prints pairing credentials to stdout.
@@ -44,9 +52,21 @@ services:
       - agent_codex:/home/vscode/.codex
       - agent_t3:/home/vscode/.t3
       - agent_gemini:/home/vscode/.gemini
+      - agent_claude:/home/vscode/.claude
 
 volumes:
   agent_tools:
   agent_codex:
   agent_t3:
   agent_gemini:
+  agent_claude:
+
+secrets:
+  tokscale_token:
+    file: ${TOKSCALE_TOKEN_PATH:-../tireshop-secrets/tokscale_token}
+  MY_CLI_LLM_PROXY_API_KEY:
+    file: ${MY_CLI_LLM_PROXY_API_KEY_PATH:-../tireshop-secrets/proxy_api_key}
+  MY_CLI_LLM_PROXY_HOST:
+    file: ${MY_CLI_LLM_PROXY_HOST_PATH:-../tireshop-secrets/proxy_host}
+  MY_CLI_LLM_PROXY_URL:
+    file: ${MY_CLI_LLM_PROXY_URL_PATH:-../tireshop-secrets/proxy_url}

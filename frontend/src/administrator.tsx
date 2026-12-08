@@ -24,7 +24,12 @@ import {
   type CatalogDetails,
 } from "./catalog-details";
 
+import { AdminPhotoUpload } from "./admin-photo-upload";
+import { AdminPhotos, type AdminPhoto } from "./admin-photos";
+
 type Product = {
+  photos?: AdminPhoto[];
+  photo_order?: string[];
   image_url?: string;
   details?: CatalogDetails;
   id: string;
@@ -91,6 +96,13 @@ export function Administrator() {
   const [offset, setOffset] = useState(0);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [product, setProduct] = useState<Product | null>(null);
+  const [savedProduct, setSavedProduct] = useState<Product | null>(null);
+  const [photoLocked, setPhotoLocked] = useState(false);
+  function openProduct(next: Product) {
+    setSavedProduct(next);
+    setProduct(next);
+    setPhotoLocked(false);
+  }
   const [settingsByUser, setSettingsByUser] = useState<
     Record<string, TableSettings>
   >({});
@@ -516,7 +528,7 @@ export function Administrator() {
                           <td>
                             <button
                               disabled={busy}
-                              onClick={() => setProduct({ ...p })}
+                              onClick={() => openProduct(p)}
                             >
                               Изменить
                             </button>
@@ -590,6 +602,7 @@ export function Administrator() {
                 className="admin-card admin-editor"
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (busy || (product.version > 0 && photoLocked)) return;
                   void run(async () => {
                     await api(
                       product.version ? `products/${product.id}` : "products",
@@ -617,7 +630,9 @@ export function Administrator() {
                     </a>
                   )}
                 </div>
-                <fieldset disabled={busy}>
+                <fieldset
+                  disabled={busy || (product.version > 0 && photoLocked)}
+                >
                   <label>
                     Название
                     <input
@@ -672,6 +687,16 @@ export function Administrator() {
                       />
                     </label>
                   </div>
+                  <AdminPhotos
+                    photos={product.photos ?? []}
+                    move={(photos) =>
+                      setProduct({
+                        ...product,
+                        photos,
+                        photo_order: photos.map((p) => p.id),
+                      })
+                    }
+                  />
                   {product.details && (
                     <DetailsEditor
                       value={product.details}
@@ -691,13 +716,53 @@ export function Administrator() {
                     />
                     Показывать на витрине
                   </label>
-                  <div className="admin-actions">
-                    <button className="admin-primary">Сохранить товар</button>
-                    <button type="button" onClick={() => setProduct(null)}>
-                      Закрыть
-                    </button>
-                  </div>
                 </fieldset>
+                {product.version > 0 && (
+                  <AdminPhotoUpload
+                    photoCount={product.photos?.length ?? 0}
+                    key={product.id}
+                    productId={product.id}
+                    version={product.version}
+                    dirty={product !== savedProduct}
+                    busy={busy}
+                    run={run}
+                    lock={setPhotoLocked}
+                    apply={({ photos, version }) => {
+                      const next = {
+                        ...product,
+                        photos,
+                        image_url: photos[0]?.url ?? product.image_url,
+                        version,
+                      };
+                      setProduct(next);
+                      setSavedProduct(next);
+                      setProducts((items) =>
+                        items.map((item) =>
+                          item.id === next.id ? next : item,
+                        ),
+                      );
+                    }}
+                    reload={async () => {
+                      await load("products", offset);
+                      setProduct(null);
+                    }}
+                  />
+                )}
+                <div className="admin-actions">
+                  <button
+                    className="admin-primary"
+                    disabled={busy || (product.version > 0 && photoLocked)}
+                  >
+                    Сохранить товар
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || (product.version > 0 && photoLocked)}
+                    onClick={() => setProduct(null)}
+                  >
+                    Закрыть
+                  </button>
+                </div>
               </form>
             )}
           </>

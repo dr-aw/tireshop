@@ -157,7 +157,7 @@ resource "google_cloud_run_v2_service" "api" {
   ingress              = "INGRESS_TRAFFIC_ALL"
   invoker_iam_disabled = contains(var.public_without_invoker_iam, each.key)
   scaling {
-    min_instance_count = 0
+    min_instance_count = each.key == "catalog" && var.photo_uploads != null ? 1 : 0
     max_instance_count = each.key == "exchange" ? 1 : 3
   }
   template {
@@ -173,8 +173,8 @@ resource "google_cloud_run_v2_service" "api" {
       image = var.images[each.key]
       ports { container_port = 10000 }
       resources {
-        limits            = { cpu = "1", memory = "512Mi" }
-        cpu_idle          = each.key != "exchange"
+        limits            = { cpu = "1", memory = each.key == "catalog" && var.photo_uploads != null ? "2Gi" : "512Mi" }
+        cpu_idle          = each.key != "exchange" && (each.key != "catalog" || var.photo_uploads == null)
         startup_cpu_boost = true
       }
       dynamic "env" {
@@ -191,6 +191,10 @@ resource "google_cloud_run_v2_service" "api" {
           "${upper(each.key)}_PASSWORD_FILE" = "/etc/tireshop-password/password"
           }, contains(["catalog", "exchange"], each.key) && var.requests_service_url != "" ? {
           ADMIN_SESSION_URL = "${var.requests_service_url}/api/admin/session"
+          } : {}, each.key == "catalog" && var.photo_uploads != null ? {
+          PHOTO_ORIGINAL_BUCKET = var.photo_uploads.original_bucket
+          PHOTO_ACCESS_KEY_FILE = "/etc/photo-access/value"
+          PHOTO_SECRET_KEY_FILE = "/etc/photo-secret/value"
           } : {}, each.key == "exchange" ? {
           EXCHANGE_CATALOG_URL = var.catalog_service_url
           } : {}, local.exchange_enabled && contains(local.token_consumers, each.key) ? {
@@ -210,6 +214,13 @@ resource "google_cloud_run_v2_service" "api" {
         mount_path = "/etc/tireshop-ca"
       }
       dynamic "volume_mounts" {
+        for_each = each.key == "catalog" ? local.photo_secrets : {}
+        content {
+          name       = volume_mounts.key
+          mount_path = format("/etc/%s", volume_mounts.key)
+        }
+      }
+      dynamic "volume_mounts" {
         for_each = local.exchange_enabled && contains(local.token_consumers, each.key) ? [1] : []
         content {
           name       = "exchange-token"
@@ -225,6 +236,19 @@ resource "google_cloud_run_v2_service" "api" {
       liveness_probe {
         http_get { path = "/health" }
         period_seconds = 30
+      }
+    }
+    dynamic "volumes" {
+      for_each = each.key == "catalog" ? local.photo_secrets : {}
+      content {
+        name = volumes.key
+        secret {
+          secret = volumes.value.id
+          items {
+            version = volumes.value.version
+            path    = "value"
+          }
+        }
       }
     }
     volumes {
@@ -261,7 +285,7 @@ resource "google_cloud_run_v2_service" "api" {
       }
     }
   }
-  depends_on = [google_secret_manager_secret_iam_member.password, google_secret_manager_secret_iam_member.ca, google_secret_manager_secret_iam_member.exchange_token]
+  depends_on = [google_secret_manager_secret_iam_member.password, google_secret_manager_secret_iam_member.ca, google_secret_manager_secret_iam_member.photo_upload, google_secret_manager_secret_iam_member.exchange_token]
 }
 # The gateway calls these services publicly. The application checks admin sessions.
 resource "google_cloud_run_v2_service_iam_member" "public" {
@@ -281,4 +305,30 @@ output "service_urls" {
 output "service_images" {
   description = "Digest-pinned image references from the Cloud Run service templates."
   value       = tomap({ for name, service in google_cloud_run_v2_service.api : name => service.template[0].containers[0].image })
+}
+
+variable "photo_uploads" {
+  description = "Enable catalog uploads with a private originals bucket and two existing Secret Manager secrets."
+  type = object({
+    original_bucket    = string
+    access_key_secret  = string
+    secret_key_secret  = string
+    access_key_version = string
+    secret_key_version = string
+  })
+  default = null
+}
+
+locals {
+  photo_secrets = var.photo_uploads == null ? {} : {
+    "photo-access" = { id = var.photo_uploads.access_key_secret, version = var.photo_uploads.access_key_version }
+    "photo-secret" = { id = var.photo_uploads.secret_key_secret, version = var.photo_uploads.secret_key_version }
+  }
+}
+
+resource "google_secret_manager_secret_iam_member" "photo_upload" {
+  for_each  = local.photo_secrets
+  secret_id = each.value.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = format("serviceAccount:%s", google_service_account.api["catalog"].email)
 }

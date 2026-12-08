@@ -2,3 +2,4 @@
 codex = "0.171.0"
 "npm:t3" = "0.1.13"
 "npm:@google/gemini-cli" = "0.71.1"
+"npm:@anthropic-ai/claude-code" = { version = "2.1.336", allow_builds = ["@anthropic-ai/claude-code"] }
