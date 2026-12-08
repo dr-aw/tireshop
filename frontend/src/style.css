@@ -1926,3 +1926,20 @@ footer {
     scroll-behavior: auto;
   }
 }
+
+.catalog-results-link {
+  display: none;
+}
+@media (max-width: 640px) {
+  .catalog-results-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    color: var(--red);
+    font-weight: 600;
+  }
+  #catalog-results {
+    scroll-margin-block-start: 72px;
+  }
+}

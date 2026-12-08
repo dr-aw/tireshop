@@ -62,6 +62,9 @@ test("SSG category hydrates into selection with keyboard, URL and canonical supp
       .getByRole("link", { name: "Шины", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   const radius = page.getByRole("button", { name: /^R17\.5,/ });
+  await expect(radius).toContainText("Позиций: 2");
+  await page.getByRole("link", { name: "К товарам", exact: true }).click();
+  await expect(page.locator("#catalog-results")).toBeFocused();
   await radius.focus();
   await page.keyboard.press("Enter");
   const size = page.getByRole("button", {

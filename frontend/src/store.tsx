@@ -758,6 +758,9 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                     </a>
                   ))}
                 </div>
+                <a className="catalog-results-link" href="#catalog-results">
+                  К товарам <span aria-hidden="true">↓</span>
+                </a>
                 <StorefrontSelection values={filters} apply={navigateCatalog} />
                 <div className="selection-note">
                   <span className="note-icon" aria-hidden="true">
@@ -774,7 +777,12 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                   <a href="#checkout">К оформлению →</a>
                 </div>
               </aside>
-              <section className="catalog-results" aria-label="Товары">
+              <section
+                id="catalog-results"
+                tabIndex={-1}
+                className="catalog-results"
+                aria-label="Товары"
+              >
                 <div className="catalog-toolbar">
                   <form
                     className="catalog-search-form"
@@ -1131,7 +1139,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                           <button
                             className="remove"
                             disabled={locked}
-                            aria-label={`Убрать ${productName(l.name)}`}
+                            aria-label={`Удалить: ${productName(l.name)}`}
                             onClick={() =>
                               quick
                                 ? setQuick(null)

@@ -156,11 +156,12 @@ export function StorefrontSelection({
                     key={option.value}
                     className="diameter-option"
                     aria-pressed={values.diameter === option.value}
-                    aria-label={`${option.label}, ${BigInt(option.unit_count).toLocaleString("ru-RU")} шт`}
+                    aria-label={`${option.label}, позиций: ${option.product_count}, ${BigInt(option.unit_count).toLocaleString("ru-RU")} шт`}
                     onClick={() => chooseDiameter(option.value)}
                   >
                     <DiameterIcon wheel={kind === "wheel"} />
                     <strong>{option.label}</strong>
+                    <small>Позиций: {option.product_count}</small>
                     <small>
                       {BigInt(option.unit_count).toLocaleString("ru-RU")} шт
                     </small>
