@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +26,7 @@ type Storage interface {
 	SaveOriginal(context.Context, string, []byte) error
 	Original(context.Context, string) ([]byte, error)
 	SaveWebP(context.Context, string, []byte) error
+	DeleteWebP(context.Context, string) error
 }
 
 type objectStore struct {
@@ -85,6 +87,12 @@ func (s *objectStore) request(ctx context.Context, method, bucket, key string, d
 	if e != nil {
 		return nil, e
 	}
+	if method == http.MethodDelete && resp.StatusCode == http.StatusNotFound {
+		var body struct{ Code string }
+		if xml.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&body) == nil && body.Code == "NoSuchKey" {
+			return resp, nil
+		}
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		resp.Body.Close()
 		return nil, fmt.Errorf("storage HTTP %d", resp.StatusCode)
@@ -115,4 +123,12 @@ func (s *objectStore) Original(ctx context.Context, hash string) ([]byte, error)
 }
 func (s *objectStore) SaveWebP(ctx context.Context, key string, data []byte) error {
 	return s.put(ctx, s.public, key, data)
+}
+
+func (s *objectStore) DeleteWebP(ctx context.Context, key string) error {
+	r, err := s.request(ctx, http.MethodDelete, s.public, key, nil)
+	if err != nil {
+		return err
+	}
+	return r.Body.Close()
 }

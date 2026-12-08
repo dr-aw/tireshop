@@ -156,6 +156,7 @@ VALUES ($1,0,'a','a','/media/a.webp',10,10), ($1,1,'b','b','/media/b.webp',10,10
 	if err = catalog.QueryRow(t.Context(), "SELECT source_sha256 FROM catalog.product_images WHERE product_id=$1 AND position=0", id).Scan(&first); err != nil || first != "b" {
 		t.Fatal(first, err)
 	}
+	testPhotoRemoval(t, catalog, id, p, cs.URL+"/api/admin/products/"+id, call)
 	call("GET", cs.URL+"/api/admin/products?sort=not_a_column", nil, false, 400)
 	for _, direction := range []string{"asc", "desc"} {
 		var result struct {

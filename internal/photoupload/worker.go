@@ -60,6 +60,9 @@ func (w *Worker) process(ctx context.Context) (bool, error) {
 	if e = tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(42113,10)").Scan(&locked); e != nil || !locked {
 		return false, e
 	}
+	if handled, err := w.cleanup(ctx, tx); handled || err != nil {
+		return handled, err
+	}
 	var id, product, sku, name, hash string
 	var attempts int
 	e = tx.QueryRow(ctx, `SELECT id::text,product_id::text,sku,source_name,source_hash,attempts FROM catalog.photo_uploads
