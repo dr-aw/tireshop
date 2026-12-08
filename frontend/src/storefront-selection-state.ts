@@ -5,6 +5,18 @@ import {
 } from "./catalog-filters";
 
 export const selectionKeys = ["diameter", "radius", "tyre_size"];
+export function changeStorefrontDiameter(
+  values: FilterValues,
+  diameter: string,
+): FilterValues {
+  const next = { ...values };
+  for (const key of ["diameter", "rim_diameter", "radius", "size", "tyre_size"])
+    delete next[key];
+  if (values.kind === "wheel") delete next.width;
+  if (diameter) next.diameter = diameter;
+  return next;
+}
+
 export function cleanStorefrontFilters(values: FilterValues): FilterValues {
   const next = cleanCategoryFilters(values);
   next.in_stock = values.in_stock === "false" ? "false" : "true";

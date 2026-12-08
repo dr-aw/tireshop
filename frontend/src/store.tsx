@@ -15,6 +15,7 @@ import { PhoneInput, phoneNumber, displayPhone } from "./phone";
 import { StorefrontSelection, DiameterIcon } from "./storefront-selection";
 import { changeStorefrontKind } from "./storefront-selection-state";
 import { useCatalogNavigation } from "./catalog-navigation";
+import { CatalogActiveFilters } from "./catalog-active-filters";
 import { OrderSteps } from "./order-steps";
 import {
   ProductPhotos,
@@ -860,6 +861,10 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                     </select>
                   </label>
                 </div>
+                <CatalogActiveFilters
+                  values={filters}
+                  apply={navigateCatalog}
+                />
                 <div className="results-heading">
                   <span>
                     Найдено: <b>{catalogLoading ? "…" : catalogTotal}</b>
