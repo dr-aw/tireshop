@@ -84,3 +84,30 @@ run "deployment_uses_pinned_images" {
     error_message = "Catalog must validate sessions through the configured requests service."
   }
 }
+
+run "photo_worker_only_uses_catalog_resources" {
+  command = plan
+  variables {
+    deploy_services = true
+    images = {
+      catalog  = "europe-west4-docker.pkg.dev/test/api/catalog@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      requests = "europe-west4-docker.pkg.dev/test/api/requests@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+    photo_uploads = {
+      original_bucket    = "private-test-originals"
+      access_key_secret  = "test-photo-key-id"
+      secret_key_secret  = "test-photo-key-secret"
+      access_key_version = "1"
+      secret_key_version = "1"
+    }
+  }
+  assert {
+    condition = (
+      length(google_secret_manager_secret_iam_member.photo_upload) == 2 &&
+      google_cloud_run_v2_service.api["catalog"].scaling[0].min_instance_count == 1 &&
+      !google_cloud_run_v2_service.api["catalog"].template[0].containers[0].resources[0].cpu_idle &&
+      google_cloud_run_v2_service.api["requests"].template[0].containers[0].resources[0].cpu_idle
+    )
+    error_message = "Only the photo worker needs continuously allocated CPU."
+  }
+}

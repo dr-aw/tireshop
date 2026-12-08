@@ -36,8 +36,8 @@ func TestRender(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if format != "jpeg" && (v.Width != 96 || v.Height != 76) {
-				t.Fatalf("trim: %dx%d", v.Width, v.Height)
+			if v.Width != 100 || v.Height != 80 {
+				t.Fatalf("full frame: %dx%d", v.Width, v.Height)
 			}
 			for _, tc := range []struct {
 				data []byte
@@ -91,14 +91,5 @@ func TestReject(t *testing.T) {
 		if _, err := Render(data); err == nil {
 			t.Fatal("accepted invalid image")
 		}
-	}
-}
-func TestConservativeTrim(t *testing.T) {
-	img := image.NewRGBA(image.Rect(0, 0, 100, 100))
-	draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)
-	draw.Draw(img, image.Rect(10, 10, 90, 90), image.Black, image.Point{}, draw.Src)
-	got := trim(img)
-	if got.Bounds().Dx() != 100 || got.Bounds().Dy() != 100 {
-		t.Fatal("trimmed a broad white border")
 	}
 }

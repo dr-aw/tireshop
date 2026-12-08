@@ -34,7 +34,7 @@ func Render(data []byte) (Variants, error) {
 	if err != nil || decodedFormat != format {
 		return result, errors.New("invalid image header")
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 24_000_000 {
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 16384 || cfg.Height > 16384 || int64(cfg.Width)*int64(cfg.Height) > 24_000_000 {
 		return result, errors.New("image exceeds dimension limit")
 	}
 	src, decodedFormat, err := image.Decode(bytes.NewReader(data))
@@ -42,7 +42,6 @@ func Render(data []byte) (Variants, error) {
 		return result, errors.New("invalid image data")
 	}
 	clean := orientAndFlatten(src, orientation)
-	clean = trim(clean)
 	result.Width, result.Height = clean.Bounds().Dx(), clean.Bounds().Dy()
 	for _, v := range []struct {
 		dst *[]byte
@@ -216,58 +215,6 @@ func orientAndFlatten(src image.Image, o int) *image.RGBA {
 	return dst
 }
 
-// Trim only completely white exterior lines, at most 5% on any side. If
-// the white area extends beyond that limit, leave that entire side untouched.
-func trim(src *image.RGBA) *image.RGBA {
-	w, h := src.Bounds().Dx(), src.Bounds().Dy()
-	whiteRow := func(y int) bool {
-		for x := 0; x < w; x++ {
-			if src.RGBAAt(x, y) != (color.RGBA{255, 255, 255, 255}) {
-				return false
-			}
-		}
-		return true
-	}
-	whiteCol := func(x int) bool {
-		for y := 0; y < h; y++ {
-			if src.RGBAAt(x, y) != (color.RGBA{255, 255, 255, 255}) {
-				return false
-			}
-		}
-		return true
-	}
-	l, r, t, b := 0, 0, 0, 0
-	for l < w && whiteCol(l) {
-		l++
-	}
-	for r < w-l && whiteCol(w-1-r) {
-		r++
-	}
-	for t < h && whiteRow(t) {
-		t++
-	}
-	for b < h-t && whiteRow(h-1-b) {
-		b++
-	}
-	if l > w/20 {
-		l = 0
-	}
-	if r > w/20 {
-		r = 0
-	}
-	if t > h/20 {
-		t = 0
-	}
-	if b > h/20 {
-		b = 0
-	}
-	if l+r >= w || t+b >= h {
-		return src
-	}
-	dst := image.NewRGBA(image.Rect(0, 0, w-l-r, h-t-b))
-	draw.Draw(dst, dst.Bounds(), src, image.Pt(l, t), draw.Src)
-	return dst
-}
 func crop(src image.Image, w, h int) *image.RGBA {
 	b := src.Bounds()
 	sw, sh := b.Dx(), b.Dy()

@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"tireshop/internal/photoupload"
+
 	"context"
 	"encoding/json/v2"
 	"fmt"
@@ -36,11 +38,15 @@ type adminProduct struct {
 
 // The catalog knows only the session introspection HTTP contract. The requests
 // service owns users and sessions; an outage denies catalog administration.
-func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, origins []string) {
+func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, origins []string, worker *photoupload.Worker) {
 	client := &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	protect := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+			timeout := 8 * time.Second
+			if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/photos") {
+				timeout = 50 * time.Second
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), timeout)
 			defer cancel()
 			r = r.WithContext(ctx)
 			cookie, err := r.Cookie(sessionCookie)
@@ -74,6 +80,7 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 			next(w, r)
 		}
 	}
+	uploadRoutes(mux, pool, protect, worker)
 	registerExchange(mux, pool, protect)
 	mux.HandleFunc("GET /api/admin/products", protect(func(w http.ResponseWriter, r *http.Request) {
 
@@ -238,7 +245,7 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 	mux.HandleFunc("POST /api/admin/products", save)
 	mux.HandleFunc("PUT /api/admin/products/{id}", save)
 }
-func catalogAdminDefaults(mux *http.ServeMux, pool *pgxpool.Pool) {
+func catalogAdminDefaults(mux *http.ServeMux, pool *pgxpool.Pool, worker *photoupload.Worker) {
 	url := os.Getenv("ADMIN_SESSION_URL")
 	if url == "" {
 		url = "http://127.0.0.1:8082/api/admin/session"
@@ -247,5 +254,5 @@ func catalogAdminDefaults(mux *http.ServeMux, pool *pgxpool.Pool) {
 	if origins == "" {
 		origins = "http://localhost:5173,http://127.0.0.1:5173"
 	}
-	catalogAdmin(mux, pool, url, strings.Split(origins, ","))
+	catalogAdmin(mux, pool, url, strings.Split(origins, ","), worker)
 }

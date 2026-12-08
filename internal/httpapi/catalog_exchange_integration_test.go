@@ -29,7 +29,7 @@ func TestCatalogExchange(t *testing.T) {
 	t.Setenv("EXCHANGE_TOKEN_FILE", tokenFile)
 	mux := http.NewServeMux()
 	const origin = "https://exchange.example"
-	catalogAdmin(mux, pool, session.URL, []string{origin})
+	catalogAdmin(mux, pool, session.URL, []string{origin}, nil)
 	request := func(method, endpoint string, command exchangeCommand, token, cookie, from string) *httptest.ResponseRecorder {
 		t.Helper()
 		body, err := json.Marshal(command)

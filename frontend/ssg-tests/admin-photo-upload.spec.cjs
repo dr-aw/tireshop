@@ -41,6 +41,18 @@ async function openProduct(page, handler) {
 test("uploads in selection order and resumes polling without posting again", async ({
   page,
 }) => {
+  await page.route("**/media/photo-*.webp", (route) => {
+    const wide = route.request().url().includes("photo-1");
+    return route.fulfill({
+      contentType: "image/svg+xml",
+      body:
+        '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+        (wide ? 160 : 80) +
+        '" height="' +
+        (wide ? 80 : 160) +
+        '"/>',
+    });
+  });
   const posted = [];
   let firstPoll = true;
   let saved;
@@ -99,9 +111,26 @@ test("uploads in selection order and resumes polling without posting again", asy
     page.getByRole("status").filter({ hasText: "Фотографии добавлены" }),
   ).toBeVisible();
   expect(posted).toEqual(files.map((file) => file.name));
-  await expect(page.locator(".admin-photos img")).toHaveCount(2);
+  const frames = page.locator(".admin-photo-frame");
+  await expect(frames).toHaveCount(2);
+  await frames.first().scrollIntoViewIfNeeded();
+  const first = await frames.first().boundingBox();
+  const second = await frames.last().boundingBox();
+  expect(first.width).toBeCloseTo(first.height, 0);
+  expect(second.width).toBeCloseTo(first.width, 0);
+  const card = frames.last().locator("..");
+  const before = await card.boundingBox();
+  await page.mouse.move(second.x + 20, second.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 20, first.y + 20, { steps: 8 });
+  const lifted = await card.boundingBox();
+  expect(lifted.width).toBe(before.width);
+  expect(lifted.height).toBe(before.height);
+  await page.mouse.up();
+  await expect(frames.first().locator("img")).toHaveAttribute("src", /photo-2/);
   await page.getByRole("button", { name: "Сохранить товар" }).click();
   await expect.poll(() => saved?.version).toBe(12);
+  expect(saved.photo_order).toEqual(["2", "1"]);
 });
 
 test("requires fresh product data after a concurrent change", async ({

@@ -17,6 +17,7 @@ type PhotoJob = {
 export function AdminPhotoUpload({
   productId,
   version,
+  photoCount,
   dirty,
   busy,
   run,
@@ -26,6 +27,7 @@ export function AdminPhotoUpload({
 }: {
   productId: string;
   version: number;
+  photoCount: number;
   dirty: boolean;
   busy: boolean;
   run: (fn: () => Promise<void>) => Promise<void>;
@@ -49,6 +51,7 @@ export function AdminPhotoUpload({
   async function upload() {
     setError("");
     let expectedVersion = version;
+    let previousCount = photoCount;
     let activeJob = jobId;
     for (const [index, file] of files.entries()) {
       setMessage(`${index + 1} из ${files.length} · ${file.name}`);
@@ -89,15 +92,17 @@ export function AdminPhotoUpload({
           throw new Error("Некорректный ответ сервера о загрузке фото.");
         }
         // Adopting a later version could let this draft overwrite concurrent edits.
+        const added = result.photos.length - previousCount;
         if (
-          result.version !== expectedVersion &&
-          result.version !== expectedVersion + 1
+          (added !== 0 && added !== 1) ||
+          result.version !== expectedVersion + added
         ) {
           requireReload();
           return;
         }
         apply(result);
         expectedVersion = result.version;
+        previousCount = result.photos.length;
         setFiles(files.slice(index + 1));
         setJobId(undefined);
         activeJob = undefined;
@@ -139,6 +144,11 @@ export function AdminPhotoUpload({
                 const selected = Array.from(e.currentTarget.files ?? []);
                 e.currentTarget.value = "";
                 setMessage("");
+                if (selected.some((file) => file.size > 8 * 1024 * 1024)) {
+                  setFiles([]);
+                  setError("Максимальный размер фотографии — 8 МиБ.");
+                  return;
+                }
                 if (selected.some((file) => !formats.includes(file.type))) {
                   setFiles([]);
                   setError("Выберите файлы в формате JPEG, PNG или WebP.");

@@ -49,6 +49,13 @@ mise exec -- codex
 После bootstrap контейнер запускает сервер T3 Code. Healthcheck проверяет HTTP
 на loopback внутри agent. При сбое запуска проверить логи Compose.
 
+Для провайдера Codex с `env_key = "MY_CLI_LLM_PROXY_API_KEY"` bootstrap читает
+ключ из Compose secret и передаёт его в окружение T3 и запущенного им Codex.
+Путь к файлу на хосте задаёт `MY_CLI_LLM_PROXY_API_KEY_PATH` в Compose.
+После изменения bootstrap пересоберите и пересоздайте agent командой
+`docker compose -f compose.yaml -f compose.agent.yaml up -d --build agent`.
+Затем отправьте сообщение в T3, чтобы проверить запрос через прокси.
+
 ### Подключение телефона и Gemini CLI
 
 В оболочке agent выполнить `mise exec -- t3 connect link --headless` и пройти

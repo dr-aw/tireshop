@@ -14,6 +14,9 @@ services:
 
     secrets:
       - tokscale_token
+      - MY_CLI_LLM_PROXY_API_KEY
+      - MY_CLI_LLM_PROXY_HOST
+      - MY_CLI_LLM_PROXY_URL
 
     entrypoint: ["/usr/local/bin/tireshop-bootstrap"]
     # Foreground serve prints pairing credentials to stdout.
@@ -61,3 +64,9 @@ volumes:
 secrets:
   tokscale_token:
     file: ${TOKSCALE_TOKEN_PATH:-../tireshop-secrets/tokscale_token}
+  MY_CLI_LLM_PROXY_API_KEY:
+    file: ${MY_CLI_LLM_PROXY_API_KEY_PATH:-../tireshop-secrets/proxy_api_key}
+  MY_CLI_LLM_PROXY_HOST:
+    file: ${MY_CLI_LLM_PROXY_HOST_PATH:-../tireshop-secrets/proxy_host}
+  MY_CLI_LLM_PROXY_URL:
+    file: ${MY_CLI_LLM_PROXY_URL_PATH:-../tireshop-secrets/proxy_url}

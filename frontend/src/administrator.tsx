@@ -719,6 +719,7 @@ export function Administrator() {
                 </fieldset>
                 {product.version > 0 && (
                   <AdminPhotoUpload
+                    photoCount={product.photos?.length ?? 0}
                     key={product.id}
                     productId={product.id}
                     version={product.version}
