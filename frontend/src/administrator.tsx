@@ -99,6 +99,7 @@ export function Administrator() {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [product, setProduct] = useState<Product | null>(null);
   const [savedProduct, setSavedProduct] = useState<Product | null>(null);
+  const [removedPhotoIds, setRemovedPhotoIds] = useState<string[]>([]);
   const [photoLocked, setPhotoLocked] = useState(false);
   const createUpload = useRef<{
     hasFiles: boolean;
@@ -108,6 +109,7 @@ export function Administrator() {
     setSavedProduct(next);
     setProduct(next);
     setPhotoLocked(false);
+    setRemovedPhotoIds([]);
   }
   const [settingsByUser, setSettingsByUser] = useState<
     Record<string, TableSettings>
@@ -396,7 +398,7 @@ export function Administrator() {
                     className="admin-primary"
                     disabled={busy}
                     onClick={() =>
-                      setProduct({
+                      openProduct({
                         id: crypto.randomUUID(),
                         name: "",
                         unit_price_rub: 0,
@@ -643,10 +645,19 @@ export function Administrator() {
                   e.preventDefault();
                   if (busy || (product.version > 0 && photoLocked)) return;
                   void run(async () => {
+                    const payload = removedPhotoIds.length
+                      ? {
+                          ...product,
+                          removed_photo_ids: removedPhotoIds,
+                          photo_order: (product.photos ?? [])
+                            .filter(({ id }) => !removedPhotoIds.includes(id))
+                            .map(({ id }) => id),
+                        }
+                      : product;
                     const saved = await api<Product>(
                       product.version ? `products/${product.id}` : "products",
                       product.version ? "PUT" : "POST",
-                      product,
+                      payload,
                     );
                     if (!product.version && createUpload.current?.hasFiles) {
                       openProduct(saved);
@@ -741,7 +752,7 @@ export function Administrator() {
                   key={product.id}
                   productId={product.id}
                   version={product.version}
-                  dirty={product !== savedProduct}
+                  dirty={product !== savedProduct || removedPhotoIds.length > 0}
                   busy={busy}
                   run={run}
                   lock={setPhotoLocked}
@@ -768,6 +779,14 @@ export function Administrator() {
                 >
                   <AdminPhotos
                     photos={product.photos ?? []}
+                    removedIds={removedPhotoIds}
+                    toggleRemoval={(id) =>
+                      setRemovedPhotoIds((ids) =>
+                        ids.includes(id)
+                          ? ids.filter((removed) => removed !== id)
+                          : [...ids, id],
+                      )
+                    }
                     move={(photos) =>
                       setProduct({
                         ...product,

@@ -564,6 +564,7 @@
   border-color: #4875ae;
 }
 .admin-photo-frame {
+  position: relative;
   display: grid;
   place-items: center;
   aspect-ratio: 1;
@@ -1019,4 +1020,27 @@ body:has(.administrator) {
 :root[data-theme="dark"] .administrator .admin-status.cancelled {
   color: var(--theme-danger);
   background: var(--theme-danger-bg);
+}
+
+.admin-photo-grid .admin-photo-removal {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 32px;
+  border-color: #e3b4b4;
+  background: white;
+  color: #ad2323;
+  font-size: 20px;
+  line-height: 1;
+  touch-action: manipulation;
+}
+.admin-photo-grid [data-removed] .admin-photo-frame {
+  cursor: default;
+  touch-action: auto;
+}
+.admin-photo-grid [data-removed] .admin-photo-frame > :not(button) {
+  opacity: 0.45;
+}
+.admin-photo-grid [data-removed] strong {
+  color: #ad2323;
 }

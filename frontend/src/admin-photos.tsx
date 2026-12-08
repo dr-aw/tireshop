@@ -5,12 +5,17 @@ export type AdminPhoto = { id: string; url: string };
 export function AdminPhotos({
   photos,
   move,
+  removedIds,
+  toggleRemoval,
 }: {
   photos: AdminPhoto[];
+  removedIds: string[];
+  toggleRemoval: (id: string) => void;
   move: (photos: AdminPhoto[]) => void;
 }) {
+  const active = photos.filter(({ id }) => !removedIds.includes(id));
   const cancel = useRef<(() => void) | null>(null);
-  useEffect(() => () => cancel.current?.(), [photos]);
+  useEffect(() => () => cancel.current?.(), [photos, removedIds]);
 
   const gridRef = useRef<HTMLDivElement>(null);
   const releasePositions = useRef<Map<Element, DOMRect> | null>(null);
@@ -30,20 +35,26 @@ export function AdminPhotos({
         { duration: 150, easing: "ease-out" },
       );
     }
-  }, [photos]);
+  }, [photos, removedIds]);
 
   function reorder(from: number, to: number) {
     if (from === to) return;
-    const next = [...photos];
+    const next = [...active];
     next.splice(to, 0, ...next.splice(from, 1));
-    move(next);
+    let index = 0;
+    move(
+      photos.map((photo) =>
+        removedIds.includes(photo.id) ? photo : next[index++],
+      ),
+    );
   }
 
   function start(event: PointerEvent<HTMLDivElement>, from: number) {
     if (
       !event.isPrimary ||
       event.button !== 0 ||
-      photos.length < 2 ||
+      from < 0 ||
+      active.length < 2 ||
       cancel.current
     )
       return;
@@ -51,7 +62,9 @@ export function AdminPhotos({
     const pointer = event.pointerId;
     const card = handle.parentElement!;
     const grid = gridRef.current!;
-    const cards = Array.from(grid.children) as HTMLElement[];
+    const cards = Array.from(
+      grid.querySelectorAll<HTMLElement>(":scope > :not([data-removed])"),
+    );
     cards.forEach((item) =>
       item.getAnimations().forEach((animation) => animation.cancel()),
     );
@@ -152,48 +165,75 @@ export function AdminPhotos({
     <fieldset className="admin-photos">
       <legend>Фотографии</legend>
       <div ref={gridRef} className="admin-photo-grid">
-        {photos.map((photo, index) => (
-          <div key={photo.id} className={index === 0 ? "main-photo" : ""}>
+        {photos.map((photo, index) => {
+          const position = active.indexOf(photo);
+          const removed = position < 0;
+          return (
             <div
-              className="admin-photo-frame"
-              onPointerDown={(e) => start(e, index)}
-              onDragStart={(e) => e.preventDefault()}
+              key={photo.id}
+              className={position === 0 ? "main-photo" : ""}
+              data-removed={removed ? "" : undefined}
             >
-              <BasketPhoto
-                id={photo.id}
-                url={photo.url}
-                name={`Фото ${index + 1}`}
-                lookup={false}
-                fallback={<span>Фото {index + 1}</span>}
-              />
-            </div>
-            {index === 0 ? (
-              <strong>Основная</strong>
-            ) : (
-              <button type="button" onClick={() => reorder(index, 0)}>
-                Сделать основной
-              </button>
-            )}
-            <div className="admin-photo-arrows">
-              <button
-                type="button"
-                disabled={!index}
-                aria-label={`Переместить фото ${index + 1} раньше`}
-                onClick={() => reorder(index, index - 1)}
+              <div
+                className="admin-photo-frame"
+                onPointerDown={(e) => start(e, position)}
+                onDragStart={(e) => e.preventDefault()}
               >
-                ←
-              </button>
-              <button
-                type="button"
-                disabled={index === photos.length - 1}
-                aria-label={`Переместить фото ${index + 1} позже`}
-                onClick={() => reorder(index, index + 1)}
-              >
-                →
-              </button>
+                <BasketPhoto
+                  id={photo.id}
+                  url={photo.url}
+                  name={`Фото ${index + 1}`}
+                  lookup={false}
+                  fallback={<span>Фото {index + 1}</span>}
+                />
+                <button
+                  type="button"
+                  className="admin-photo-removal"
+                  aria-label={
+                    removed
+                      ? "Отменить удаление фото " + (index + 1)
+                      : "Пометить фото " + (index + 1) + " к удалению"
+                  }
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => toggleRemoval(photo.id)}
+                >
+                  {removed ? "↶" : "×"}
+                </button>
+              </div>
+              {removed ? (
+                <strong>К удалению</strong>
+              ) : (
+                <>
+                  {position === 0 ? (
+                    <strong>Основная</strong>
+                  ) : (
+                    <button type="button" onClick={() => reorder(position, 0)}>
+                      Сделать основной
+                    </button>
+                  )}
+                  <div className="admin-photo-arrows">
+                    <button
+                      type="button"
+                      disabled={!position}
+                      aria-label={`Переместить фото ${index + 1} раньше`}
+                      onClick={() => reorder(position, position - 1)}
+                    >
+                      ←
+                    </button>
+                    <button
+                      type="button"
+                      disabled={position === active.length - 1}
+                      aria-label={`Переместить фото ${index + 1} позже`}
+                      onClick={() => reorder(position, position + 1)}
+                    >
+                      →
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </fieldset>
   );
