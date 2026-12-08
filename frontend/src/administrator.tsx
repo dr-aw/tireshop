@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import "./administrator.css";
 import { api, APIError } from "./admin-api";
 import { AdminExchange } from "./admin-exchange";
@@ -98,6 +98,10 @@ export function Administrator() {
   const [product, setProduct] = useState<Product | null>(null);
   const [savedProduct, setSavedProduct] = useState<Product | null>(null);
   const [photoLocked, setPhotoLocked] = useState(false);
+  const createUpload = useRef<{
+    hasFiles: boolean;
+    upload: (version: number) => Promise<void>;
+  }>(null);
   function openProduct(next: Product) {
     setSavedProduct(next);
     setProduct(next);
@@ -604,11 +608,19 @@ export function Administrator() {
                   e.preventDefault();
                   if (busy || (product.version > 0 && photoLocked)) return;
                   void run(async () => {
-                    await api(
+                    const saved = await api<Product>(
                       product.version ? `products/${product.id}` : "products",
                       product.version ? "PUT" : "POST",
                       product,
                     );
+                    if (!product.version && createUpload.current?.hasFiles) {
+                      openProduct(saved);
+                      setProducts((items) => [saved, ...items]);
+                      setNotice("Товар сохранён");
+                      await createUpload.current.upload(saved.version);
+                      await load("products", offset);
+                      return;
+                    }
                     setProduct(null);
                     await load("products", offset);
                     setNotice("Товар сохранён");
@@ -687,6 +699,38 @@ export function Administrator() {
                       />
                     </label>
                   </div>
+                </fieldset>
+                <AdminPhotoUpload
+                  createUploadRef={createUpload}
+                  photoCount={product.photos?.length ?? 0}
+                  key={product.id}
+                  productId={product.id}
+                  version={product.version}
+                  dirty={product !== savedProduct}
+                  busy={busy}
+                  run={run}
+                  lock={setPhotoLocked}
+                  apply={({ photos, version }) => {
+                    const next = {
+                      ...product,
+                      photos,
+                      image_url: photos[0]?.url ?? product.image_url,
+                      version,
+                    };
+                    setProduct(next);
+                    setSavedProduct(next);
+                    setProducts((items) =>
+                      items.map((item) => (item.id === next.id ? next : item)),
+                    );
+                  }}
+                  reload={async () => {
+                    await load("products", offset);
+                    setProduct(null);
+                  }}
+                />
+                <fieldset
+                  disabled={busy || (product.version > 0 && photoLocked)}
+                >
                   <AdminPhotos
                     photos={product.photos ?? []}
                     move={(photos) =>
@@ -717,37 +761,6 @@ export function Administrator() {
                     Показывать на витрине
                   </label>
                 </fieldset>
-                {product.version > 0 && (
-                  <AdminPhotoUpload
-                    photoCount={product.photos?.length ?? 0}
-                    key={product.id}
-                    productId={product.id}
-                    version={product.version}
-                    dirty={product !== savedProduct}
-                    busy={busy}
-                    run={run}
-                    lock={setPhotoLocked}
-                    apply={({ photos, version }) => {
-                      const next = {
-                        ...product,
-                        photos,
-                        image_url: photos[0]?.url ?? product.image_url,
-                        version,
-                      };
-                      setProduct(next);
-                      setSavedProduct(next);
-                      setProducts((items) =>
-                        items.map((item) =>
-                          item.id === next.id ? next : item,
-                        ),
-                      );
-                    }}
-                    reload={async () => {
-                      await load("products", offset);
-                      setProduct(null);
-                    }}
-                  />
-                )}
                 <div className="admin-actions">
                   <button
                     className="admin-primary"

@@ -156,3 +156,46 @@ test("requires fresh product data after a concurrent change", async ({
     page.getByRole("heading", { name: "Редактирование товара" }),
   ).toHaveCount(0);
 });
+
+test("creates a product before uploading its selected photo", async ({
+  page,
+}) => {
+  const writes = [];
+  let saved;
+  await page.route("**/api/admin/**", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (path.endsWith("/session"))
+      return route.fulfill({ json: { username: "tester" } });
+    if (path.endsWith("/products") && req.method() === "POST") {
+      writes.push("product");
+      saved = { ...req.postDataJSON(), version: 1 };
+      return route.fulfill({ status: 201, json: saved });
+    }
+    if (saved && path.endsWith(`/${saved.id}/photos`)) {
+      writes.push("photo");
+      return route.fulfill({
+        status: 202,
+        json: { id: "job", status: "pending" },
+      });
+    }
+    if (path.endsWith("/photos/job"))
+      return route.fulfill({
+        json: {
+          status: "ready",
+          version: 2,
+          photos: [{ id: "photo", url: "/media/product.webp" }],
+        },
+      });
+    return route.fulfill({ json: { items: [], total: 0 } });
+  });
+  await page.goto("/administrator");
+  await page.getByRole("button", { name: "Каталог и остатки" }).click();
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  await page.getByLabel("Название", { exact: true }).fill("Диск");
+  await page.locator("input[type=file]").setInputFiles(files[0]);
+  expect(writes).toEqual([]);
+  await page.getByRole("button", { name: "Сохранить товар" }).click();
+  await expect(page.getByText("Фотографии добавлены · 1")).toBeVisible();
+  expect(writes).toEqual(["product", "photo"]);
+});
