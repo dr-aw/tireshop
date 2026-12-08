@@ -38,8 +38,8 @@ variable "public_without_invoker_iam" {
   type        = set(string)
   default     = []
   validation {
-    condition     = alltrue([for name in var.public_without_invoker_iam : contains(["catalog", "requests"], name)])
-    error_message = "Only catalog and requests are supported Cloud Run services."
+    condition     = alltrue([for name in var.public_without_invoker_iam : contains(["catalog", "requests", "exchange"], name)])
+    error_message = "Use catalog, requests or exchange."
   }
 }
 variable "requests_service_url" {
@@ -51,16 +51,43 @@ variable "requests_service_url" {
     error_message = "Use the HTTPS requests run.app URL without a trailing slash."
   }
 }
+variable "prepare_exchange" {
+  description = "Create the exchange runtime identity and secret containers before enabling the service."
+  type        = bool
+  default     = false
+}
+variable "exchange_secret_versions" {
+  description = "Set numeric Secret Manager versions after populating both secrets and migrating Aiven."
+  type        = object({ password = string, token = string })
+  default     = null
+  validation {
+    condition = var.exchange_secret_versions == null ? true : (
+      var.prepare_exchange && var.deploy_services &&
+      var.catalog_service_url != "" && var.requests_service_url != "" &&
+      alltrue([for version in values(var.exchange_secret_versions) : can(regex("^[1-9][0-9]*$", version))])
+    )
+    error_message = "Exchange needs prepared infrastructure, API URLs, and numeric secret versions."
+  }
+}
+variable "catalog_service_url" {
+  description = "Public HTTPS catalog service base URL used by exchange."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.catalog_service_url == "" || can(regex("^https://[a-z0-9.-]+\\.run\\.app$", var.catalog_service_url))
+    error_message = "Use the HTTPS catalog run.app URL without a trailing slash."
+  }
+}
 variable "images" {
-  description = "Artifact Registry image references pinned by sha256, keyed by catalog and requests."
+  description = "Artifact Registry image references pinned by sha256, keyed by enabled API services."
   type        = map(string)
   default     = {}
   validation {
     condition = !var.deploy_services || (
-      toset(keys(var.images)) == toset(["catalog", "requests"]) &&
+      toset(keys(var.images)) == local.deployed_services &&
       alltrue([for image in values(var.images) : can(regex("^[a-z0-9-]+-docker.pkg.dev/.+@sha256:[a-f0-9]{64}$", image))])
     )
-    error_message = "Deployment requires catalog and requests Artifact Registry digests."
+    error_message = "Provide one Artifact Registry digest for each enabled service."
   }
 }
 variable "secret_versions" {
@@ -69,8 +96,11 @@ variable "secret_versions" {
 }
 
 locals {
-  services = toset(["catalog", "requests"])
-  apis     = toset(["run.googleapis.com", "artifactregistry.googleapis.com", "secretmanager.googleapis.com", "iam.googleapis.com"])
+  exchange_enabled  = var.exchange_secret_versions != null
+  services          = toset(var.prepare_exchange ? ["catalog", "requests", "exchange"] : ["catalog", "requests"])
+  deployed_services = toset(local.exchange_enabled ? ["catalog", "requests", "exchange"] : ["catalog", "requests"])
+  token_consumers   = toset(var.prepare_exchange ? ["catalog", "exchange"] : [])
+  apis              = toset(["run.googleapis.com", "artifactregistry.googleapis.com", "secretmanager.googleapis.com", "iam.googleapis.com"])
 }
 
 resource "google_project_service" "api" {
@@ -92,7 +122,7 @@ resource "google_service_account" "api" {
   depends_on   = [google_project_service.api]
 }
 resource "google_secret_manager_secret" "runtime" {
-  for_each  = toset(["catalog", "requests", "ca"])
+  for_each  = setunion(local.services, toset(var.prepare_exchange ? ["ca", "exchange-token"] : ["ca"]))
   secret_id = "tireshop-${each.key}"
   replication {
     auto {}
@@ -113,8 +143,14 @@ resource "google_secret_manager_secret_iam_member" "ca" {
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.api[each.key].email}"
 }
+resource "google_secret_manager_secret_iam_member" "exchange_token" {
+  for_each  = local.token_consumers
+  secret_id = google_secret_manager_secret.runtime["exchange-token"].id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api[each.key].email}"
+}
 resource "google_cloud_run_v2_service" "api" {
-  for_each             = var.deploy_services ? local.services : toset([])
+  for_each             = var.deploy_services ? local.deployed_services : toset([])
   name                 = "tireshop-${each.key}"
   location             = coalesce(var.cloud_run_region, var.region)
   deletion_protection  = true
@@ -122,7 +158,7 @@ resource "google_cloud_run_v2_service" "api" {
   invoker_iam_disabled = contains(var.public_without_invoker_iam, each.key)
   scaling {
     min_instance_count = each.key == "catalog" && var.photo_uploads != null ? 1 : 0
-    max_instance_count = 3
+    max_instance_count = each.key == "exchange" ? 1 : 3
   }
   template {
     service_account                  = google_service_account.api[each.key].email
@@ -130,7 +166,7 @@ resource "google_cloud_run_v2_service" "api" {
     timeout                          = "60s"
     scaling {
       min_instance_count = 0
-      max_instance_count = 2
+      max_instance_count = each.key == "exchange" ? 1 : 2
     }
     containers {
       name  = "${each.key}-1"
@@ -138,7 +174,7 @@ resource "google_cloud_run_v2_service" "api" {
       ports { container_port = 10000 }
       resources {
         limits            = { cpu = "1", memory = each.key == "catalog" && var.photo_uploads != null ? "2Gi" : "512Mi" }
-        cpu_idle          = each.key != "catalog" || var.photo_uploads == null
+        cpu_idle          = each.key != "exchange" && (each.key != "catalog" || var.photo_uploads == null)
         startup_cpu_boost = true
       }
       dynamic "env" {
@@ -153,12 +189,16 @@ resource "google_cloud_run_v2_service" "api" {
           PGPOOL_MAX_CONNS                   = "4"
           APP_ORIGINS                        = "https://d5d1rv6s94m1voi96dg6.y0g3kng5.apigw.yandexcloud.net,https://www.gruztyres38.ru,https://gruztyres38.ru"
           "${upper(each.key)}_PASSWORD_FILE" = "/etc/tireshop-password/password"
-          }, each.key == "catalog" && var.requests_service_url != "" ? {
+          }, contains(["catalog", "exchange"], each.key) && var.requests_service_url != "" ? {
           ADMIN_SESSION_URL = "${var.requests_service_url}/api/admin/session"
           } : {}, each.key == "catalog" && var.photo_uploads != null ? {
           PHOTO_ORIGINAL_BUCKET = var.photo_uploads.original_bucket
           PHOTO_ACCESS_KEY_FILE = "/etc/photo-access/value"
           PHOTO_SECRET_KEY_FILE = "/etc/photo-secret/value"
+          } : {}, each.key == "exchange" ? {
+          EXCHANGE_CATALOG_URL = var.catalog_service_url
+          } : {}, local.exchange_enabled && contains(local.token_consumers, each.key) ? {
+          EXCHANGE_TOKEN_FILE = "/etc/tireshop-exchange/token"
         } : {})
         content {
           name  = env.key
@@ -178,6 +218,13 @@ resource "google_cloud_run_v2_service" "api" {
         content {
           name       = volume_mounts.key
           mount_path = format("/etc/%s", volume_mounts.key)
+        }
+      }
+      dynamic "volume_mounts" {
+        for_each = local.exchange_enabled && contains(local.token_consumers, each.key) ? [1] : []
+        content {
+          name       = "exchange-token"
+          mount_path = "/etc/tireshop-exchange"
         }
       }
       startup_probe {
@@ -209,7 +256,7 @@ resource "google_cloud_run_v2_service" "api" {
       secret {
         secret = google_secret_manager_secret.runtime[each.key].secret_id
         items {
-          version = var.secret_versions[each.key]
+          version = each.key == "exchange" ? var.exchange_secret_versions.password : var.secret_versions[each.key]
           path    = "password"
         }
       }
@@ -224,8 +271,21 @@ resource "google_cloud_run_v2_service" "api" {
         }
       }
     }
+    dynamic "volumes" {
+      for_each = local.exchange_enabled && contains(local.token_consumers, each.key) ? [1] : []
+      content {
+        name = "exchange-token"
+        secret {
+          secret = google_secret_manager_secret.runtime["exchange-token"].secret_id
+          items {
+            version = var.exchange_secret_versions.token
+            path    = "token"
+          }
+        }
+      }
+    }
   }
-  depends_on = [google_secret_manager_secret_iam_member.password, google_secret_manager_secret_iam_member.ca, google_secret_manager_secret_iam_member.photo_upload]
+  depends_on = [google_secret_manager_secret_iam_member.password, google_secret_manager_secret_iam_member.ca, google_secret_manager_secret_iam_member.photo_upload, google_secret_manager_secret_iam_member.exchange_token]
 }
 # The gateway calls these services publicly. The application checks admin sessions.
 resource "google_cloud_run_v2_service_iam_member" "public" {

@@ -85,6 +85,69 @@ run "deployment_uses_pinned_images" {
   }
 }
 
+run "exchange_prepares_secrets_without_starting_worker" {
+  command = plan
+  variables {
+    prepare_exchange = true
+  }
+  assert {
+    condition = (
+      contains(keys(google_secret_manager_secret.runtime), "exchange") &&
+      contains(keys(google_secret_manager_secret.runtime), "exchange-token") &&
+      toset(keys(google_secret_manager_secret_iam_member.exchange_token)) == toset(["catalog", "exchange"]) &&
+      length(google_cloud_run_v2_service.api) == 0
+    )
+    error_message = "Exchange preparation must allow the operator to populate secrets before the service starts."
+  }
+}
+
+run "exchange_uses_isolated_runtime_and_keeps_cpu" {
+  command = plan
+  variables {
+    deploy_services          = true
+    prepare_exchange         = true
+    catalog_service_url      = "https://catalog.example.run.app"
+    requests_service_url     = "https://requests.example.run.app"
+    exchange_secret_versions = { password = "1", token = "2" }
+    images = {
+      catalog  = "asia-southeast1-docker.pkg.dev/tireshop-513806/tireshop/catalog@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      requests = "asia-southeast1-docker.pkg.dev/tireshop-513806/tireshop/requests@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      exchange = "asia-southeast1-docker.pkg.dev/tireshop-513806/tireshop/exchange@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  }
+  assert {
+    condition = (
+      output.service_images == var.images &&
+      google_cloud_run_v2_service.api["exchange"].scaling[0].min_instance_count == 0 &&
+      google_cloud_run_v2_service.api["exchange"].scaling[0].max_instance_count == 1 &&
+      !google_cloud_run_v2_service.api["exchange"].template[0].containers[0].resources[0].cpu_idle
+    )
+    error_message = "The exchange background worker must scale to zero with CPU available while alive."
+  }
+  assert {
+    condition = alltrue([
+      for name in ["catalog", "exchange"] : anytrue([
+        for volume in google_cloud_run_v2_service.api[name].template[0].volumes :
+        volume.name == "exchange-token" && one(volume.secret[0].items).version == "2"
+      ])
+    ])
+    error_message = "Catalog and exchange must mount the same pinned token version."
+  }
+  assert {
+    condition = alltrue([
+      for name, value in {
+        PGUSER               = "defaultdb_exchange_login"
+        EXCHANGE_CATALOG_URL = "https://catalog.example.run.app"
+        ADMIN_SESSION_URL    = "https://requests.example.run.app/api/admin/session"
+        } : anytrue([
+          for env in google_cloud_run_v2_service.api["exchange"].template[0].containers[0].env :
+          env.name == name && env.value == value
+      ])
+    ])
+    error_message = "Exchange must use its own database role and the existing catalog and requests endpoints."
+  }
+}
+
 run "photo_worker_only_uses_catalog_resources" {
   command = plan
   variables {

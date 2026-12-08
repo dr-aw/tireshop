@@ -28,10 +28,16 @@ fetch_release() {
     return 1
   fi
 
+  # Accept retained release manifests from before the unified images map.
+  jq 'if .schema_version == 1 then
+        (if has("exchange_image") then .images.exchange = .exchange_image else . end)
+        | del(.exchange_image) | .schema_version = 2
+      else . end' "$manifest" > "$manifest.normalized"
+  mv "$manifest.normalized" "$manifest"
   jq -e --arg commit "$commit" --arg repo "ghcr.io/${GITHUB_REPOSITORY,,}" '
-    .schema_version == 1 and .commit == $commit and
-    (.images | keys == ["catalog", "requests"]) and
-    all(.images | to_entries[]; (.value | type == "string") and
+    .schema_version == 2 and .commit == $commit and
+    (.images | type == "object" and length > 0) and
+    all(.images | to_entries[]; (.key | test("^[a-z][a-z0-9-]*$")) and (.value | type == "string") and
       (.key as $name | .value | startswith($repo + "/" + $name + "@sha256:")) and
       (.value | split("@") | length == 2 and (.[1] | test("^sha256:[a-f0-9]{64}$"))))
   ' "$manifest" >/dev/null
@@ -46,7 +52,8 @@ plan_release() {
   local candidate_plan="$release_dir/candidate.tfplan"
   local registry_host="${ARTIFACT_REGISTRY%%/*}"
   local service source destination tag digest
-  local -A published
+  local -a services
+  local images='{}'
 
   printf '%s\n' "$TF_PRODUCTION_TFVARS" > "$production_vars"
   terraform init -input=false -lockfile=readonly -backend-config="bucket=$TF_STATE_BUCKET"
@@ -59,12 +66,18 @@ plan_release() {
     return 1
   fi
 
+  jq -e --slurpfile current "$current_images" '($current[0].images | keys) - (.images | keys) == []' "$manifest" >/dev/null || {
+    echo 'The release is missing an enabled service.' >&2
+    return 1
+  }
+  mapfile -t services < <(jq -r '.images | keys[]' "$current_images")
+
   export DOCKER_CONFIG="$release_dir/docker"
   mkdir -p "$DOCKER_CONFIG"
   printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
   printf '%s' "$ARTIFACT_REGISTRY_TOKEN" |
     docker login "$registry_host" -u oauth2accesstoken --password-stdin
-  for service in catalog requests; do
+  for service in "${services[@]}"; do
     source=$(jq -er --arg service "$service" '.images[$service]' "$manifest")
     destination="$ARTIFACT_REGISTRY/$service"
     tag="$destination:release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
@@ -76,13 +89,12 @@ plan_release() {
         map(select(startswith($repository + "@sha256:"))) | unique |
         select(length == 1) | .[0] | select(test("@sha256:[a-f0-9]{64}$"))
       ')
-    published[$service]=$digest
+    images=$(jq -c --arg service "$service" --arg digest "$digest" '.[$service] = $digest' <<< "$images")
   done
   docker logout ghcr.io
   docker logout "$registry_host"
 
-  jq -n --arg catalog "${published[catalog]}" --arg requests "${published[requests]}" \
-    '{images: {catalog: $catalog, requests: $requests}}' > "$release_images"
+  jq '{images: .}' <<< "$images" > "$release_images"
   terraform plan -input=false -lock-timeout=60s -out="$candidate_plan" \
     -var-file="$production_vars" -var-file="$release_images"
   if ! terraform show -json "$candidate_plan" |
@@ -92,7 +104,7 @@ plan_release() {
           .change.actions == ["no-op"] or (
             .change.actions == ["update"] and .mode == "managed" and
             .address == ("google_cloud_run_v2_service.api[" + (.index | tojson) + "]") and
-            (.index == "catalog" or .index == "requests") and
+            (.index as $name | $release[0].images | has($name)) and
             .change.before.id == ("projects/" + $project + "/locations/" + $region + "/services/tireshop-" + .index) and
             .change.after.template[0].containers[0].image == $release[0].images[.index] and
             .change.before.template[0].containers[0].image != $release[0].images[.index]
@@ -120,7 +132,9 @@ apply_release() {
 
   local service service_url
   terraform output -json service_urls > "$release_dir/service-urls.json"
-  for service in catalog requests; do
+  local -a services
+  mapfile -t services < <(jq -r 'keys[]' "$release_dir/service-urls.json")
+  for service in "${services[@]}"; do
     service_url=$(jq -er --arg service "$service" '.[$service]' "$release_dir/service-urls.json")
     curl --fail --silent --show-error --output /dev/null \
       --retry 6 --retry-delay 3 --retry-max-time 80 --max-time 10 "$service_url/ready"
