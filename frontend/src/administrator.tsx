@@ -82,6 +82,31 @@ const money = (n: number) =>
     currency: "RUB",
     maximumFractionDigits: 0,
   }).format(n);
+type RequestPage = { items: Request[]; created_count?: number };
+
+async function countCreatedRequests(page: RequestPage, offset: number) {
+  const visible = page.items.filter((r) => r.status === "created").length;
+  const total = page.created_count;
+  if (
+    typeof total === "number" &&
+    Number.isSafeInteger(total) &&
+    total >= visible
+  )
+    return total;
+
+  // Older requests services return only items. Reuse the page already loaded.
+  const created = new Set<string>();
+  for (let start = 0; ; start += 50) {
+    const { items } =
+      start === offset
+        ? page
+        : await api<RequestPage>(`requests?offset=${start}`);
+    for (const request of items)
+      if (request.status === "created") created.add(request.id);
+    if (items.length < 50) return created.size;
+  }
+}
+
 export function Administrator() {
   const [user, setUser] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
@@ -162,11 +187,9 @@ export function Administrator() {
     filters = productFilters,
   ) {
     if (which === "requests") {
-      const data = await api<{ items: Request[]; created_count: number }>(
-        `requests?offset=${start}`,
-      );
+      const data = await api<RequestPage>(`requests?offset=${start}`);
       setRequests(data.items);
-      setCreatedCount(data.created_count);
+      setCreatedCount(await countCreatedRequests(data, start));
     } else {
       const params = new URLSearchParams({
         ...filters,

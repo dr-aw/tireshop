@@ -88,3 +88,43 @@ for (const width of [320, 390, 1280]) {
     await page.getByRole("button", { name: "Закрыть", exact: true }).click();
   });
 }
+
+test("request badge counts all legacy pages and clears after refresh", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const statuses = Array.from({ length: 51 }, (_, index) =>
+    index % 50 === 0 ? "created" : "delivered",
+  );
+  await page.route("**/api/admin/session", (route) =>
+    route.fulfill({ json: { username: "tester" } }),
+  );
+  await page.route("**/api/admin/requests?**", (route) => {
+    const offset = Number(
+      new URL(route.request().url()).searchParams.get("offset"),
+    );
+    return route.fulfill({
+      json: {
+        items: statuses.slice(offset, offset + 50).map((status, i) => ({
+          id: String(offset + i),
+          status,
+          created_at: "2026-12-01T10:00:00Z",
+          customer_name: "Тест",
+          phone: "+79991234567",
+          total_rub: 100,
+        })),
+      },
+    });
+  });
+  await page.goto("/administrator");
+  const tab = page
+    .getByRole("navigation")
+    .getByRole("button", { name: /^Заявки/ });
+  await expect(tab).toHaveText("Заявки (2)");
+  statuses[50] = "delivery";
+  await page.getByRole("button", { name: "Обновить данные" }).click();
+  await expect(tab).toHaveText("Заявки (1)");
+  statuses[0] = "delivery";
+  await page.getByRole("button", { name: "Обновить данные" }).click();
+  await expect(tab).toHaveText("Заявки");
+});
