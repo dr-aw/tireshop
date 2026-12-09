@@ -81,3 +81,75 @@ test("request items, status history and elapsed time on a phone", async ({
     "Доставка",
   );
 });
+
+test("request status filters keep the global count when the API omits it", async ({
+  page,
+}) => {
+  const requests = [
+    ...Array.from({ length: 51 }, (_, index) => ({
+      id: `delivery-${index}`,
+      status: "delivery",
+      customer_name: `Доставка ${index}`,
+    })),
+    { id: "delivered", status: "delivered", customer_name: "Получил заказ" },
+    { id: "created", status: "created", customer_name: "Новая заявка" },
+  ].map((request) => ({
+    ...request,
+    created_at: "2026-01-01T10:00:00Z",
+    phone: "+79991234567",
+    total_rub: 100,
+  }));
+  await page.route("**/api/admin/session", (route) =>
+    route.fulfill({ json: { username: "tester" } }),
+  );
+  await page.route("**/api/admin/requests?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const offset = Number(params.get("offset"));
+    const statuses = params.getAll("status");
+    const matches = statuses.length
+      ? requests.filter((request) => statuses.includes(request.status))
+      : requests;
+    return route.fulfill({
+      json: {
+        items: matches.slice(offset, offset + 50),
+        has_more: matches.length > offset + 50,
+      },
+    });
+  });
+
+  await page.goto("/administrator");
+  const navigation = page.getByRole("button", {
+    name: "Заявки (1)",
+    exact: true,
+  });
+  await expect(navigation).toBeEnabled();
+  const filters = page.getByRole("group", { name: "Статусы заявок" });
+  const delivery = filters.getByRole("button", { name: "Доставка" });
+  const delivered = filters.getByRole("button", { name: "Доставлено" });
+  const next = page.getByRole("button", { name: "Далее →" });
+  await delivery.focus();
+  await delivery.press("Space");
+  await expect(delivery).toHaveAttribute("aria-pressed", "true");
+  await next.click();
+  await expect(page.getByText("Страница 2")).toBeVisible();
+  await expect(page.getByRole("row", { name: /Доставка 50/ })).toBeVisible();
+  await expect(page.getByText("Получил заказ")).toHaveCount(0);
+  await expect(next).toBeDisabled();
+  await expect(navigation).toBeEnabled();
+
+  await delivered.click();
+  await expect(delivered).toHaveAttribute("aria-pressed", "true");
+  await expect(delivery).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Страница 1")).toBeVisible();
+  await next.click();
+  await expect(page.getByText("Получил заказ")).toBeVisible();
+  await expect(page.getByRole("row", { name: /Доставка 50/ })).toBeVisible();
+
+  await delivery.click();
+  await expect(delivery).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("row", { name: /Доставка 50/ })).toHaveCount(0);
+  await delivered.click();
+  await expect(delivered).toHaveAttribute("aria-pressed", "false");
+  await expect(next).toBeEnabled();
+  await expect(navigation).toBeEnabled();
+});

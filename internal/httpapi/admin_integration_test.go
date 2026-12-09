@@ -146,10 +146,16 @@ func TestAdministratorHTTP(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	list := func(offset int, wantCount int64) postgres.AdminListResult {
+	if _, err := admin.Exec(t.Context(), `INSERT INTO requests.requests (customer_name, phone, total_rub, status, created_at)
+		SELECT 'Pagination fixture', '+79000000000', 0, status, now() + n * interval '1 second'
+		FROM (VALUES ('delivery', 50), ('delivered', 1), ('cancelled', 1)) AS fixture(status, size)
+		CROSS JOIN LATERAL generate_series(1, size) AS series(n)`); err != nil {
+		t.Fatal(err)
+	}
+	list := func(offset int, wantCount int64, filter string) postgres.AdminListResult {
 		t.Helper()
 		var page postgres.AdminListResult
-		data := call("GET", fmt.Sprintf("%s/api/admin/requests?offset=%d", rs.URL, offset), nil, false, 200)
+		data := call("GET", fmt.Sprintf("%s/api/admin/requests?offset=%d%s", rs.URL, offset, filter), nil, false, 200)
 		if err := json.Unmarshal(data, &page); err != nil {
 			t.Fatal(err)
 		}
@@ -158,11 +164,27 @@ func TestAdministratorHTTP(t *testing.T) {
 		}
 		return page
 	}
-	firstPage := list(0, baseline+51)
-	secondPage := list(50, baseline+51)
-	emptyPage := list(100000, baseline+51)
+	firstPage := list(0, baseline+51, "")
+	secondPage := list(50, baseline+51, "")
+	emptyPage := list(100000, baseline+51, "")
 	if len(firstPage.Items) != 50 || len(secondPage.Items) == 0 || emptyPage.Items == nil || len(emptyPage.Items) != 0 {
 		t.Fatalf("unexpected pages: first %d, second %d, empty %v", len(firstPage.Items), len(secondPage.Items), emptyPage.Items)
+	}
+	filter := "&status=delivery&status=delivered"
+	firstFiltered := list(0, baseline+51, filter)
+	nextFiltered := list(50, baseline+51, filter)
+	if len(firstFiltered.Items) != 50 || !firstFiltered.HasMore || len(nextFiltered.Items) == 0 {
+		t.Fatalf("unexpected filtered pages: first %d, has more %t, next %d", len(firstFiltered.Items), firstFiltered.HasMore, len(nextFiltered.Items))
+	}
+	seen := make(map[string]bool)
+	for _, item := range append(firstFiltered.Items, nextFiltered.Items...) {
+		if item.Status != "delivery" && item.Status != "delivered" || seen[item.ID] {
+			t.Fatalf("unexpected filtered request %s with status %s", item.ID, item.Status)
+		}
+		seen[item.ID] = true
+	}
+	for _, filter := range []string{"status=", "status=created&status=unknown"} {
+		call("GET", rs.URL+"/api/admin/requests?"+filter, nil, false, 400)
 	}
 	var p adminProduct
 	price, stock, available := int64(150), int64(9), true
@@ -210,7 +232,7 @@ VALUES ($1,0,'a','a','/media/a.webp',10,10), ($1,1,'b','b','/media/b.webp',10,10
 	call("PUT", rs.URL+"/api/admin/requests/"+order, edit, false, 403)
 	call("PUT", rs.URL+"/api/admin/requests/"+order, edit, true, 200)
 	call("PUT", rs.URL+"/api/admin/requests/"+order, edit, true, 409)
-	list(50, baseline+50)
+	list(50, baseline+50, "")
 	var detail postgres.AdminDetail
 	if err := json.Unmarshal(call("GET", rs.URL+"/api/admin/requests/"+order, nil, false, 200), &detail); err != nil {
 		t.Fatal(err)

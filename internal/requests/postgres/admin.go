@@ -90,9 +90,10 @@ func loadAdmin(ctx context.Context, tx pgx.Tx, id string, lock bool) (AdminReque
 type AdminListResult struct {
 	Items        []AdminRequest `json:"items"`
 	CreatedCount int64          `json:"created_count"`
+	HasMore      bool           `json:"has_more"`
 }
 
-func (s *Store) AdminList(ctx context.Context, offset int) (AdminListResult, error) {
+func (s *Store) AdminList(ctx context.Context, offset int, statuses []string) (AdminListResult, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return AdminListResult{}, err
@@ -103,12 +104,18 @@ func (s *Store) AdminList(ctx context.Context, offset int) (AdminListResult, err
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM requests.requests WHERE status='created'`).Scan(&out.CreatedCount); err != nil {
 		return out, err
 	}
-	rows, err := tx.Query(ctx, `SELECT `+adminColumns+` FROM requests.requests ORDER BY created_at DESC,request_id DESC LIMIT 50 OFFSET $1`, offset)
+	rows, err := tx.Query(ctx, `SELECT `+adminColumns+` FROM requests.requests
+		WHERE COALESCE(cardinality($2::text[]), 0) = 0 OR status = ANY($2::text[])
+		ORDER BY created_at DESC,request_id DESC LIMIT 51 OFFSET $1`, offset, statuses)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
+		if len(out.Items) == 50 {
+			out.HasMore = true
+			break
+		}
 		v, err := scanRequest(rows)
 		if err != nil {
 			return out, err

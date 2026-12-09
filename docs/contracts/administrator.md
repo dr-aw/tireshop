@@ -16,8 +16,13 @@ POST/PUT требуют `Origin` из APP_ORIGINS, `X-Admin-Request: 1`, JSON.
 
 ## Заявки
 
-- `GET /requests?offset=0`: `{items: [...], created_count}`, 50 записей, новые первыми.
-  `created_count` — число всех заявок в статусе `created` независимо от страницы.
+- `GET /requests?offset=0` возвращает `{items: [...], created_count, has_more}`.
+  До 50 записей на странице, новые первыми. Повторяемый параметр `status`
+  выбирает заявки с любым из указанных статусов (`created`, `delivery`,
+  `delivered`, `cancelled`). Без параметра доступны все статусы. Пустое или
+  неизвестное значение возвращает HTTP 400. `offset` и `has_more` относятся
+  к отфильтрованному списку. `created_count` содержит число всех заявок
+  в статусе `created` по всей базе.
 - `GET /requests/{uuid}`: `{request, history}`. Последние 100 событий,
   новые первыми: `before`, `after`, `actor`, `comment`, `created_at`.
 - `PUT /requests/{uuid}`: `{version, status, comment, items?}`.

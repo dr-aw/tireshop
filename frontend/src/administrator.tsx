@@ -82,9 +82,23 @@ const money = (n: number) =>
     currency: "RUB",
     maximumFractionDigits: 0,
   }).format(n);
-type RequestPage = { items: Request[]; created_count?: number };
+type RequestPage = {
+  items: Request[];
+  created_count?: number;
+  has_more?: boolean;
+};
 
-async function countCreatedRequests(page: RequestPage, offset: number) {
+function requestPage(offset: number, filters: string[] = []) {
+  const params = new URLSearchParams({ offset: String(offset) });
+  for (const status of filters) params.append("status", status);
+  return api<RequestPage>(`requests?${params}`);
+}
+
+async function countCreatedRequests(
+  page: RequestPage,
+  offset: number,
+  filtered: boolean,
+) {
   const visible = page.items.filter((r) => r.status === "created").length;
   const total = page.created_count;
   if (
@@ -94,13 +108,11 @@ async function countCreatedRequests(page: RequestPage, offset: number) {
   )
     return total;
 
-  // Older requests services return only items. Reuse the page already loaded.
+  // The fallback counts created requests across unfiltered pages.
   const created = new Set<string>();
   for (let start = 0; ; start += 50) {
     const { items } =
-      start === offset
-        ? page
-        : await api<RequestPage>(`requests?offset=${start}`);
+      !filtered && start === offset ? page : await requestPage(start);
     for (const request of items)
       if (request.status === "created") created.add(request.id);
     if (items.length < 50) return created.size;
@@ -118,6 +130,8 @@ export function Administrator() {
   const [productFilters, setProductFilters] = useState<FilterValues>({});
   const [productTotal, setProductTotal] = useState(0);
   const [requests, setRequests] = useState<Request[]>([]);
+  const [requestStatuses, setRequestStatuses] = useState<string[]>([]);
+  const [requestHasMore, setRequestHasMore] = useState(false);
   const [createdCount, setCreatedCount] = useState(0);
   const [products, setProducts] = useState<Product[]>([]);
   const [choices, setChoices] = useState<Product[]>([]);
@@ -179,6 +193,17 @@ export function Administrator() {
       setBusy(false);
     }
   }
+  async function loadRequests(start: number, filters = requestStatuses) {
+    const data = await requestPage(start, filters);
+    const count = await countCreatedRequests(data, start, filters.length > 0);
+    setRequests(data.items);
+    setRequestHasMore(data.has_more ?? data.items.length === 50);
+    setCreatedCount(count);
+    setRequestStatuses(filters);
+    setOffset(start);
+    setTab("requests");
+  }
+
   async function load(
     which: string,
     start: number,
@@ -187,24 +212,21 @@ export function Administrator() {
     filters = productFilters,
   ) {
     if (which === "requests") {
-      const data = await api<RequestPage>(`requests?offset=${start}`);
-      setRequests(data.items);
-      setCreatedCount(await countCreatedRequests(data, start));
-    } else {
-      const params = new URLSearchParams({
-        ...filters,
-        kind: category,
-        visibility: filters.visibility === "all" ? "" : "visible",
-        offset: String(start),
-        sort: order.sort,
-        direction: order.direction,
-      });
-      const data = await api<{ items: Product[]; total: number }>(
-        `products?${params}`,
-      );
-      setProducts(data.items);
-      setProductTotal(data.total);
+      return loadRequests(start);
     }
+    const params = new URLSearchParams({
+      ...filters,
+      kind: category,
+      visibility: filters.visibility === "all" ? "" : "visible",
+      offset: String(start),
+      sort: order.sort,
+      direction: order.direction,
+    });
+    const data = await api<{ items: Product[]; total: number }>(
+      `products?${params}`,
+    );
+    setProducts(data.items);
+    setProductTotal(data.total);
     setOffset(start);
     setTab(which);
   }
@@ -226,7 +248,7 @@ export function Administrator() {
     };
   }, []);
   useEffect(() => {
-    if (user) void run(() => load("requests", 0));
+    if (user) void run(() => loadRequests(0, []));
   }, [user]);
 
   async function openRequest(id: string) {
@@ -510,6 +532,30 @@ export function Administrator() {
                 />
               </>
             )}
+            {tab === "requests" && !detail && (
+              <fieldset>
+                <legend>Статусы заявок</legend>
+                <div className="admin-categories">
+                  {Object.entries(statuses).map(([status, label]) => (
+                    <button
+                      key={status}
+                      type="button"
+                      aria-disabled={busy}
+                      aria-pressed={requestStatuses.includes(status)}
+                      onClick={() => {
+                        if (busy) return;
+                        const next = requestStatuses.includes(status)
+                          ? requestStatuses.filter((value) => value !== status)
+                          : [...requestStatuses, status];
+                        void run(() => loadRequests(0, next));
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <div
               className="admin-card admin-table-wrap"
               hidden={
@@ -618,7 +664,11 @@ export function Administrator() {
                 </tbody>
               </table>
               {(tab === "requests" ? requests : products).length === 0 && (
-                <p className="admin-empty">Записей пока нет</p>
+                <p className="admin-empty">
+                  {tab === "requests" && requestStatuses.length > 0
+                    ? "Заявки с выбранными статусами не найдены"
+                    : "Записей пока нет"}
+                </p>
               )}
             </div>
             <div
@@ -641,7 +691,7 @@ export function Administrator() {
                 disabled={
                   busy ||
                   (tab === "requests"
-                    ? requests.length < 50
+                    ? !requestHasMore
                     : offset + 50 >= productTotal)
                 }
                 onClick={() => void run(() => load(tab, offset + 50))}

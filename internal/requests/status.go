@@ -30,7 +30,7 @@ type StatusChange struct {
 }
 
 func ChangeStatus(from, to Status, cancellationComment string) (StatusChange, error) {
-	if !validStatus(from) || !validStatus(to) {
+	if !from.Valid() || !to.Valid() {
 		return StatusChange{}, ErrInvalidTransition
 	}
 	comment := strings.TrimSpace(cancellationComment)
@@ -53,7 +53,7 @@ func ChangeStatus(from, to Status, cancellationComment string) (StatusChange, er
 	return change, nil
 }
 
-func validStatus(status Status) bool {
+func (status Status) Valid() bool {
 	switch status {
 	case Created, Delivery, Delivered, Cancelled:
 		return true
