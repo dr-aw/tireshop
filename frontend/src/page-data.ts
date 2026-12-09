@@ -1,3 +1,4 @@
+import type { PageSettings } from "./page-settings";
 import { materialText } from "./material-html";
 import { mediaURL } from "./media-url";
 import type { CatalogDetails } from "./catalog-details";
@@ -12,6 +13,7 @@ export type Product = {
   images?: { url: string }[];
 };
 export type PublishedMaterial = {
+  settings?: PageSettings;
   published_at?: string;
   summary?: string;
   slug: string;

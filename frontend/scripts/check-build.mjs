@@ -53,6 +53,24 @@ try {
       ...snap,
       materials: [
         {
+          slug: "about",
+          title: "О компании",
+          body: "<p>Введение</p><ul><li>Старый тег</li></ul><p>Продолжение</p>",
+        },
+        {
+          slug: "contacts",
+          title: "Контакты склада",
+          body: "<p>Текст редактора</p>",
+          settings: {
+            address: "Склад № 2",
+            phone: "+7 999 555-01-02",
+            hours: "До 19:00",
+            telegram_url: "https://t.me/example",
+            whatsapp_url: "",
+            max_url: "",
+          },
+        },
+        {
           slug: "synthetic-post",
           published_at: "2026-12-08T01:00:00Z",
           summary: "Краткий анонс",
@@ -84,6 +102,15 @@ try {
     );
     assert(markup.includes('class="blog-summary">Краткий анонс</p>'));
   }
+  const about = await readFile("frontend/dist/about/index.html", "utf8");
+  assert(about.includes('<ul class="benefits"><li>Старый тег</li></ul>'));
+  assert(about.includes("Продолжение</p>"));
+  const contacts = await readFile("frontend/dist/contacts/index.html", "utf8");
+  assert(contacts.includes('class="contact-grid"'));
+  assert(contacts.includes("Склад № 2</p>"));
+  assert(contacts.includes('href="tel:+79995550102"'));
+  assert(contacts.includes('href="https://t.me/example"'));
+  assert(!contacts.includes('class="messenger messenger-whatsapp"'));
   const catalog = await readFile("frontend/dist/index.html", "utf8");
   const initial = JSON.parse(
     /id="page-data" type="application\/json">(.*?)<\/script>/.exec(catalog)[1],
@@ -104,10 +131,37 @@ try {
   photographed.images = [{ url: v4 + "full.webp" }];
   await writeFile(
     join(temp, "snapshot.json"),
-    JSON.stringify({ ...snap, items: [photographed] }),
+    JSON.stringify({
+      ...snap,
+      items: [photographed],
+      materials: [
+        {
+          slug: "about",
+          title: "О компании",
+          body: "<p>Текст</p>",
+          settings: { tags: ["Новый тег"] },
+        },
+        {
+          slug: "contacts",
+          title: "Контакты",
+          body: "<h2>Телефон</h2><p>+7 999 555-01-02<br>+7 999 555-01-03</p><p>Примечание</p>",
+        },
+      ],
+    }),
   );
   const migrated = run({ VITE_MEDIA_BASE_URL: mediaBase });
   assert.equal(migrated.status, 0, migrated.stderr?.toString());
+  assert(
+    (await readFile("frontend/dist/about/index.html", "utf8")).includes(
+      '<ul class="benefits"><li>Новый тег</li></ul>',
+    ),
+  );
+  const legacyContacts = await readFile(
+    "frontend/dist/contacts/index.html",
+    "utf8",
+  );
+  assert(legacyContacts.includes('href="tel:+79995550103"'));
+  assert(legacyContacts.includes("Примечание</p>"));
   const cdn = "https://cdn.gruztyres38.ru" + v4;
   const grid = await readFile("frontend/dist/index.html", "utf8");
   assert(grid.includes('src="' + cdn + 'catalog.webp"'));

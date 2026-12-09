@@ -1,18 +1,20 @@
-const messengers = [
-  {
-    id: "max",
-    label: "MAX",
-    href: "https://max.ru/u/f9LHodD0cOIhCr6cQVaeSQA4LhkcMxoaO7IRakvnCvEfSosUO3AtwjGvlCw",
-  },
-  { id: "whatsapp", label: "WhatsApp", href: "https://wa.me/79027625164" },
-  { id: "telegram", label: "Telegram", href: "https://t.me/marksv95" },
-];
-export function ContactMessengers() {
+import { defaultContacts } from "./page-settings";
+export function ContactMessengers({
+  settings = defaultContacts,
+}: {
+  settings?: typeof defaultContacts;
+}) {
+  const messengers = [
+    ["max", "MAX", settings.max_url],
+    ["whatsapp", "WhatsApp", settings.whatsapp_url],
+    ["telegram", "Telegram", settings.telegram_url],
+  ].filter(([, , href]) => /^https:\/\//i.test(href));
+  if (!messengers.length) return null;
   return (
     <section className="contact-messengers" aria-labelledby="messengers-title">
       <h2 id="messengers-title">Написать нам</h2>
       <div className="messenger-buttons">
-        {messengers.map(({ id, label, href }) => (
+        {messengers.map(([id, label, href]) => (
           <a
             key={id}
             className={`messenger messenger-${id}`}

@@ -459,3 +459,12 @@ a.category-link {
     padding-top: 24px;
   }
 }
+
+.contact-card p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.benefits li {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

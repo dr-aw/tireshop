@@ -96,12 +96,14 @@ function editableHTML(value: string) {
 }
 export function MaterialEditor({
   article,
+  page,
   title,
   value,
   onChange,
 }: {
   value: string;
   article?: PublishedMaterial;
+  page?: PublishedMaterial;
   title?: string;
   onChange: (value: string) => void;
 }) {
@@ -260,7 +262,12 @@ export function MaterialEditor({
       </button>
       {preview && (
         <Suspense fallback={<p>Загрузка предпросмотра…</p>}>
-          <MaterialPreview value={value} article={article} title={title} />
+          <MaterialPreview
+            value={value}
+            article={article}
+            page={page}
+            title={title}
+          />
         </Suspense>
       )}
     </fieldset>

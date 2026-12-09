@@ -1,3 +1,4 @@
+import { CompanyPage } from "./company-page";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BlogArticle } from "./blog-article";
 import { MaterialHTML } from "./material-html";
@@ -10,13 +11,17 @@ import materialStyle from "./material.css?inline";
 export function MaterialPreview({
   value,
   article,
+  page,
   title,
 }: {
   value: string;
   article?: PublishedMaterial;
+  page?: PublishedMaterial;
   title?: string;
 }) {
-  const content = article ? (
+  const content = page ? (
+    <CompanyPage material={{ ...page, body: value }} />
+  ) : article ? (
     <BlogArticle material={{ ...article, body: value }} draft />
   ) : (
     <>
@@ -27,7 +32,9 @@ export function MaterialPreview({
   const markup = renderToStaticMarkup(
     <main
       className={
-        title || article ? "wrap information" : "wrap product-description"
+        title || article || page
+          ? "wrap information"
+          : "wrap product-description"
       }
     >
       {content}
