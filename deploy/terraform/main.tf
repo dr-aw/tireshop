@@ -211,7 +211,7 @@ resource "google_cloud_run_v2_service" "api" {
           name = "STOREFRONT_DISPATCH_TOKEN"
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret_iam_member.storefront_dispatch[0].secret_id
+              secret  = var.storefront_dispatch_secret
               version = "latest"
             }
           }
@@ -297,7 +297,7 @@ resource "google_cloud_run_v2_service" "api" {
       }
     }
   }
-  depends_on = [google_secret_manager_secret_iam_member.password, google_secret_manager_secret_iam_member.ca, google_secret_manager_secret_iam_member.photo_upload, google_secret_manager_secret_iam_member.exchange_token]
+  depends_on = [google_secret_manager_secret_iam_member.password, google_secret_manager_secret_iam_member.ca, google_secret_manager_secret_iam_member.photo_upload, google_secret_manager_secret_iam_member.exchange_token, google_secret_manager_secret_iam_member.storefront_dispatch]
 }
 # The gateway calls these services publicly. The application checks admin sessions.
 resource "google_cloud_run_v2_service_iam_member" "public" {
