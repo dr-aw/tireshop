@@ -273,9 +273,35 @@ func TestWorkbookExchange(t *testing.T) {
 		t.Fatal("fresh export missing current, hidden or disabled product")
 	}
 	upload()
+	target = base + "/imports/" + j.ID
+	var restoreKey string
 	for _, r := range j.Rows {
-		if (r.SKU == sku || r.SKU == sku+"-new" || r.SKU == sku+"-removed") && r.Status != "same" {
-			t.Fatalf("repeat upload: %+v", r)
+		switch r.SKU {
+		case sku:
+			if r.Status != "same" {
+				t.Fatalf("repeat upload: %+v", r)
+			}
+		case sku + "-removed":
+			t.Fatalf("absent disabled tyre appeared in comparison: %+v", r)
+		case sku + "-new":
+			if r.Status != "update" || !slices.Equal(r.Changes, []exchangeChange{{"Доступность", "Отключён", "Доступен"}}) {
+				t.Fatalf("expected reactivation: %+v", r)
+			}
+			restoreKey = r.Key
 		}
+	}
+	if restoreKey == "" {
+		t.Fatal("disabled tyre missing from comparison")
+	}
+	var hiddenID, restoredID string
+	if err = catalog.QueryRow(t.Context(), "SELECT product_id::text,is_available FROM catalog.products WHERE sku=$1", sku+"-new").Scan(&hiddenID, &available); err != nil || available {
+		t.Fatal(hiddenID, available, err)
+	}
+	data, _ := json.Marshal(map[string]any{"revision": j.Revision, "selected": []string{restoreKey}})
+	decode(call("PUT", target+"/decisions", "application/json", data, 200))
+	decode(apply(200))
+	apply(200)
+	if err = catalog.QueryRow(t.Context(), "SELECT product_id::text,is_available FROM catalog.products WHERE sku=$1", sku+"-new").Scan(&restoredID, &available); err != nil || !available || restoredID != hiddenID {
+		t.Fatal(restoredID, hiddenID, available, err)
 	}
 }

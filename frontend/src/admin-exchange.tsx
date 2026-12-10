@@ -90,6 +90,8 @@ function fieldLabel(field: string, kind: string) {
 
 function fieldSummary(change: Change, kind: string) {
   const label = fieldLabel(change.field, kind);
+  if (change.field === "Доступность" && change.before === "Отключён")
+    return "Был отключён → будет включён";
   if (!numericFields.has(change.field)) return label;
   const previous = formatValue(change.before);
   const next = formatValue(change.after);

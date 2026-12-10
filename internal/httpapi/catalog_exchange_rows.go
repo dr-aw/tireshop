@@ -226,7 +226,7 @@ func saveExchangeRow(ctx context.Context, tx pgx.Tx, kind string, previous excha
 	} else {
 		// The SKU identifies the reviewed row. Preserve its stored spelling.
 		productValues[0] = previous.Values["Артикул"]
-		_, err = tx.Exec(ctx, "UPDATE catalog.products SET version=version+1,"+strings.Join(assignments, ",")+
+		_, err = tx.Exec(ctx, "UPDATE catalog.products SET is_available=true,version=version+1,"+strings.Join(assignments, ",")+
 			" WHERE product_id=$1", append([]any{id}, productValues...)...)
 	}
 	if err != nil {
