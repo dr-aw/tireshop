@@ -7,19 +7,29 @@ import (
 	"tireshop/internal/exchangexlsx"
 )
 
-func TestCompareBookSkipsHiddenProducts(t *testing.T) {
+func TestCompareBookRestoresHiddenProductInWorkbook(t *testing.T) {
+	values := map[string]string{"Артикул": "01", "Название": "Шина", "Цена": "500", "Количество": "2"}
 	products := []exchangeProduct{
-		{ID: "hidden", Kind: "wheel", Values: map[string]string{"Артикул": "01"}},
-		{ID: "hidden-no-sku", Kind: "wheel"},
-		{ID: "visible", Kind: "wheel", Available: true, Values: map[string]string{"Артикул": "02"}},
+		{ID: "hidden", Kind: "tyre", Values: values},
+		{ID: "hidden-absent", Kind: "tyre", Values: map[string]string{"Артикул": "02"}},
+		{ID: "visible-absent", Kind: "tyre", Available: true, Values: map[string]string{"Артикул": "03"}},
+		{ID: "wheel", Kind: "wheel", Available: true, Values: map[string]string{"Артикул": "04"}},
 	}
-	rows := []exchangexlsx.Row{{Number: 2, Values: map[string]string{"Артикул": "01", "Цена(Руб)": "500"}}}
-	draft := compareBook("wheel", rows, products)
-	if len(draft.Rows) != 1 || draft.Rows[0].Key != "visible" || draft.Rows[0].Status != "disable" || len(draft.Actions) != 1 {
+	rows := []exchangexlsx.Row{{Number: 2, Values: values}}
+	draft := compareBook("tyre", rows, products)
+	if len(draft.Rows) != 2 || len(draft.Actions) != 2 {
 		t.Fatalf("unexpected comparison: %+v", draft)
 	}
-	if len(draft.Expected) != len(products) {
-		t.Fatal("snapshot must include hidden products for version checks")
+	update, disable := draft.Rows[0], draft.Rows[1]
+	if action := draft.Actions[update.Key]; update.Status != "update" || action.Type != "update" || action.ID != "hidden" ||
+		len(update.Changes) != 1 || update.Changes[0] != (exchangeChange{"Доступность", "Отключён", "Доступен"}) {
+		t.Fatalf("unexpected reactivation: %+v, action %+v", update, action)
+	}
+	if disable.Status != "disable" || disable.Key != "visible-absent" {
+		t.Fatalf("unexpected disable: %+v", disable)
+	}
+	if len(draft.Expected) != 3 {
+		t.Fatalf("expected a snapshot of the whole tyre category: %+v", draft.Expected)
 	}
 }
 

@@ -72,9 +72,6 @@ func compareBook(kind string, rows []exchangexlsx.Row, products []exchangeProduc
 	for _, r := range rows {
 		sku := strings.TrimSpace(r.Values["Артикул"])
 		p, exists := bySKU[sku]
-		if exists && !ambiguous[sku] && !r.UncertainSKU && p.Kind == kind && !p.Available {
-			continue
-		}
 		values := make(map[string]string, len(columns))
 		for _, col := range columns {
 			value, present := r.Values[col.header]
@@ -108,6 +105,9 @@ func compareBook(kind string, rows []exchangexlsx.Row, products []exchangeProduc
 				} else if exists {
 					values[field] = before
 				}
+			}
+			if exists && !p.Available {
+				line.Changes = append(line.Changes, exchangeChange{"Доступность", "Отключён", "Доступен"})
 			}
 			switch {
 			case !exists:

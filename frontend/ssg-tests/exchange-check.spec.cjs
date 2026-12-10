@@ -18,6 +18,7 @@ for (const width of [360, 1280]) {
             { field: "Количество", before: "0", after: "2" },
             { field: "Цена", before: "120", after: "90" },
             { field: "Описание", before: "", after: "Новое описание" },
+            { field: "Доступность", before: "Отключён", after: "Доступен" },
           ],
         },
         {
@@ -120,6 +121,11 @@ for (const width of [360, 1280]) {
     const summary = page.locator("summary").first();
     for (const field of ["Количество ↑ 2", "Цена ↓ 90", "Описание"])
       await expect(summary.getByText(field, { exact: true })).toBeVisible();
+    await expect(
+      summary
+        .locator(".exchange-fields")
+        .getByText("Был отключён → будет включён"),
+    ).toBeVisible();
     await expect(
       page.getByText("Новое описание", { exact: true }),
     ).toBeHidden();
