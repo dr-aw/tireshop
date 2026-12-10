@@ -62,6 +62,7 @@ jobs:
           # Publish assets before HTML that may reference their new filenames.
           aws s3 sync frontend/dist/ "s3://${BUCKET}/" --exclude '*.html' --no-progress
           aws s3 sync frontend/dist/ "s3://${BUCKET}/" --exclude '*' --include '*.html' --no-progress
+          aws s3 sync frontend/dist/blog/ "s3://${BUCKET}/blog/" --delete --exclude "*" --include "*/index.html" --no-progress
       - name: Record storefront publication
         env:
           ARCHIVE_URL: ${{ steps.release.outputs.artifact-url }}

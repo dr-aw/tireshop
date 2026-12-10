@@ -62,6 +62,13 @@ test("SSG category hydrates into selection with keyboard, URL and canonical supp
       .getByRole("link", { name: "Шины", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   const radius = page.getByRole("button", { name: /^R17\.5,/ });
+  await expect(radius).not.toContainText("Позиций");
+  const jump = page.getByRole("link", { name: "К товарам", exact: true });
+  await expect(jump).toHaveCSS("justify-content", "center");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(jump.locator("span")).toHaveCSS("transition-duration", "0s");
+  await jump.click();
+  await expect(page.locator("#catalog-results")).toBeFocused();
   await radius.focus();
   await page.keyboard.press("Enter");
   const size = page.getByRole("button", {
@@ -90,4 +97,36 @@ test("SSG category hydrates into selection with keyboard, URL and canonical supp
     await page.screenshot({ path: `.tmp/selection-grid-${width}.png` });
   }
   expect(errors).toEqual([]);
+});
+
+test("removing a price limit preserves tyre size and restores it on Back", async ({
+  page,
+}) => {
+  await page.route("**/api/products?**", (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+  await page.route("**/api/products/selection?**", (route) =>
+    route.fulfill({ json: { diameters: [], sizes: [] } }),
+  );
+  await page.goto(
+    "/?kind=tyre&diameter=17.5&tyre_size=195%2F70R17.5&price_max=8000",
+  );
+  const results = page.getByRole("region", { name: "Товары", exact: true });
+  const price = results.getByRole("button", { name: /цен|₽/i });
+  const refreshed = page.waitForRequest((request) => {
+    const { pathname, searchParams } = new URL(request.url());
+    return (
+      pathname === "/api/products" &&
+      searchParams.get("tyre_size") === "195/70R17.5" &&
+      !searchParams.has("price_max")
+    );
+  });
+  await price.click();
+  await refreshed;
+  await expect(page).not.toHaveURL(/price_max=/);
+  await expect(page).toHaveURL(/diameter=17.5/);
+  await expect(page).toHaveURL(/tyre_size=195%2F70R17.5/);
+  await page.goBack();
+  await expect(price).toBeVisible();
+  await expect(page).toHaveURL(/price_max=8000/);
 });

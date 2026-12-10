@@ -50,6 +50,9 @@ func Select(alias string) string {
 	return "jsonb_build_object(" + strings.Join(parts, ",") + ")"
 }
 func (d Details) Validate() error {
+	if err := ValidateHTML(d.Description); err != nil {
+		return err
+	}
 	if d.Kind != "tyre" && d.Kind != "wheel" {
 		return fmt.Errorf("invalid kind")
 	}

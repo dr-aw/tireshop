@@ -28,18 +28,22 @@ type profile struct {
 var profiles = map[string]profile{
 	"tyre": {
 		"Учёт шин",
-		[]string{"Артикул", "Название", "Бренд", "Модель", "Год выпуска", "Размер", "Цена", "Количество", "Сезонность", "Остаток", "Нагрузка", "Скоростной индекс", "Фото", "Описание", "Место"},
+		[]string{"Артикул", "Название", "Бренд", "Модель", "Год выпуска", "Размер", "Цена", "Количество", "Сезонность", "Остаток", "Нагрузка", "Скоростной индекс", "Описание", "Место"},
 		"EGHJ",
 	},
 	"wheel": {
 		"Каталог дисков",
-		[]string{"Артикул", "Название", "Количество дисков в комплекте", "Количество комплектов", "Состояние", "Диаметр", "Ширина", "Вылет", "Сверловка", "Тип", "Диаметр ЦО(Dia)", "Цена(Руб)", "Описание", "Фото", "Место"},
+		[]string{"Артикул", "Название", "Количество дисков в комплекте", "Количество комплектов", "Состояние", "Диаметр", "Ширина", "Вылет", "Сверловка", "Тип", "Диаметр ЦО(Dia)", "Цена(Руб)", "Описание", "Место"},
 		"CDFGHKL",
 	},
 }
 
 // Parse identifies the profile by sheet name and exact headers.
 func Parse(data []byte) (kind string, rows []Row, err error) {
+	return ParseWithMissing(data, nil)
+}
+
+func ParseWithMissing(data []byte, missing *[]string) (kind string, rows []Row, err error) {
 	if len(data) > 32<<20 {
 		return "", nil, fmt.Errorf("workbook exceeds 32 MiB")
 	}
@@ -55,14 +59,14 @@ func Parse(data []byte) (kind string, rows []Row, err error) {
 		for candidate, expected := range profiles {
 			if sheet == expected.sheet {
 				if kind != "" {
-					return "", nil, fmt.Errorf("ambiguous workbook profile")
+					return "", nil, fmt.Errorf("Загрузите книгу одной категории")
 				}
 				kind, p = candidate, expected
 			}
 		}
 	}
 	if kind == "" {
-		return "", nil, fmt.Errorf("unknown workbook profile")
+		return "", nil, fmt.Errorf("В книге отсутствует лист «Учёт шин» или «Каталог дисков»")
 	}
 
 	iter, err := book.Rows(p.sheet)
@@ -71,7 +75,7 @@ func Parse(data []byte) (kind string, rows []Row, err error) {
 	}
 	defer iter.Close()
 	if !iter.Next() {
-		return "", nil, fmt.Errorf("missing header row in %q", p.sheet)
+		return "", nil, fmt.Errorf("Отсутствует строка заголовков на листе «%s»", p.sheet)
 	}
 	headers, err := iter.Columns(options)
 	if err != nil {
@@ -81,21 +85,31 @@ func Parse(data []byte) (kind string, rows []Row, err error) {
 	for index, header := range p.headers {
 		known[header] = index
 	}
+	ignored := map[int]bool{}
 	columns := make(map[int]int, len(known))
 	for column, header := range headers {
+		if header == "Фото" {
+			ignored[column] = true
+			continue
+		}
 		if header == "" {
 			continue
 		}
 		index, ok := known[header]
 		if !ok {
-			return "", nil, fmt.Errorf("unknown or duplicate header %q", header)
+			return "", nil, fmt.Errorf("Неизвестный или повторный столбец «%s»", header)
 		}
 		columns[column] = index
 		delete(known, header)
 	}
 	for _, header := range p.headers {
-		if _, missing := known[header]; missing {
-			return "", nil, fmt.Errorf("missing header %q", header)
+		if _, absent := known[header]; absent {
+			if header == "Артикул" {
+				return "", nil, fmt.Errorf("Отсутствует обязательный столбец «Артикул»")
+			}
+			if missing != nil {
+				*missing = append(*missing, header)
+			}
 		}
 	}
 
@@ -106,11 +120,14 @@ func Parse(data []byte) (kind string, rows []Row, err error) {
 			return "", nil, err
 		}
 		row := Row{Number: number, Values: make(map[string]string, len(p.headers))}
-		for _, header := range p.headers {
-			row.Values[header] = ""
+		for _, index := range columns {
+			row.Values[p.headers[index]] = ""
 		}
 		active := false
 		for column, raw := range cells {
+			if ignored[column] {
+				continue
+			}
 			ref, err := excelize.CoordinatesToCellName(column+1, number)
 			if err != nil {
 				return "", nil, err
@@ -175,7 +192,7 @@ func Parse(data []byte) (kind string, rows []Row, err error) {
 		} else {
 			seen[sku] = len(rows)
 		}
-		if strings.TrimSpace(row.Values["Название"]) == "" {
+		if name, present := row.Values["Название"]; present && strings.TrimSpace(name) == "" {
 			row.addError("отсутствует название")
 		}
 		rows = append(rows, row)

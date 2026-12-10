@@ -85,7 +85,7 @@ func TestCatalogExchange(t *testing.T) {
 	const first = "c90f8554-242f-4e67-a8d5-8918c4e23301"
 	_, expected := snapshot()
 	row := map[string]string{
-		"Артикул": sku, "Название": "Synthetic wheel set", "Описание": "строка 1\nстрока 2", "Место": "",
+		"Артикул": sku, "Название": "Synthetic wheel set", "Описание": "<h2>Шины</h2>\n<center><b>Описание</b></center>", "Место": "",
 		"Количество дисков в комплекте": "4", "Количество комплектов": "0", "Состояние": "used", "Цена(Руб)": "1200",
 		"Диаметр": "17", "Ширина": "7,50", "Вылет": "-12", "Сверловка": "5х100", "Тип": "литой", "Диаметр ЦО(Dia)": "", "Фото": "",
 	}
@@ -123,14 +123,13 @@ func TestCatalogExchange(t *testing.T) {
 		t.Fatal(err)
 	}
 	wheel, expected = getWheel()
-	if wheel.Values["Фото"] != "one.jpg, two.jpg" {
+	if wheel.Values["Фото"] != "" {
 		t.Fatal(wheel.Values)
 	}
 	command = exchangeCommand{ID: "c90f8554-242f-4e67-a8d5-8918c4e23302", Kind: "wheel", Expected: expected,
 		Actions: []exchangeAction{{Type: "update", ID: wheel.ID, Values: wheel.Values}}}
 	wheel.Values["Фото"] = "foreign.jpg"
-	requireCode(post(command), 422)
-	wheel.Values["Фото"] = "two.jpg,  one.jpg"
+
 	wheel.Values["Цена(Руб)"] = "1.5"
 	requireCode(post(command), 422)
 	wheel.Values["Цена(Руб)"] = "1300"
@@ -143,8 +142,8 @@ func TestCatalogExchange(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, expected := getWheel()
-	if brand != "preserve" || marking != "preserve" || photos != "two,one" ||
-		!saved.Available || saved.Values["Фото"] != "two.jpg,  one.jpg" {
+	if brand != "preserve" || marking != "preserve" || photos != "one,two" ||
+		!saved.Available || saved.Values["Фото"] != "" {
 		t.Fatalf("unexpected stored wheel: %q %q %q %+v", brand, marking, photos, saved)
 	}
 

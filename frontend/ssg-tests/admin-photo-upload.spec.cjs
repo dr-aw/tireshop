@@ -22,7 +22,7 @@ const files = [
   },
 ];
 
-async function openProduct(page, handler) {
+async function openProduct(page, handler, listedProduct = product) {
   await page.route("**/api/admin/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/session"))
@@ -30,7 +30,7 @@ async function openProduct(page, handler) {
     if (path.endsWith("/requests"))
       return route.fulfill({ json: { items: [] } });
     if (path.endsWith("/products"))
-      return route.fulfill({ json: { items: [product], total: 1 } });
+      return route.fulfill({ json: { items: [listedProduct], total: 1 } });
     return handler(route, path);
   });
   await page.goto("/administrator");
@@ -101,7 +101,7 @@ test("uploads in selection order and resumes polling without posting again", asy
   await page.locator("input[type=file]").setInputFiles(files);
   await page.getByRole("button", { name: "Загрузить фотографии" }).click();
   await expect(page.getByRole("alert")).toHaveText(
-    "Не удалось выполнить запрос",
+    "Запрос не выполнен (HTTP 503)",
   );
   await expect(
     page.getByRole("button", { name: "Сохранить товар" }),
@@ -198,4 +198,73 @@ test("creates a product before uploading its selected photo", async ({
   await page.getByRole("button", { name: "Сохранить товар" }).click();
   await expect(page.getByText("Фотографии добавлены · 1")).toBeVisible();
   expect(writes).toEqual(["product", "photo"]);
+});
+
+test("marks and restores photos in a draft and submits the remaining order", async ({
+  page,
+}) => {
+  await page.route("**/media/photo-*.webp", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/>',
+    }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  const photos = ["1", "2", "3"].map((id) => ({
+    id,
+    url: `/media/photo-${id}.webp`,
+  }));
+  const writes = [];
+  await openProduct(
+    page,
+    (route) => {
+      expect(route.request().method()).toBe("PUT");
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ json: product });
+    },
+    { ...product, photos },
+  );
+  const mark = (index) =>
+    page.getByRole("button", { name: `Пометить фото ${index} к удалению` });
+
+  await mark(1).click();
+  const marked = page.locator("[data-removed] .admin-photo-frame");
+  await expect(marked.getByText("К удалению", { exact: true })).toBeVisible();
+  await expect(marked.locator("img")).toHaveCSS("opacity", "0.45");
+  await expect(page.locator(".main-photo img")).toHaveAttribute(
+    "src",
+    /photo-2/,
+  );
+  await expect(page.locator("input[type=file]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Отменить удаление фото 1" }).click();
+  await expect(page.locator(".main-photo img")).toHaveAttribute(
+    "src",
+    /photo-1/,
+  );
+  await expect(page.locator("input[type=file]")).toBeVisible();
+
+  await mark(2).click();
+  await page.getByRole("button", { name: "Закрыть" }).click();
+  await page.getByRole("button", { name: "Изменить" }).click();
+  await expect(page.getByText("К удалению", { exact: true })).toHaveCount(0);
+
+  await mark(2).click();
+  await page.getByRole("button", { name: "Переместить фото 3 раньше" }).click();
+  await expect(page.locator(".main-photo img")).toHaveAttribute(
+    "src",
+    /photo-3/,
+  );
+  expect(writes).toHaveLength(0);
+  await page.getByRole("button", { name: "Сохранить товар" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].removed_photo_ids).toEqual(["2"]);
+  expect(writes[0].photo_order).toEqual(["3", "1"]);
+
+  await page.getByRole("button", { name: "Изменить" }).click();
+  for (const index of [1, 2, 3]) await mark(index).click();
+  await expect(page.locator(".main-photo")).toHaveCount(0);
+  await page.getByRole("button", { name: "Сохранить товар" }).click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes[1].removed_photo_ids).toEqual(["1", "2", "3"]);
+  expect(writes[1].photo_order).toEqual([]);
 });

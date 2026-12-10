@@ -5,10 +5,11 @@ import (
 
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -24,16 +25,17 @@ type adminPhoto struct {
 	URL string `json:"url"`
 }
 type adminProduct struct {
-	Photos       []adminPhoto         `json:"photos,omitempty"`
-	PhotoOrder   []string             `json:"photo_order,omitempty"`
-	ID           string               `json:"id"`
-	Name         string               `json:"name"`
-	UnitPriceRub *int64               `json:"unit_price_rub"`
-	Available    *bool                `json:"available"`
-	Stock        *int64               `json:"stock"`
-	Version      int64                `json:"version"`
-	Details      *catalogdata.Details `json:"details,omitempty"`
-	ImageURL     string               `json:"image_url,omitempty"`
+	Photos          []adminPhoto         `json:"photos,omitempty"`
+	RemovedPhotoIDs []string             `json:"removed_photo_ids,omitempty"`
+	PhotoOrder      []string             `json:"photo_order,omitempty"`
+	ID              string               `json:"id"`
+	Name            string               `json:"name"`
+	UnitPriceRub    *int64               `json:"unit_price_rub"`
+	Available       *bool                `json:"available"`
+	Stock           *int64               `json:"stock"`
+	Version         int64                `json:"version"`
+	Details         *catalogdata.Details `json:"details,omitempty"`
+	ImageURL        string               `json:"image_url,omitempty"`
 }
 
 // The catalog knows only the session introspection HTTP contract. The requests
@@ -65,7 +67,7 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 				fail(w, 503, "unavailable", "Проверка сессии недоступна")
 				return
 			}
-			resp.Body.Close()
+			defer resp.Body.Close()
 			if resp.StatusCode == 401 {
 				fail(w, 401, "unauthorized", "Войдите в админ-панель")
 				return
@@ -77,10 +79,22 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 			if r.Method != "GET" && !allowedMutation(w, r, origins) {
 				return
 			}
+			if r.Method != "GET" && strings.HasPrefix(r.URL.Path, "/api/admin/materials") {
+				var session struct {
+					Username string `json:"username"`
+				}
+				raw, err := io.ReadAll(io.LimitReader(resp.Body, 4097))
+				if err != nil || len(raw) > 4096 || json.Unmarshal(raw, &session) != nil || session.Username == "" {
+					fail(w, 503, "unavailable", "Проверка сессии недоступна")
+					return
+				}
+				r = r.WithContext(context.WithValue(ctx, materialActorKey{}, session.Username))
+			}
 			next(w, r)
 		}
 	}
 	uploadRoutes(mux, pool, protect, worker)
+	materialRoutes(mux, pool, protect)
 	registerExchange(mux, pool, protect)
 	mux.HandleFunc("GET /api/admin/products", protect(func(w http.ResponseWriter, r *http.Request) {
 
@@ -135,6 +149,10 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 		if !adminBody(w, r, &p) {
 			return
 		}
+		if len(p.RemovedPhotoIDs) > 0 && (r.Method != http.MethodPut || p.PhotoOrder == nil) {
+			fail(w, 422, "validation_error", "Укажите порядок оставшихся фотографий")
+			return
+		}
 		p.Name = strings.TrimSpace(p.Name)
 		if p.Details != nil && p.Details.Validate() != nil {
 			fail(w, 422, "validation_error", "Проверьте характеристики товара")
@@ -152,31 +170,14 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 		defer tx.Rollback(r.Context())
 		finish := func(id string) bool {
 			if p.PhotoOrder != nil {
-				var current []string
-				e := tx.QueryRow(r.Context(), "SELECT ARRAY(SELECT source_sha256 FROM catalog.product_images WHERE product_id=$1 ORDER BY position)", id).Scan(&current)
-				if e != nil {
-					adminError(w, e)
-					return false
-				}
-				existing, requested := slices.Clone(current), slices.Clone(p.PhotoOrder)
-				slices.Sort(existing)
-				slices.Sort(requested)
-				if !slices.Equal(existing, requested) {
+				err := saveGallery(r.Context(), tx, id, p.PhotoOrder, p.RemovedPhotoIDs)
+				if errors.Is(err, errGalleryComposition) {
 					fail(w, 422, "validation_error", "Состав фотографий изменился")
 					return false
 				}
-				if !slices.Equal(current, p.PhotoOrder) {
-					// Move all positions above the current maximum before assigning the new order.
-					_, e = tx.Exec(r.Context(), `UPDATE catalog.product_images SET position=position+1+
-            (SELECT max(position) FROM catalog.product_images WHERE product_id=$1) WHERE product_id=$1`, id)
-					if e == nil {
-						_, e = tx.Exec(r.Context(), `UPDATE catalog.product_images i SET position=o.n-1
-            FROM unnest($2::text[]) WITH ORDINALITY o(hash,n) WHERE i.product_id=$1 AND i.source_sha256=o.hash`, id, p.PhotoOrder)
-					}
-					if e != nil {
-						adminError(w, e)
-						return false
-					}
+				if err != nil {
+					adminError(w, err)
+					return false
 				}
 			}
 			if p.Details != nil {
@@ -192,6 +193,9 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 			if e := tx.Commit(r.Context()); e != nil {
 				adminError(w, e)
 				return false
+			}
+			if worker != nil && len(p.RemovedPhotoIDs) > 0 {
+				worker.Wake()
 			}
 			return true
 		}

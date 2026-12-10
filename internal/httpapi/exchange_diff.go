@@ -24,6 +24,7 @@ type exchangeRow struct {
 	Changes []exchangeChange `json:"changes"`
 }
 type exchangeDraft struct {
+	Missing   []string                  `json:"missingColumns,omitempty"`
 	EmptyBook bool                      `json:"emptyBook"`
 	Kind      string                    `json:"kind"`
 	Rows      []exchangeRow             `json:"rows"`
@@ -31,20 +32,9 @@ type exchangeDraft struct {
 	Actions   map[string]exchangeAction `json:"actions"`
 }
 
-func photoNames(value string) []string {
-	var result []string
-	for _, item := range strings.Split(value, ",") {
-		if item = strings.TrimSpace(item); item != "" {
-			result = append(result, item)
-		}
-	}
-	return result
-}
 func comparableField(field, value string) string {
 	value = strings.TrimSpace(strings.ReplaceAll(value, "\r\n", "\n"))
 	switch field {
-	case "Фото":
-		return strings.Join(photoNames(value), ", ")
 	case "Сверловка":
 		return strings.NewReplacer("х", "x", "Х", "x", "*", "x", "X", "x").Replace(value)
 	case "Цена", "Цена(Руб)", "Количество", "Количество комплектов", "Количество дисков в комплекте", "Год выпуска", "Остаток", "Диаметр", "Ширина", "Вылет", "Диаметр ЦО(Dia)":
@@ -85,8 +75,16 @@ func compareBook(kind string, rows []exchangexlsx.Row, products []exchangeProduc
 		if exists && !ambiguous[sku] && !r.UncertainSKU && p.Kind == kind && !p.Available {
 			continue
 		}
-		_, fieldError := exchangeValues(columns, r.Values)
-		line := exchangeRow{Key: fmt.Sprintf("row-%d", r.Number), SKU: sku, Name: r.Values["Название"], Status: "error", Message: r.Error, Changes: []exchangeChange{}}
+		values := make(map[string]string, len(columns))
+		for _, col := range columns {
+			value, present := r.Values[col.header]
+			if !present {
+				value = p.Values[col.header]
+			}
+			values[col.header] = value
+		}
+		_, fieldError := exchangeValues(columns, values)
+		line := exchangeRow{Key: fmt.Sprintf("row-%d", r.Number), SKU: sku, Name: values["Название"], Status: "error", Message: r.Error, Changes: []exchangeChange{}}
 		switch {
 		case sku == "":
 			line.Message = "Строка без артикула"
@@ -99,21 +97,10 @@ func compareBook(kind string, rows []exchangexlsx.Row, products []exchangeProduc
 		case r.Error != "":
 		case fieldError != nil:
 			line.Message = fieldError.Error()
-		case exists && kind == "wheel" && comparableField("Количество дисков в комплекте", r.Values["Количество дисков в комплекте"]) != comparableField("Количество дисков в комплекте", p.Values["Количество дисков в комплекте"]):
+		case exists && kind == "wheel" && comparableField("Количество дисков в комплекте", values["Количество дисков в комплекте"]) != comparableField("Количество дисков в комплекте", p.Values["Количество дисков в комплекте"]):
 			line.Message = "Количество дисков в комплекте существующего товара зафиксировано"
 		default:
-			values := maps.Clone(r.Values)
 			values["Артикул"] = sku
-			// XLSX references alone cannot create a verified image asset. Keep the
-			// existing gallery and surface this explicitly alongside other changes.
-			known := photoNames(p.Values["Фото"])
-			for _, photo := range photoNames(values["Фото"]) {
-				if !slices.Contains(known, photo) {
-					line.Message = "Фото содержат неподготовленные файлы. Галерея сохранится без изменений."
-					values["Фото"] = p.Values["Фото"]
-					break
-				}
-			}
 			for _, field := range slices.Sorted(maps.Keys(values)) {
 				before, after := p.Values[field], values[field]
 				if comparableField(field, before) != comparableField(field, after) {

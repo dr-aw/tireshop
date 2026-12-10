@@ -1,3 +1,4 @@
+import { MaterialHTML } from "./material-html";
 import {
   ProductPhotos,
   labelsFor,
@@ -118,7 +119,9 @@ export function ProductPage({
           </table>
           <section className="product-description">
             <h3>Описание товара</h3>
-            <p>{p.details?.description || "Описание пока не добавлено."}</p>
+            <MaterialHTML
+              value={p.details?.description || "Описание пока не добавлено."}
+            />
           </section>
         </div>
       </div>

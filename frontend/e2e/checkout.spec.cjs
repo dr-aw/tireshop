@@ -153,7 +153,7 @@ test("basket confirms updated prices and respects stock", async ({ page }) => {
   ).toBeDisabled();
   await page
     .locator(".basket")
-    .getByRole("button", { name: /^Убрать / })
+    .getByRole("button", { name: /^Удалить: / })
     .click();
   await expect(page.getByText("Пока ничего не добавлено")).toBeVisible();
 });

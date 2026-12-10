@@ -107,6 +107,7 @@ func TestAdministratorHTTP(t *testing.T) {
 	}
 	call("GET", rs.URL+"/api/admin/requests", nil, false, 401)
 	call("GET", cs.URL+"/api/admin/products", nil, false, 401)
+	call("GET", cs.URL+"/api/admin/materials/about/history", nil, false, 401)
 	credentials := map[string]string{"username": "operator", "password": "synthetic-test-password"}
 	call("POST", rs.URL+"/api/admin/login", credentials, false, 403)
 	call("POST", rs.URL+"/api/admin/login", map[string]string{"username": "operator", "password": "wrong"}, true, 401)
@@ -114,8 +115,79 @@ func TestAdministratorHTTP(t *testing.T) {
 	call("GET", rs.URL+"/api/admin/session", nil, false, 200)
 	call("GET", rs.URL+"/api/admin/requests", nil, false, 200)
 	call("GET", cs.URL+"/api/admin/products", nil, false, 200)
+	endpoint := cs.URL + "/api/admin/materials"
+	call("GET", endpoint, nil, false, 200)
+	post := map[string]any{"slug": "synthetic-post", "title": "Synthetic post", "body": "<h2>Headline</h2><center><b>Text</b></center>", "action": "publish", "version": 0}
+	call("POST", endpoint, post, false, 403)
+	call("POST", endpoint, post, true, 200)
+	call("POST", endpoint, post, true, 409)
+	post["version"], post["body"], post["action"] = 1, "draft-only-text", "draft"
+	call("POST", endpoint, post, true, 200)
+	snapshot := string(call("GET", cs.URL+"/api/products/snapshot", nil, false, 200))
+	if strings.Contains(snapshot, "draft-only-text") || !strings.Contains(snapshot, "synthetic-post") {
+		t.Fatal("draft isolation")
+	}
+	post["version"], post["action"] = 2, "withdraw"
+	call("POST", endpoint, post, true, 200)
+	if strings.Contains(string(call("GET", cs.URL+"/api/products/snapshot", nil, false, 200)), "synthetic-post") {
+		t.Fatal("withdraw")
+	}
+	testStructuredMaterials(t, admin, cs.URL, call)
 	id := newTestProduct(t, catalog, 8)
 	order := newTestRequest(t, requests, []string{id}, 2)
+	var baseline int64
+	if err := admin.QueryRow(t.Context(), `SELECT count(*) FROM requests.requests WHERE status='created'`).Scan(&baseline); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(t.Context(), `INSERT INTO requests.requests (customer_name, phone, total_rub)
+		SELECT 'Pagination fixture', '+79000000000', 0 FROM generate_series(1, 51)`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), `DELETE FROM requests.requests WHERE customer_name='Pagination fixture'`); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := admin.Exec(t.Context(), `INSERT INTO requests.requests (customer_name, phone, total_rub, status, created_at)
+		SELECT 'Pagination fixture', '+79000000000', 0, status, now() + n * interval '1 second'
+		FROM (VALUES ('delivery', 50), ('delivered', 1), ('cancelled', 1)) AS fixture(status, size)
+		CROSS JOIN LATERAL generate_series(1, size) AS series(n)`); err != nil {
+		t.Fatal(err)
+	}
+	list := func(offset int, wantCount int64, filter string) postgres.AdminListResult {
+		t.Helper()
+		var page postgres.AdminListResult
+		data := call("GET", fmt.Sprintf("%s/api/admin/requests?offset=%d%s", rs.URL, offset, filter), nil, false, 200)
+		if err := json.Unmarshal(data, &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.CreatedCount != wantCount {
+			t.Fatalf("offset %d: created count %d, want %d", offset, page.CreatedCount, wantCount)
+		}
+		return page
+	}
+	firstPage := list(0, baseline+51, "")
+	secondPage := list(50, baseline+51, "")
+	emptyPage := list(100000, baseline+51, "")
+	if len(firstPage.Items) != 50 || len(secondPage.Items) == 0 || emptyPage.Items == nil || len(emptyPage.Items) != 0 {
+		t.Fatalf("unexpected pages: first %d, second %d, empty %v", len(firstPage.Items), len(secondPage.Items), emptyPage.Items)
+	}
+	filter := "&status=delivery&status=delivered"
+	firstFiltered := list(0, baseline+51, filter)
+	nextFiltered := list(50, baseline+51, filter)
+	if len(firstFiltered.Items) != 50 || !firstFiltered.HasMore || len(nextFiltered.Items) == 0 {
+		t.Fatalf("unexpected filtered pages: first %d, has more %t, next %d", len(firstFiltered.Items), firstFiltered.HasMore, len(nextFiltered.Items))
+	}
+	seen := make(map[string]bool)
+	for _, item := range append(firstFiltered.Items, nextFiltered.Items...) {
+		if item.Status != "delivery" && item.Status != "delivered" || seen[item.ID] {
+			t.Fatalf("unexpected filtered request %s with status %s", item.ID, item.Status)
+		}
+		seen[item.ID] = true
+	}
+	for _, filter := range []string{"status=", "status=created&status=unknown"} {
+		call("GET", rs.URL+"/api/admin/requests?"+filter, nil, false, 400)
+	}
 	var p adminProduct
 	price, stock, available := int64(150), int64(9), true
 	p = adminProduct{ID: id, Name: "Renamed tyre", UnitPriceRub: &price, Stock: &stock, Available: &available, Version: 1}
@@ -139,6 +211,7 @@ VALUES ($1,0,'a','a','/media/a.webp',10,10), ($1,1,'b','b','/media/b.webp',10,10
 	if err = catalog.QueryRow(t.Context(), "SELECT source_sha256 FROM catalog.product_images WHERE product_id=$1 AND position=0", id).Scan(&first); err != nil || first != "b" {
 		t.Fatal(first, err)
 	}
+	testPhotoRemoval(t, catalog, id, p, cs.URL+"/api/admin/products/"+id, call)
 	call("GET", cs.URL+"/api/admin/products?sort=not_a_column", nil, false, 400)
 	for _, direction := range []string{"asc", "desc"} {
 		var result struct {
@@ -161,6 +234,7 @@ VALUES ($1,0,'a','a','/media/a.webp',10,10), ($1,1,'b','b','/media/b.webp',10,10
 	call("PUT", rs.URL+"/api/admin/requests/"+order, edit, false, 403)
 	call("PUT", rs.URL+"/api/admin/requests/"+order, edit, true, 200)
 	call("PUT", rs.URL+"/api/admin/requests/"+order, edit, true, 409)
+	list(50, baseline+50, "")
 	var detail postgres.AdminDetail
 	if err := json.Unmarshal(call("GET", rs.URL+"/api/admin/requests/"+order, nil, false, 200), &detail); err != nil {
 		t.Fatal(err)
@@ -344,5 +418,129 @@ func TestDispatchRollbackAfterCatalogWrite(t *testing.T) {
 	detail, err := store.AdminGet(t.Context(), order)
 	if err != nil || detail.Request.Version != 1 || detail.Request.Status != domain.Created || len(detail.History) != 0 {
 		t.Fatal("request survived rolled-back audit")
+	}
+}
+
+func testStructuredMaterials(t *testing.T, admin *pgxpool.Pool, base string, call func(string, string, any, bool, int) []byte) {
+	t.Helper()
+	endpoint := base + "/api/admin/materials"
+	history := func(slug string) []materialRevision {
+		t.Helper()
+		var revisions []materialRevision
+		if err := json.Unmarshal(call("GET", endpoint+"/"+slug+"/history", nil, false, 200), &revisions); err != nil {
+			t.Fatal(err)
+		}
+		return revisions
+	}
+	materials := func(path string) map[string]material {
+		t.Helper()
+		raw := call("GET", base+path, nil, false, 200)
+		var list []material
+		var err error
+		if path == "/api/products/snapshot" {
+			var snapshot struct {
+				Materials []material `json:"materials"`
+			}
+			err = json.Unmarshal(raw, &snapshot)
+			list = snapshot.Materials
+		} else {
+			err = json.Unmarshal(raw, &list)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		bySlug := make(map[string]material)
+		for _, item := range list {
+			bySlug[item.Slug] = item
+		}
+		return bySlug
+	}
+	call("GET", endpoint+"/missing/history", nil, false, 404)
+	before := materials("/api/admin/materials")
+	// Leave the seeded pages available to subsequent browser scenarios.
+	defer func() {
+		_, err := admin.Exec(context.Background(), `UPDATE catalog.materials m
+ SET title=h.title, summary=h.summary, body=h.body, settings=h.settings,
+     version=h.version, published=NULL, first_published=NULL
+ FROM catalog.material_history h
+ WHERE m.slug=h.slug AND m.slug IN ('about','contacts') AND h.action='baseline';
+ DELETE FROM catalog.material_history WHERE slug IN ('about','contacts') AND action <> 'baseline'`)
+		if err != nil {
+			t.Error(err)
+		}
+	}()
+	for _, slug := range []string{"about", "contacts"} {
+		revisions := history(slug)
+		if len(revisions) != 1 || revisions[0].Action != "baseline" || revisions[0].Version != before[slug].Version ||
+			revisions[0].Actor != nil || revisions[0].CreatedAt != nil || revisions[0].Body != before[slug].Body || len(before[slug].Settings) != 0 {
+			t.Fatalf("%s legacy material: %+v", slug, revisions)
+		}
+	}
+
+	about := map[string]any{"slug": "about", "title": "About", "body": "<p>About</p>", "version": 1, "action": "publish"}
+	for _, invalid := range []any{nil, map[string]any{"tags": []any{nil}}, map[string]any{"tags": []string{" "}}, map[string]string{"address": "Unexpected"}} {
+		about["settings"] = invalid
+		call("POST", endpoint, about, true, 400)
+	}
+	about["settings"] = map[string]any{"tags": []string{"Public tag"}}
+	call("POST", endpoint, about, true, 200)
+	about["version"], about["action"], about["settings"] = 2, "draft", map[string]any{"tags": []string{"Draft tag"}}
+	delete(about, "slug")
+	call("PUT", endpoint+"/about", about, true, 200)
+	call("PUT", endpoint+"/about", about, true, 409)
+	const snapshotPath = "/api/products/snapshot"
+	if saved := materials("/api/admin/materials")["about"]; !saved.Pending || !strings.Contains(string(saved.Settings), "Draft tag") {
+		t.Fatalf("about working copy: %+v", saved)
+	}
+	if published := materials(snapshotPath)["about"]; !strings.Contains(string(published.Settings), "Public tag") {
+		t.Fatalf("about published copy: %+v", published)
+	}
+	delete(about, "settings")
+	about["version"], about["action"] = 3, "publish"
+	call("PUT", endpoint+"/about", about, true, 200)
+	if published := materials(snapshotPath)["about"]; !strings.Contains(string(published.Settings), "Draft tag") {
+		t.Fatalf("about omitted settings: %+v", published)
+	}
+	revisions := history("about")
+	if len(revisions) != 4 || revisions[0].Version != 4 || revisions[1].Action != "draft" ||
+		revisions[2].Version != 2 || !strings.Contains(string(revisions[2].Settings), "Public tag") ||
+		revisions[0].Actor == nil || *revisions[0].Actor != "operator" || revisions[0].CreatedAt == nil {
+		t.Fatalf("about history: %+v", revisions)
+	}
+
+	contacts := map[string]any{"slug": "contacts", "title": "Contacts", "body": "<p>Contacts</p>", "version": 1, "action": "publish"}
+	for _, invalid := range []any{
+		map[string]any{"phone": 123},
+		map[string]string{"telegram_url": "javascript:alert(1)"},
+		map[string]string{"telegram_url": "//t.me/example"},
+		map[string]string{"telegram_url": "https://t.me@other.example/path"},
+		map[string]string{"telegram_url": "https://t.me\\other.example/path"},
+	} {
+		contacts["settings"] = invalid
+		call("POST", endpoint, contacts, true, 400)
+	}
+	settings := map[string]string{"address": "Test address", "phone": "+70000000000", "hours": "10:00–17:00",
+		"max_url": "https://max.ru/u/test", "telegram_url": "https://t.me/test", "whatsapp_url": ""}
+	contacts["settings"] = settings
+	call("POST", endpoint, contacts, true, 200)
+	var publishedSettings map[string]string
+	if err := json.Unmarshal(materials(snapshotPath)["contacts"].Settings, &publishedSettings); err != nil || len(publishedSettings) != len(settings) {
+		t.Fatalf("contacts snapshot: %v %v", publishedSettings, err)
+	}
+	for key, value := range settings {
+		if publishedSettings[key] != value {
+			t.Fatalf("contacts %s: %q want %q", key, publishedSettings[key], value)
+		}
+	}
+	delete(contacts, "settings")
+	contacts["version"], contacts["action"] = 2, "withdraw"
+	call("POST", endpoint, contacts, true, 200)
+	revisions = history("contacts")
+	if len(revisions) != 3 || revisions[0].Action != "withdraw" || !strings.Contains(string(revisions[0].Settings), "Test address") ||
+		revisions[0].Actor == nil || *revisions[0].Actor != "operator" || revisions[0].CreatedAt == nil {
+		t.Fatalf("contacts history: %+v", revisions)
+	}
+	if _, published := materials(snapshotPath)["contacts"]; published {
+		t.Fatal("contacts still published after withdrawal")
 	}
 }

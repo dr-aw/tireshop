@@ -85,13 +85,13 @@ export function CatalogFilters({
   disabled?: boolean;
   storefront?: boolean;
 }) {
-  const [initiallyOpen, setInitiallyOpen] = useState(admin);
+  const [initiallyOpen, setInitiallyOpen] = useState(false);
   useEffect(
     () =>
       setInitiallyOpen(
-        storefront || admin || window.matchMedia("(min-width: 641px)").matches,
+        storefront || window.matchMedia("(min-width: 641px)").matches,
       ),
-    [admin, storefront],
+    [storefront],
   );
   const [options, setOptions] = useState<Record<string, string[]>>({});
   const [error, setError] = useState("");

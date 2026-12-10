@@ -27,6 +27,7 @@ type Preview = {
   selected: string[];
   revision: number;
   applied: boolean;
+  missingColumns?: string[];
   emptyBook?: boolean;
 };
 type Job = Preview | { id: string; pending: true };
@@ -351,6 +352,12 @@ export function AdminExchange({
         <button disabled={busy || !file}>Загрузить для проверки</button>
       </form>
       <div role="status">{activity || message}</div>
+      {preview?.missingColumns?.length ? (
+        <p role="status">
+          Пропущены столбцы: {preview.missingColumns.join(", ")}. Для
+          существующих товаров эти поля сохранят прежние значения.
+        </p>
+      ) : null}
       {!review.id && (
         <button
           disabled={busy}

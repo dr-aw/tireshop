@@ -79,6 +79,8 @@ GitHub Actions проверяет изменения в main и публикуе
 с манифестом digest. Workflow Yandex сохраняет архив сборки витрины.
 Порядок релиза — миграции Aiven, два API в Cloud Run, витрина в Yandex Object Storage за API Gateway.
 
+- [Редактор материалов, публикация статей и страниц](docs/guides/deployment.md#выпуск-редактора-материалов)
+- [Формат HTML для XLSX и автогенерации](docs/contracts/catalog.md#материалы-и-html-для-автогенерации)
 - [CI и порядок релиза](docs/guides/deployment.md)
 - [Cloud Run, Aiven и хранилище фото](docs/guides/gcp.md)
 - [Выкладка API через GitHub Actions](docs/guides/gcp.md#автоматизация-деплоя-из-github)

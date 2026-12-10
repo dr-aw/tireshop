@@ -240,7 +240,11 @@ export function TableCells({
             ? (detailValue(p.details, key as keyof CatalogDetails) ?? "—")
             : "—";
         return (
-          <td key={key} data-column={key}>
+          <td
+            key={key}
+            data-column={key}
+            data-label={columns.find((column) => column.key === key)?.label}
+          >
             {content === "" ? "—" : content}
           </td>
         );

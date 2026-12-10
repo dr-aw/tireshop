@@ -1,3 +1,6 @@
+import { BasketPhoto } from "./basket-photo";
+import { RequestTime } from "./request-time";
+import { AdminMaterials } from "./admin-materials";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import "./administrator.css";
 import { api, APIError } from "./admin-api";
@@ -79,7 +82,43 @@ const money = (n: number) =>
     currency: "RUB",
     maximumFractionDigits: 0,
   }).format(n);
-const date = (s: string) => new Date(s).toLocaleString("ru-RU");
+type RequestPage = {
+  items: Request[];
+  created_count?: number;
+  has_more?: boolean;
+};
+
+function requestPage(offset: number, filters: string[] = []) {
+  const params = new URLSearchParams({ offset: String(offset) });
+  for (const status of filters) params.append("status", status);
+  return api<RequestPage>(`requests?${params}`);
+}
+
+async function countCreatedRequests(
+  page: RequestPage,
+  offset: number,
+  filtered: boolean,
+) {
+  const visible = page.items.filter((r) => r.status === "created").length;
+  const total = page.created_count;
+  if (
+    typeof total === "number" &&
+    Number.isSafeInteger(total) &&
+    total >= visible
+  )
+    return total;
+
+  // The fallback counts created requests across unfiltered pages.
+  const created = new Set<string>();
+  for (let start = 0; ; start += 50) {
+    const { items } =
+      !filtered && start === offset ? page : await requestPage(start);
+    for (const request of items)
+      if (request.status === "created") created.add(request.id);
+    if (items.length < 50) return created.size;
+  }
+}
+
 export function Administrator() {
   const [user, setUser] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
@@ -91,12 +130,16 @@ export function Administrator() {
   const [productFilters, setProductFilters] = useState<FilterValues>({});
   const [productTotal, setProductTotal] = useState(0);
   const [requests, setRequests] = useState<Request[]>([]);
+  const [requestStatuses, setRequestStatuses] = useState<string[]>([]);
+  const [requestHasMore, setRequestHasMore] = useState(false);
+  const [createdCount, setCreatedCount] = useState(0);
   const [products, setProducts] = useState<Product[]>([]);
   const [choices, setChoices] = useState<Product[]>([]);
   const [offset, setOffset] = useState(0);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [product, setProduct] = useState<Product | null>(null);
   const [savedProduct, setSavedProduct] = useState<Product | null>(null);
+  const [removedPhotoIds, setRemovedPhotoIds] = useState<string[]>([]);
   const [photoLocked, setPhotoLocked] = useState(false);
   const createUpload = useRef<{
     hasFiles: boolean;
@@ -106,6 +149,7 @@ export function Administrator() {
     setSavedProduct(next);
     setProduct(next);
     setPhotoLocked(false);
+    setRemovedPhotoIds([]);
   }
   const [settingsByUser, setSettingsByUser] = useState<
     Record<string, TableSettings>
@@ -136,6 +180,7 @@ export function Administrator() {
         setDetail(null);
         setProduct(null);
         setRequests([]);
+        setCreatedCount(0);
         setProducts([]);
         setChoices([]);
       }
@@ -148,6 +193,17 @@ export function Administrator() {
       setBusy(false);
     }
   }
+  async function loadRequests(start: number, filters = requestStatuses) {
+    const data = await requestPage(start, filters);
+    const count = await countCreatedRequests(data, start, filters.length > 0);
+    setRequests(data.items);
+    setRequestHasMore(data.has_more ?? data.items.length === 50);
+    setCreatedCount(count);
+    setRequestStatuses(filters);
+    setOffset(start);
+    setTab("requests");
+  }
+
   async function load(
     which: string,
     start: number,
@@ -155,25 +211,22 @@ export function Administrator() {
     order = settings,
     filters = productFilters,
   ) {
-    if (which === "requests")
-      setRequests(
-        (await api<{ items: Request[] }>(`requests?offset=${start}`)).items,
-      );
-    else {
-      const params = new URLSearchParams({
-        ...filters,
-        kind: category,
-        visibility: filters.visibility === "all" ? "" : "visible",
-        offset: String(start),
-        sort: order.sort,
-        direction: order.direction,
-      });
-      const data = await api<{ items: Product[]; total: number }>(
-        `products?${params}`,
-      );
-      setProducts(data.items);
-      setProductTotal(data.total);
+    if (which === "requests") {
+      return loadRequests(start);
     }
+    const params = new URLSearchParams({
+      ...filters,
+      kind: category,
+      visibility: filters.visibility === "all" ? "" : "visible",
+      offset: String(start),
+      sort: order.sort,
+      direction: order.direction,
+    });
+    const data = await api<{ items: Product[]; total: number }>(
+      `products?${params}`,
+    );
+    setProducts(data.items);
+    setProductTotal(data.total);
     setOffset(start);
     setTab(which);
   }
@@ -195,7 +248,7 @@ export function Administrator() {
     };
   }, []);
   useEffect(() => {
-    if (user) void run(() => load("requests", 0));
+    if (user) void run(() => loadRequests(0, []));
   }, [user]);
 
   async function openRequest(id: string) {
@@ -247,6 +300,7 @@ export function Administrator() {
             <div>
               <span className="admin-username">{user}</span>
               <button
+                className="admin-logout"
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
@@ -255,11 +309,28 @@ export function Administrator() {
                     setDetail(null);
                     setProduct(null);
                     setRequests([]);
+                    setCreatedCount(0);
                     setProducts([]);
                     setChoices([]);
                   })
                 }
               >
+                {/* SVG Repo, CC0: https://www.svgrepo.com/svg/470849/logout */}
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M20 12h-9.5m7.5 3l3-3-3-3m-5-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2h5a2 2 0 002-2v-1"
+                  />
+                </svg>
                 Выйти
               </button>
             </div>
@@ -308,7 +379,13 @@ export function Administrator() {
           </form>
         ) : (
           <>
-            <nav className="admin-nav">
+            <nav className="admin-nav" aria-label="Разделы администрирования">
+              <button
+                aria-pressed={tab === "materials"}
+                onClick={() => setTab("materials")}
+              >
+                Материалы
+              </button>
               <button
                 aria-pressed={tab === "requests"}
                 disabled={busy}
@@ -319,7 +396,7 @@ export function Administrator() {
                   })
                 }
               >
-                Заявки
+                Заявки{createdCount > 0 ? ` (${createdCount})` : ""}
               </button>
               <button
                 aria-pressed={tab === "products"}
@@ -344,56 +421,65 @@ export function Administrator() {
               >
                 Обмен XLSX
               </button>
-              <button
-                hidden={tab === "exchange"}
-                className="admin-refresh"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await load(tab, offset);
-                    if (detail) await openRequest(detail.request.id);
-                    setProduct(null);
-                  })
-                }
-              >
-                <span aria-hidden="true">⟳</span> Обновить данные
-              </button>
             </nav>
+            {tab === "materials" && <AdminMaterials />}
             {tab === "exchange" && (
               <AdminExchange key={user} user={user} busy={busy} run={run} />
             )}
-            <div className="admin-heading" hidden={tab === "exchange"}>
+            <div
+              className="admin-heading"
+              hidden={tab === "exchange" || tab === "materials"}
+            >
               <div>
                 <h1>
                   {tab === "requests"
                     ? "Заявки покупателей"
                     : "Каталог и остатки"}
                 </h1>
-                <p>
-                  {tab === "requests"
-                    ? "Передача в доставку списывает весь состав заявки со склада."
-                    : "Скрытая позиция исчезает с витрины. История заявок сохраняется."}
-                </p>
+                {(detail || product) && (
+                  <p>
+                    {tab === "requests"
+                      ? "Передача в доставку списывает весь состав заявки со склада."
+                      : "Скрытая позиция исчезает с витрины. История заявок сохраняется."}
+                  </p>
+                )}
               </div>
-              {tab === "products" && (
+              <div className="admin-heading-actions">
                 <button
-                  className="admin-primary"
+                  hidden={tab === "exchange" || tab === "materials"}
+                  className="admin-refresh"
+                  aria-label="Обновить данные"
                   disabled={busy}
                   onClick={() =>
-                    setProduct({
-                      id: crypto.randomUUID(),
-                      name: "",
-                      unit_price_rub: 0,
-                      stock: 0,
-                      available: true,
-                      version: 0,
-                      details: emptyDetails(),
+                    void run(async () => {
+                      await load(tab, offset);
+                      if (detail) await openRequest(detail.request.id);
+                      setProduct(null);
                     })
                   }
                 >
-                  Добавить товар
+                  Обновить<span> данные</span>
                 </button>
-              )}
+                {tab === "products" && (
+                  <button
+                    className="admin-primary"
+                    disabled={busy}
+                    onClick={() =>
+                      openProduct({
+                        id: crypto.randomUUID(),
+                        name: "",
+                        unit_price_rub: 0,
+                        stock: 0,
+                        available: true,
+                        version: 0,
+                        details: emptyDetails(),
+                      })
+                    }
+                  >
+                    Добавить товар
+                  </button>
+                )}
+              </div>
             </div>
             {tab === "products" && !product && (
               <div className="admin-categories" aria-label="Категория каталога">
@@ -447,11 +533,46 @@ export function Administrator() {
                 />
               </>
             )}
+            {tab === "requests" && !detail && (
+              <fieldset>
+                <legend>Статусы заявок</legend>
+                <div className="admin-categories">
+                  {Object.entries(statuses).map(([status, label]) => (
+                    <button
+                      key={status}
+                      type="button"
+                      aria-disabled={busy}
+                      aria-pressed={requestStatuses.includes(status)}
+                      onClick={() => {
+                        if (busy) return;
+                        const next = requestStatuses.includes(status)
+                          ? requestStatuses.filter((value) => value !== status)
+                          : [...requestStatuses, status];
+                        void run(() => loadRequests(0, next));
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <div
               className="admin-card admin-table-wrap"
-              hidden={!!detail || !!product || tab === "exchange"}
+              hidden={
+                !!detail ||
+                !!product ||
+                tab === "exchange" ||
+                tab === "materials"
+              }
             >
-              <table>
+              <table
+                className={
+                  tab === "requests"
+                    ? "admin-requests-table"
+                    : "admin-products-table"
+                }
+              >
                 <thead>
                   <tr>
                     {tab === "requests" ? (
@@ -491,7 +612,9 @@ export function Administrator() {
                         <tr key={r.id}>
                           <td>
                             <strong>№ {r.id.slice(0, 8)}</strong>
-                            <small>{date(r.created_at)}</small>
+                            <small>
+                              <RequestTime value={r.created_at} />
+                            </small>
                           </td>
                           <td>
                             {r.customer_name}
@@ -542,12 +665,21 @@ export function Administrator() {
                 </tbody>
               </table>
               {(tab === "requests" ? requests : products).length === 0 && (
-                <p className="admin-empty">Записей пока нет</p>
+                <p className="admin-empty">
+                  {tab === "requests" && requestStatuses.length > 0
+                    ? "Заявки с выбранными статусами не найдены"
+                    : "Записей пока нет"}
+                </p>
               )}
             </div>
             <div
               className="admin-pagination"
-              hidden={!!detail || !!product || tab === "exchange"}
+              hidden={
+                !!detail ||
+                !!product ||
+                tab === "exchange" ||
+                tab === "materials"
+              }
             >
               <button
                 disabled={busy || offset === 0}
@@ -560,7 +692,7 @@ export function Administrator() {
                 disabled={
                   busy ||
                   (tab === "requests"
-                    ? requests.length < 50
+                    ? !requestHasMore
                     : offset + 50 >= productTotal)
                 }
                 onClick={() => void run(() => load(tab, offset + 50))}
@@ -594,8 +726,8 @@ export function Administrator() {
                       }
                       throw error;
                     }
-                    await openRequest(detail.request.id);
                     await load("requests", offset);
+                    await openRequest(detail.request.id);
                     setNotice("Заявка сохранена");
                   })
                 }
@@ -608,10 +740,19 @@ export function Administrator() {
                   e.preventDefault();
                   if (busy || (product.version > 0 && photoLocked)) return;
                   void run(async () => {
+                    const payload = removedPhotoIds.length
+                      ? {
+                          ...product,
+                          removed_photo_ids: removedPhotoIds,
+                          photo_order: (product.photos ?? [])
+                            .filter(({ id }) => !removedPhotoIds.includes(id))
+                            .map(({ id }) => id),
+                        }
+                      : product;
                     const saved = await api<Product>(
                       product.version ? `products/${product.id}` : "products",
                       product.version ? "PUT" : "POST",
-                      product,
+                      payload,
                     );
                     if (!product.version && createUpload.current?.hasFiles) {
                       openProduct(saved);
@@ -706,7 +847,7 @@ export function Administrator() {
                   key={product.id}
                   productId={product.id}
                   version={product.version}
-                  dirty={product !== savedProduct}
+                  dirty={product !== savedProduct || removedPhotoIds.length > 0}
                   busy={busy}
                   run={run}
                   lock={setPhotoLocked}
@@ -733,6 +874,14 @@ export function Administrator() {
                 >
                   <AdminPhotos
                     photos={product.photos ?? []}
+                    removedIds={removedPhotoIds}
+                    toggleRemoval={(id) =>
+                      setRemovedPhotoIds((ids) =>
+                        ids.includes(id)
+                          ? ids.filter((removed) => removed !== id)
+                          : [...ids, id],
+                      )
+                    }
                     move={(photos) =>
                       setProduct({
                         ...product,
@@ -832,7 +981,7 @@ function RequestEditor({
       <p>
         {r.customer_name} ·{" "}
         <a href={`tel:${phoneNumber(r.phone)}`}>{displayPhone(r.phone)}</a> ·{" "}
-        {date(r.created_at)}
+        <RequestTime value={r.created_at} />
       </p>
       <p className="admin-comment">
         Комментарий покупателя: {r.comment || "—"}
@@ -858,72 +1007,82 @@ function RequestEditor({
       >
         <fieldset disabled={busy}>
           <h3>Состав заявки</h3>
-          {items.map((item) => (
-            <div className="admin-line" key={item.product_id}>
-              <div>
-                <a
-                  className="admin-product-link"
-                  href={`/products/${item.product_id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {item.name}
-                </a>
-                <small>
-                  {money(item.unit_price_rub)} / {item.unit_label || "шт."}
-                  <br />
-                  На складе:{" "}
-                  {products.find((p) => p.id === item.product_id)?.stock ??
-                    "неизвестно"}{" "}
-                  {item.unit_label || "шт."}
-                  {editable &&
-                    item.quantity >
-                      (products.find((p) => p.id === item.product_id)?.stock ??
-                        0) && (
-                      <span className="admin-stock-shortage" role="status">
-                        {" "}
-                        — недостаточно для отправки
-                      </span>
-                    )}
-                </small>
+          {items.map((item) => {
+            const product = products.find((p) => p.id === item.product_id);
+            return (
+              <div className="admin-line" key={item.product_id}>
+                <div className="admin-product-name">
+                  <span className="admin-thumbnail" aria-hidden="true">
+                    <BasketPhoto
+                      key={product?.image_url}
+                      id={item.product_id}
+                      name=""
+                      url={product?.image_url}
+                      lookup={false}
+                      fallback="—"
+                    />
+                  </span>
+                  <div>
+                    <a
+                      className="admin-product-link"
+                      href={`/products/${item.product_id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {item.name}
+                    </a>
+                    <small>
+                      {money(item.unit_price_rub)} / {item.unit_label || "шт."}
+                      <br />
+                      На складе: {product?.stock ?? "неизвестно"}{" "}
+                      {item.unit_label || "шт."}
+                      {editable && item.quantity > (product?.stock ?? 0) && (
+                        <span className="admin-stock-shortage" role="status">
+                          {" "}
+                          — недостаточно для отправки
+                        </span>
+                      )}
+                    </small>
+                  </div>
+                </div>
+                <label>
+                  Количество
+                  <input
+                    aria-label={`Количество: ${item.name}`}
+                    type="number"
+                    required
+                    min={1}
+                    max={10000}
+                    step={1}
+                    disabled={!editable}
+                    value={item.quantity}
+                    onChange={(e) =>
+                      setItems(
+                        items.map((i) =>
+                          i.product_id === item.product_id
+                            ? { ...i, quantity: e.target.valueAsNumber }
+                            : i,
+                        ),
+                      )
+                    }
+                  />
+                </label>
+                <strong>{money(item.quantity * item.unit_price_rub)}</strong>
+                {editable && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setItems(
+                        items.filter((i) => i.product_id !== item.product_id),
+                      )
+                    }
+                  >
+                    Убрать
+                  </button>
+                )}
               </div>
-              <label>
-                Количество
-                <input
-                  aria-label={`Количество: ${item.name}`}
-                  type="number"
-                  required
-                  min={1}
-                  max={10000}
-                  step={1}
-                  disabled={!editable}
-                  value={item.quantity}
-                  onChange={(e) =>
-                    setItems(
-                      items.map((i) =>
-                        i.product_id === item.product_id
-                          ? { ...i, quantity: e.target.valueAsNumber }
-                          : i,
-                      ),
-                    )
-                  }
-                />
-              </label>
-              <strong>{money(item.quantity * item.unit_price_rub)}</strong>
-              {editable && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setItems(
-                      items.filter((i) => i.product_id !== item.product_id),
-                    )
-                  }
-                >
-                  Убрать
-                </button>
-              )}
-            </div>
-          ))}
+            );
+          })}
           {editable ? (
             <div className="admin-add">
               <label>
@@ -981,7 +1140,12 @@ function RequestEditor({
           </p>
           <label>
             Статус
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select
+              className={`admin-status ${status}`}
+              aria-label="Статус"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
               {allowed.map((s) => (
                 <option key={s} value={s}>
                   {statuses[s]}
@@ -1029,9 +1193,15 @@ function RequestEditor({
         detail.history.map((event) => (
           <details key={event.after.version}>
             <summary>
-              {date(event.created_at)} · {event.actor} ·{" "}
-              {statuses[event.before.status]} → {statuses[event.after.status]} ·
-              версия {event.after.version}
+              <RequestTime value={event.created_at} /> · {event.actor} ·{" "}
+              <span className={`admin-status ${event.before.status}`}>
+                {statuses[event.before.status]}
+              </span>{" "}
+              →{" "}
+              <span className={`admin-status ${event.after.status}`}>
+                {statuses[event.after.status]}
+              </span>{" "}
+              · версия {event.after.version}
             </summary>
             <p className="admin-comment">
               {event.comment || "Без комментария"}

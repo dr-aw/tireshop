@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
-	"path"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"tireshop/internal/catalogdata"
 )
 
 type exchangeColumn struct {
@@ -70,7 +70,7 @@ func exchangeColumns(kind string) (product, specs []exchangeColumn) {
 
 func exchangeProjection(kind string) string {
 	product, specs := exchangeColumns(kind)
-	fields := []string{"'Фото'", "coalesce(b.exchange_photo_text, gallery.names,'')"}
+	var fields []string
 	for _, col := range append(product, specs...) {
 		fields = append(fields, "'"+col.header+"'", "coalesce(p."+col.projection+"::text,'')")
 	}
@@ -84,12 +84,8 @@ type exchangeQueryer interface {
 func exchangeSnapshot(ctx context.Context, db exchangeQueryer, kind string) ([]exchangeProduct, error) {
 	rows, err := db.Query(ctx, `SELECT p.product_id::text,p.kind,p.version,p.is_available,
  CASE p.kind WHEN 'tyre' THEN `+exchangeProjection("tyre")+` ELSE `+exchangeProjection("wheel")+` END
- FROM catalog.product_details p JOIN catalog.products b USING (product_id)
+ FROM catalog.product_details p
  LEFT JOIN catalog.source_rows src ON src.product_id=p.product_id
- LEFT JOIN LATERAL (
-  SELECT string_agg(regexp_replace(translate(source_path,chr(92),'/'),'^.*/',''), ', ' ORDER BY position) AS names
-  FROM catalog.product_images i WHERE i.product_id=p.product_id
- ) gallery ON true
  WHERE $1='' OR p.kind=$1 ORDER BY p.kind,src.row_number NULLS LAST,p.sku,p.product_id`, kind)
 	if err != nil {
 		return nil, err
@@ -124,6 +120,10 @@ func exchangeValues(columns []exchangeColumn, values map[string]string) ([]any, 
 		}
 		if col.sqlType == "text" {
 			switch col.column {
+			case "description":
+				if err := catalogdata.ValidateHTML(value); err != nil {
+					return nil, exchangeValidation("Описание: " + err.Error())
+				}
 			case "sku":
 				if len(trimmed) > 80 {
 					return nil, invalid
@@ -196,10 +196,6 @@ func exchangeAssignments(columns []exchangeColumn) (names, params, assignments [
 
 func saveExchangeRow(ctx context.Context, tx pgx.Tx, kind string, previous exchangeProduct, action exchangeAction) error {
 	productCols, specCols := exchangeColumns(kind)
-	photos, ok := action.Values["Фото"]
-	if !ok || strings.ContainsRune(photos, 0) || len(action.Values) != len(productCols)+len(specCols)+1 {
-		return exchangeValidation("Ожидаются все колонки книги")
-	}
 	sku := strings.TrimSpace(action.Values["Артикул"])
 	if (action.Type == "add" && action.ID != "") || (action.Type == "update" && sku != strings.TrimSpace(previous.Values["Артикул"])) {
 		return exchangeValidation("Проверьте артикул и идентификатор товара")
@@ -218,9 +214,6 @@ func saveExchangeRow(ctx context.Context, tx pgx.Tx, kind string, previous excha
 	id := previous.ID
 	names, params, assignments := exchangeAssignments(productCols)
 	if action.Type == "add" {
-		if strings.TrimSpace(photos) != "" {
-			return exchangeValidation("Для новой карточки сначала подготовьте изображения")
-		}
 		var exists bool
 		if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM catalog.products WHERE btrim(sku)=$1)", sku).Scan(&exists); err != nil {
 			return err
@@ -248,60 +241,6 @@ func saveExchangeRow(ctx context.Context, tx pgx.Tx, kind string, previous excha
 		") VALUES($1,"+strings.Join(params, ",")+") ON CONFLICT(product_id) DO UPDATE SET "+
 		strings.Join(assignments, ","), append([]any{id}, specValues...)...); err != nil {
 		return err
-	}
-	if previous.ID != "" && photos != previous.Values["Фото"] {
-		if err = reorderExchangePhotos(ctx, tx, id, photos); err != nil {
-			return err
-		}
-	}
-	_, err = tx.Exec(ctx, "UPDATE catalog.products SET exchange_photo_text=$2 WHERE product_id=$1 AND exchange_photo_text IS DISTINCT FROM $2", id, photos)
-	return err
-}
-
-type exchangeImage struct {
-	source, hash, webp string
-	width, height      int
-}
-
-func reorderExchangePhotos(ctx context.Context, tx pgx.Tx, id, raw string) error {
-	rows, err := tx.Query(ctx, `SELECT source_path,source_sha256,webp_path,width,height
- FROM catalog.product_images WHERE product_id=$1`, id)
-	if err != nil {
-		return err
-	}
-	images := map[string][]exchangeImage{}
-	for rows.Next() {
-		var im exchangeImage
-		if err := rows.Scan(&im.source, &im.hash, &im.webp, &im.width, &im.height); err != nil {
-			rows.Close()
-			return err
-		}
-		name := path.Base(strings.ReplaceAll(im.source, "\\", "/"))
-		images[name] = append(images[name], im)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	selected := []exchangeImage{}
-	if strings.TrimSpace(raw) != "" {
-		for _, name := range strings.Split(raw, ",") {
-			name = strings.TrimSpace(name)
-			matches := images[name]
-			if name == "" || len(matches) != 1 {
-				return exchangeValidation("Неизвестное, повторное или неоднозначное имя фото")
-			}
-			selected = append(selected, matches[0])
-			delete(images, name)
-		}
-	}
-	if _, err = tx.Exec(ctx, "DELETE FROM catalog.product_images WHERE product_id=$1", id); err != nil {
-		return err
-	}
-	for i, im := range selected {
-		if _, err = tx.Exec(ctx, `INSERT INTO catalog.product_images(product_id,position,source_path,source_sha256,webp_path,width,height)
-  VALUES($1,$2,$3,$4,$5,$6,$7)`, id, i, im.source, im.hash, im.webp, im.width, im.height); err != nil {
-			return err
-		}
 	}
 	return nil
 }

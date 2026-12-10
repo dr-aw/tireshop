@@ -1,3 +1,5 @@
+import type { PageSettings } from "./page-settings";
+import { materialText } from "./material-html";
 import { mediaURL } from "./media-url";
 import type { CatalogDetails } from "./catalog-details";
 export type Product = {
@@ -10,7 +12,16 @@ export type Product = {
   details?: CatalogDetails;
   images?: { url: string }[];
 };
+export type PublishedMaterial = {
+  settings?: PageSettings;
+  published_at?: string;
+  summary?: string;
+  slug: string;
+  title: string;
+  body: string;
+};
 export type PageData = {
+  materials?: PublishedMaterial[];
   path: string;
   products: Product[];
   total: number;
@@ -64,7 +75,7 @@ export function productSchema(p: Product, origin: string) {
     "@context": "https://schema.org",
     "@type": "Product",
     name: p.name,
-    description: p.details?.description || p.name,
+    description: materialText(p.details?.description || "") || p.name,
     sku: p.details?.sku || p.id,
     image: p.images?.map((i) => new URL(mediaURL(i.url), origin).href),
     offers: {

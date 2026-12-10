@@ -67,12 +67,22 @@ func uploadRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.Hand
 			return
 		}
 		hash := fmt.Sprintf("%x", sha256.Sum256(raw))
+		tx, e := pool.Begin(r.Context())
+		if e != nil {
+			adminError(w, e)
+			return
+		}
+		defer tx.Rollback(r.Context())
+		if e = photoupload.LockOriginal(r.Context(), tx, hash); e != nil {
+			adminError(w, e)
+			return
+		}
 		if e = worker.Store.SaveOriginal(r.Context(), hash, raw); e != nil {
 			fail(w, 503, "storage_error", "Не удалось сохранить оригинал")
 			return
 		}
 		var id, status string
-		e = pool.QueryRow(r.Context(), `INSERT INTO catalog.photo_uploads(product_id,sku,source_name,source_hash)
+		e = tx.QueryRow(r.Context(), `INSERT INTO catalog.photo_uploads(product_id,sku,source_name,source_hash)
     SELECT product_id,sku,$3,$4 FROM catalog.products WHERE product_id=$1 AND sku=$2
     ON CONFLICT(product_id,sku,source_hash) DO UPDATE SET
      status=CASE WHEN photo_uploads.status='ready' AND EXISTS (
@@ -87,6 +97,10 @@ func uploadRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.Hand
 			return
 		}
 		if e != nil {
+			adminError(w, e)
+			return
+		}
+		if e = tx.Commit(r.Context()); e != nil {
 			adminError(w, e)
 			return
 		}

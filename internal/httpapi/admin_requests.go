@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"tireshop/internal/requests"
 	"tireshop/internal/requests/postgres"
 )
 
@@ -48,12 +49,19 @@ func (a adminGate) requestRoutes(mux *http.ServeMux) {
 		if !ok {
 			return
 		}
-		items, err := store.AdminList(r.Context(), offset)
+		statuses := r.URL.Query()["status"]
+		for _, status := range statuses {
+			if !requests.Status(status).Valid() {
+				fail(w, 400, "validation_error", "Некорректный статус заявки")
+				return
+			}
+		}
+		result, err := store.AdminList(r.Context(), offset, statuses)
 		if err != nil {
 			adminError(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"items": items})
+		writeJSON(w, 200, result)
 	}))
 	mux.HandleFunc("GET /api/admin/requests/{id}", a.protect(func(w http.ResponseWriter, r *http.Request, actor string) {
 		id := r.PathValue("id")

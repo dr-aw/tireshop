@@ -26,6 +26,7 @@ func TestExportRoundTrip(t *testing.T) {
 				input[i].Values = map[string]string{
 					"Артикул":  "000-" + string(rune('А'+i)),
 					"Название": "  Название & <имя>\nстрока _x000A_  ",
+					"Описание": "<h2>Шины и диски</h2>\n<center><b>Текст &amp; ещё</b></center>",
 					stock:      "0",
 				}
 			}
@@ -40,6 +41,10 @@ func TestExportRoundTrip(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { book.Close() })
+				header, err := book.GetRows(p.sheet)
+				if err != nil || len(header) == 0 || !reflect.DeepEqual(header[0], p.headers) {
+					t.Fatalf("unexpected workbook headers: %v", err)
+				}
 				props, err := book.GetDocProps()
 				if err != nil || props.Creator != "gruztyres38.ru" || !reflect.DeepEqual(book.GetSheetList(), sheets) {
 					t.Fatalf("unexpected metadata: %v, %v, %v", props, book.GetSheetList(), err)
@@ -72,7 +77,7 @@ func TestExportRoundTrip(t *testing.T) {
 				}
 				for i, row := range got {
 					if row.Number != i+2 || row.Error != "" || row.Values["Артикул"] != rows[i].Values["Артикул"] ||
-						row.Values["Название"] != rows[i].Values["Название"] || row.Values[stock] != "0" {
+						row.Values["Название"] != rows[i].Values["Название"] || row.Values["Описание"] != rows[i].Values["Описание"] || row.Values[stock] != "0" {
 						t.Fatalf("row %d: %+v", i, row)
 					}
 				}
@@ -182,7 +187,12 @@ func TestOriginals(t *testing.T) {
 				}
 				for col := 1; col <= len(profiles[kind].headers); col++ {
 					ref, _ := excelize.CoordinatesToCellName(col, row.Number)
-					a, err := source.GetCellStyle(sheet, ref)
+					sourceCol := col
+					if tc.kind == "tyre" && col >= 13 || tc.kind == "wheel" && col >= 14 {
+						sourceCol++
+					}
+					sourceRef, _ := excelize.CoordinatesToCellName(sourceCol, row.Number)
+					a, err := source.GetCellStyle(sheet, sourceRef)
 					if err != nil {
 						t.Fatal(err)
 					}
