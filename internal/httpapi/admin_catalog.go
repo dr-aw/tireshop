@@ -18,6 +18,7 @@ import (
 	"tireshop/internal/catalogdata"
 	"tireshop/internal/requests"
 	"tireshop/internal/requests/postgres"
+	"tireshop/internal/storefront"
 )
 
 type adminPhoto struct {
@@ -197,6 +198,7 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 			if worker != nil && len(p.RemovedPhotoIDs) > 0 {
 				worker.Wake()
 			}
+			storefront.RequestPublication(r.Context())
 			return true
 		}
 		if r.Method == "POST" {
