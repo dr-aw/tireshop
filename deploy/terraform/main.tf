@@ -205,6 +205,18 @@ resource "google_cloud_run_v2_service" "api" {
           value = env.value
         }
       }
+      dynamic "env" {
+        for_each = each.key == "catalog" && var.storefront_dispatch_secret != "" ? [1] : []
+        content {
+          name = "STOREFRONT_DISPATCH_TOKEN"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret_iam_member.storefront_dispatch[0].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
       volume_mounts {
         name       = "password"
         mount_path = "/etc/tireshop-password"
@@ -331,4 +343,17 @@ resource "google_secret_manager_secret_iam_member" "photo_upload" {
   secret_id = each.value.id
   role      = "roles/secretmanager.secretAccessor"
   member    = format("serviceAccount:%s", google_service_account.api["catalog"].email)
+}
+
+variable "storefront_dispatch_secret" {
+  description = "Existing Secret Manager secret with a GitHub Actions dispatch token for catalog"
+  type        = string
+  default     = ""
+}
+
+resource "google_secret_manager_secret_iam_member" "storefront_dispatch" {
+  count     = var.storefront_dispatch_secret == "" ? 0 : 1
+  secret_id = var.storefront_dispatch_secret
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api["catalog"].email}"
 }

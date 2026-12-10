@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
+import { readFile, writeFile, mkdtemp, rm, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -198,6 +198,71 @@ try {
     /id="page-data" type="application\/json">(.*?)<\/script>/.exec(html)[1],
   );
   assert.equal(saved.products[0].name, attack);
+  const prior = join(temp, "prior.json");
+  await writeFile(prior, await readFile("frontend/dist/publication.json"));
+  const secondProduct = {
+    ...product,
+    id: "00000000-0000-4000-8000-000000000123",
+  };
+  await writeFile(
+    join(temp, "snapshot.json"),
+    JSON.stringify({
+      ...snap,
+      items: [saved.products[0], secondProduct],
+      materials: [{ slug: "test-post", title: "Статья", body: "<p>Текст</p>" }],
+    }),
+  );
+  const partial = run({ SSG_PREVIOUS_PUBLICATION: prior });
+  assert.equal(partial.status, 0, partial.stderr?.toString());
+  assert.deepEqual(await readdir("frontend/dist/products"), [
+    secondProduct.id + ".html",
+  ]);
+  assert.match(
+    await readFile("frontend/dist/blog/test-post/index.html", "utf8"),
+    /Статья/,
+  );
+  assert.match(
+    await readFile("frontend/dist/sitemap.xml", "utf8"),
+    /test-post/,
+  );
+  const marker = JSON.parse(
+    await readFile("frontend/dist/publication.json", "utf8"),
+  );
+  assert.equal(marker.incremental, true);
+  assert.ok(marker.fingerprints["products/" + product.id + ".html"]);
+  await writeFile(prior, JSON.stringify(marker));
+  await writeFile(
+    join(temp, "snapshot.json"),
+    JSON.stringify({
+      ...snap,
+      items: [{ ...secondProduct, name: "Новое имя" }],
+    }),
+  );
+  const removal = run({ SSG_PREVIOUS_PUBLICATION: prior });
+  assert.equal(removal.status, 0, removal.stderr?.toString());
+  const removed = JSON.parse(
+    await readFile("frontend/dist/publication.json", "utf8"),
+  );
+  assert.equal(removed.fingerprints["blog/test-post/index.html"], undefined);
+  assert.equal(
+    removed.fingerprints["products/" + product.id + ".html"],
+    undefined,
+  );
+  assert.match(
+    await readFile(
+      "frontend/dist/products/" + secondProduct.id + ".html",
+      "utf8",
+    ),
+    /Новое имя/,
+  );
+  await writeFile(prior, '{"pending":true}');
+  const repair = run({ SSG_PREVIOUS_PUBLICATION: prior });
+  assert.equal(repair.status, 0, repair.stderr?.toString());
+  assert.equal(
+    JSON.parse(await readFile("frontend/dist/publication.json", "utf8"))
+      .incremental,
+    false,
+  );
   console.log(
     "PASS: invalid snapshots preserve dist; HTML and JSON escape script input",
   );

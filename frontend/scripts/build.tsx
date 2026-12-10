@@ -115,16 +115,50 @@ for (const p of snap.items) {
   }
   ids.add(p.id);
 }
-// Vite creates client assets and three entry templates in the staging directory.
-await rm(target, { recursive: true, force: true });
-const build = spawnSync("vite", ["build", root, "--outDir", target], {
-  stdio: "inherit",
-});
-if (build.status !== 0) throw Error("Vite build failed");
-const templates = {
-  store: await readFile(resolve(target, "index.html"), "utf8"),
-  info: await readFile(resolve(target, "information.html"), "utf8"),
+type Templates = { store: string; info: string };
+type BuildState = {
+  code: string;
+  origin: string;
+  media: string;
+  templates: Templates;
+  fingerprints: Record<string, string>;
 };
+const code =
+  process.env.STOREFRONT_CODE ||
+  process.env.GITHUB_SHA ||
+  process.env.RENDER_GIT_COMMIT ||
+  "local";
+const media = process.env.VITE_MEDIA_BASE_URL || "";
+const previousState: BuildState | undefined = process.env
+  .SSG_PREVIOUS_PUBLICATION
+  ? JSON.parse(await readFile(process.env.SSG_PREVIOUS_PUBLICATION, "utf8"))
+  : undefined;
+const incremental =
+  previousState?.code === code &&
+  previousState.origin === origin &&
+  previousState.media === media &&
+  previousState.templates &&
+  previousState.fingerprints;
+const fingerprints: Record<string, string> = {};
+await rm(target, { recursive: true, force: true });
+await mkdir(target, { recursive: true });
+let templates: Templates;
+if (incremental && previousState) {
+  templates = previousState.templates;
+} else {
+  const build = spawnSync("vite", ["build", root, "--outDir", target], {
+    stdio: "inherit",
+  });
+  if (build.status !== 0) throw Error("Vite build failed");
+  templates = {
+    store: await readFile(resolve(target, "index.html"), "utf8"),
+    info: await readFile(resolve(target, "information.html"), "utf8"),
+  };
+}
+function changed(key: string, input: string) {
+  fingerprints[key] = createHash("sha256").update(input).digest("hex");
+  return !incremental || previousState?.fingerprints[key] !== fingerprints[key];
+}
 const urls: string[] = [];
 const escape = (s: string) =>
   s
@@ -139,6 +173,18 @@ async function page(
   info = false,
   noindex = false,
 ) {
+  const dest =
+    data.path === "/404.html"
+      ? "404.html"
+      : data.path === "/"
+        ? "index.html"
+        : data.path.startsWith("/products/")
+          ? data.path.slice(1) + ".html"
+          : data.path.slice(1) + "index.html";
+  const canonical = new URL(data.path, origin).href;
+  if (!noindex) urls.push(canonical);
+  if (!changed(dest, JSON.stringify([data, title, description, noindex])))
+    return;
   const markup = renderToString(
     info ? (
       <Information path={data.path} materials={data.materials} />
@@ -146,7 +192,7 @@ async function page(
       <App data={data} />
     ),
   );
-  const canonical = new URL(data.path, origin).href;
+
   let html = templates[info ? "info" : "store"]
     .replace(
       /<title>.*?<\/title>/,
@@ -162,17 +208,8 @@ async function page(
     () =>
       `<meta name="description" content="${escape(description)}"><link rel="canonical" href="${escape(canonical)}">${noindex ? '<meta name="robots" content="noindex,follow">' : ""}${data.path.startsWith("/products/") ? `<script id="product-schema" type="application/ld+json">${jsonScript(productSchema(data.products[0], origin))}</script>` : ""}</head>`,
   );
-  const dest =
-    data.path === "/404.html"
-      ? "404.html"
-      : data.path === "/"
-        ? "index.html"
-        : data.path.startsWith("/products/")
-          ? data.path.slice(1) + ".html"
-          : data.path.slice(1) + "index.html";
   await mkdir(dirname(resolve(target, dest)), { recursive: true });
   await writeFile(resolve(target, dest), html);
-  if (!noindex) urls.push(canonical);
 }
 const products: Product[] = [...snap.items].sort(
   (a: Product, b: Product) =>
@@ -273,15 +310,17 @@ await page(
   false,
   true,
 );
-await rm(resolve(target, "information.html"));
-await writeFile(
-  resolve(target, "sitemap.xml"),
-  `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${escape(u)}</loc></url>`).join("")}</urlset>`,
-);
-await writeFile(
-  resolve(target, "robots.txt"),
-  `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`,
-);
+if (!incremental) await rm(resolve(target, "information.html"));
+if (changed("sitemap.xml", JSON.stringify(urls)))
+  await writeFile(
+    resolve(target, "sitemap.xml"),
+    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${escape(u)}</loc></url>`).join("")}</urlset>`,
+  );
+if (!incremental)
+  await writeFile(
+    resolve(target, "robots.txt"),
+    `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`,
+  );
 await writeFile(
   resolve(target, "publication.json"),
   JSON.stringify(
@@ -289,7 +328,12 @@ await writeFile(
       schema_version: 1,
       snapshot: snap.version,
       generated_at: snap.generated_at,
-      code: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || "local",
+      code,
+      origin,
+      media,
+      templates,
+      fingerprints,
+      incremental: Boolean(incremental),
       pages: urls.length,
       synthetic: !api && !file,
     },

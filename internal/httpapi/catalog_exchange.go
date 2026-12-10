@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"tireshop/internal/storefront"
 )
 
 type exchangeProduct struct {
@@ -73,6 +74,7 @@ func registerExchange(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.
 		var pg *pgconn.PgError
 		switch {
 		case err == nil:
+			storefront.RequestPublication(r.Context())
 			writeJSON(w, 200, map[string]bool{"ok": true})
 		case errors.Is(err, errExchangeStale), errors.Is(err, errExchangeKey):
 			fail(w, 409, "conflict", err.Error())

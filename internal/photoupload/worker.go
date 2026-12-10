@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"tireshop/internal/productmedia"
+	"tireshop/internal/storefront"
 )
 
 type Worker struct {
@@ -122,5 +123,9 @@ func (w *Worker) process(ctx context.Context) (bool, error) {
 	if e != nil {
 		return false, e
 	}
-	return true, tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	storefront.RequestPublication(ctx)
+	return true, nil
 }

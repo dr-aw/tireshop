@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"tireshop/internal/catalogdata"
+	"tireshop/internal/storefront"
 )
 
 type material struct {
@@ -121,6 +122,9 @@ func materialRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.Ha
 		if err != nil {
 			adminError(w, err)
 			return
+		}
+		if in.Action != "draft" {
+			storefront.RequestPublication(r.Context())
 		}
 		writeJSON(w, 200, map[string]int64{"version": version})
 	})
