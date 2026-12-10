@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -66,7 +67,7 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 				fail(w, 503, "unavailable", "Проверка сессии недоступна")
 				return
 			}
-			resp.Body.Close()
+			defer resp.Body.Close()
 			if resp.StatusCode == 401 {
 				fail(w, 401, "unauthorized", "Войдите в админ-панель")
 				return
@@ -77,6 +78,17 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 			}
 			if r.Method != "GET" && !allowedMutation(w, r, origins) {
 				return
+			}
+			if r.Method != "GET" && strings.HasPrefix(r.URL.Path, "/api/admin/materials") {
+				var session struct {
+					Username string `json:"username"`
+				}
+				raw, err := io.ReadAll(io.LimitReader(resp.Body, 4097))
+				if err != nil || len(raw) > 4096 || json.Unmarshal(raw, &session) != nil || session.Username == "" {
+					fail(w, 503, "unavailable", "Проверка сессии недоступна")
+					return
+				}
+				r = r.WithContext(context.WithValue(ctx, materialActorKey{}, session.Username))
 			}
 			next(w, r)
 		}

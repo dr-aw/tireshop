@@ -1,5 +1,129 @@
 const { test, expect } = require(process.env.PLAYWRIGHT_TEST_MODULE);
 
+test("page editor separates legacy content from settings and shows revision history", async ({
+  page,
+}) => {
+  const baseline = { summary: "", version: 1, published: true };
+  const materials = {
+    about: {
+      ...baseline,
+      slug: "about",
+      title: "О компании",
+      body: "<p>Описание компании</p><ul><li>Прямые поставки</li><li>Доставка</li></ul>",
+    },
+    contacts: {
+      ...baseline,
+      slug: "contacts",
+      title: "Контакты",
+      body: "<h2>Адрес</h2><p>Склад 1</p><p>Вход со двора</p>",
+    },
+  };
+  const changedAt = "2026-01-02T09:30:00Z";
+  await page.route("**/api/admin/session", (route) =>
+    route.fulfill({ json: { username: "browser-admin" } }),
+  );
+  await page.route("**/api/admin/requests?offset=0", (route) =>
+    route.fulfill({ json: { items: [], created_count: 0 } }),
+  );
+  await page.route("**/api/admin/materials/contacts/history", (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...materials.contacts,
+          actor: "browser-admin",
+          action: "draft",
+          created_at: changedAt,
+        },
+        {
+          ...materials.contacts,
+          version: 1,
+          settings: { ...materials.contacts.settings, address: "Склад 1" },
+          actor: "previous-admin",
+          action: "publish",
+          created_at: "2026-01-01T09:30:00Z",
+        },
+      ],
+    }),
+  );
+  await page.route("**/api/admin/materials", (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: Object.values(materials) });
+    }
+    const edit = route.request().postDataJSON();
+    const version = edit.version + 1;
+    materials[edit.slug] = { ...materials[edit.slug], ...edit, version };
+    return route.fulfill({ json: { version } });
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/administrator");
+  await page.getByRole("button", { name: "Материалы", exact: true }).click();
+  const sections = page.getByRole("navigation", { name: "Разделы материалов" });
+  const blog = sections.getByRole("button", { name: "Блог", exact: true });
+  const about = sections.getByRole("button", { name: "О нас", exact: true });
+  await expect(blog).toHaveAttribute("aria-pressed", "true");
+  await about.click();
+  await expect(about).toHaveAttribute("aria-pressed", "true");
+  await expect(about).toHaveCSS("background-color", "rgb(201, 35, 50)");
+  await expect(blog).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByLabel("Тег 1", { exact: true })).toHaveValue(
+    "Прямые поставки",
+  );
+  await page
+    .getByLabel("Тег 1", { exact: true })
+    .fill("Прямые поставки из Японии");
+  await page.getByRole("button", { name: "Удалить тег 2" }).click();
+  await page.getByRole("button", { name: "Добавить тег" }).click();
+  await page.getByLabel("Тег 2", { exact: true }).fill("Доставка по России");
+  await page.getByRole("button", { name: "Предпросмотр" }).click();
+  const preview = page.frameLocator('iframe[title="Предпросмотр на витрине"]');
+  await expect(preview.locator(".benefits li")).toHaveText([
+    "Прямые поставки из Японии",
+    "Доставка по России",
+  ]);
+  const save = page.getByRole("button", { name: "Сохранить черновик" });
+  await save.click();
+  await expect(page.getByText("Черновик сохранён")).toBeVisible();
+  expect(materials.about).toMatchObject({
+    body: "<p>Описание компании</p>",
+    settings: { tags: ["Прямые поставки из Японии", "Доставка по России"] },
+  });
+
+  await sections.getByRole("button", { name: "Контакты", exact: true }).click();
+  const address = page.getByRole("textbox", { name: "Адрес", exact: true });
+  await expect(address).toHaveValue("Склад 1");
+  await address.fill("Склад 2\nВорота 3");
+  await page
+    .getByRole("textbox", { name: "Телефон", exact: true })
+    .fill("+7 900 000-00-00");
+  await page
+    .getByRole("textbox", { name: "Режим работы", exact: true })
+    .fill("Пн–Пт 10:00–18:00");
+  await page.getByLabel("Ссылка MAX").fill("https://max.ru/test");
+  await page.getByLabel("Ссылка Telegram").fill("https://t.me/test");
+  await page.getByLabel("Ссылка WhatsApp").fill("https://wa.me/79000000000");
+  await save.click();
+  await expect(page.getByText("Черновик сохранён")).toBeVisible();
+  expect(materials.contacts).toMatchObject({
+    body: "<p>Вход со двора</p>",
+    settings: {
+      address: "Склад 2\nВорота 3",
+      phone: "+7 900 000-00-00",
+      hours: "Пн–Пт 10:00–18:00",
+      max_url: "https://max.ru/test",
+      telegram_url: "https://t.me/test",
+      whatsapp_url: "https://wa.me/79000000000",
+    },
+  });
+  await page.getByText("История изменений", { exact: true }).click();
+  const latest = page.getByRole("listitem").filter({ hasText: "Версия 2" });
+  await expect(latest).toContainText("browser-admin");
+  await expect(latest).toContainText("Сохранён черновик");
+  await expect(latest).toContainText("Изменения в полях «Адрес»");
+  await expect(latest.locator("time")).toHaveAttribute("datetime", changedAt);
+  await expect(address).toHaveValue("Склад 2\nВорота 3");
+});
+
 test("requests tab hides the counter when no requests are created", async ({
   page,
 }) => {
@@ -380,9 +504,50 @@ test("administrator edits stock and request, dispatches once and retains history
   await expect(
     page.getByRole("button", { name: /Проверка статьи.*есть правки/ }),
   ).toBeVisible();
+  await checkPublishedPageSettings(page);
+  await page.goto("/administrator");
   await page.getByRole("button", { name: "Выйти", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Вход для сотрудников" }),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+async function checkPublishedPageSettings(page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Материалы", exact: true }).click();
+  const tabs = page.getByRole("navigation", { name: "Разделы материалов" });
+  await tabs.getByRole("button", { name: "О нас", exact: true }).click();
+  await page.getByLabel("Тег 1", { exact: true }).fill("Проверка тега");
+  const publish = page.getByRole("button", {
+    name: "Опубликовать",
+    exact: true,
+  });
+  await publish.click();
+  await expect(page.getByText(/Снимок обновлён/)).toBeVisible();
+  await tabs.getByRole("button", { name: "Контакты", exact: true }).click();
+  await page.getByLabel("Ссылка Telegram").fill("https://t.me/test_store");
+  await publish.click();
+  await expect(page.getByText(/Снимок обновлён/)).toBeVisible();
+  await tabs.getByRole("button", { name: "О нас", exact: true }).click();
+  await expect(page.getByLabel("Тег 1", { exact: true })).toHaveValue(
+    "Проверка тега",
+  );
+  await page.getByLabel("Тег 1", { exact: true }).fill("Обновлённый тег");
+  await publish.click();
+  await expect(page.getByText(/Снимок обновлён/)).toBeVisible();
+  await page.locator(".material-history summary").click();
+  await expect(page.locator(".material-history li").first()).toContainText(
+    "browser-admin",
+  );
+  await page.goto("/about/");
+  await expect(page.locator(".benefits li").first()).toHaveText(
+    "Обновлённый тег",
+  );
+  await page.route("https://api-maps.yandex.ru/**", (route) => route.abort());
+  await page.goto("/contacts/");
+  await expect(
+    page.getByRole("link", { name: "Написать в Telegram" }),
+  ).toHaveAttribute("href", "https://t.me/test_store");
+  await expect(page.locator(".contact-card")).toHaveCount(3);
+}

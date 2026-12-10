@@ -28,7 +28,18 @@ export function resolvePageSettings(page: PageContent) {
     tags: [] as string[],
     body_html: page.body,
   };
-  if (page.settings) return { ...result, ...page.settings };
+  if (page.settings)
+    return {
+      address: "",
+      phone: "",
+      hours: "",
+      max_url: "",
+      telegram_url: "",
+      whatsapp_url: "",
+      tags: [] as string[],
+      body_html: page.body,
+      ...page.settings,
+    };
 
   // Extract the fields used by previously published pages, keeping other prose.
   const nodes = parseDocument(page.body).children;

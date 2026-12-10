@@ -869,17 +869,11 @@ body:has(.administrator) {
 }
 .materials-sections {
   margin: 16px 0 24px;
-  border-bottom: 1px solid #a0a5ad66;
-}
-.administrator .materials-sections button {
-  border: 0;
-  border-bottom: 3px solid transparent;
-  background: transparent;
-  color: inherit;
-  border-radius: 0;
 }
 .administrator .materials-sections [aria-pressed="true"] {
-  border-bottom-color: #c92332;
+  background: #c92332;
+  border-color: #c92332;
+  color: #fff;
   font-weight: 700;
 }
 .materials-head {
@@ -921,6 +915,43 @@ body:has(.administrator) {
 }
 .administrator .materials-form label {
   margin: 0;
+}
+.administrator .material-page-settings {
+  display: grid;
+  gap: 10px;
+}
+.material-page-settings legend {
+  font-weight: 600;
+}
+.material-page-settings > button {
+  justify-self: start;
+}
+.material-tag {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.material-contact-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+.material-history {
+  margin-top: 24px;
+}
+.material-history summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.material-history ol {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.material-history li {
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid #a0a5ad55;
+  padding: 10px 0;
 }
 .material-back {
   justify-self: start;

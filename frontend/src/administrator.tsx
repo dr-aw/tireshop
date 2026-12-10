@@ -315,6 +315,7 @@ export function Administrator() {
                   })
                 }
               >
+                {/* SVG Repo, CC0: https://www.svgrepo.com/svg/470849/logout */}
                 <svg
                   width="20"
                   height="20"
