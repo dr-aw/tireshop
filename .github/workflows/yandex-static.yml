@@ -44,7 +44,6 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.YANDEX_STATIC_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: ru-central1
           AWS_ENDPOINT_URL: https://storage.yandexcloud.net
-          SSG_CATALOG_URL: ${{ vars.SSG_CATALOG_URL }}
           FORCE_BUILD: ${{ github.event_name == 'workflow_dispatch' && !inputs.content_refresh }}
         run: bash scripts/storefront-preflight.sh
       - name: Install build tools

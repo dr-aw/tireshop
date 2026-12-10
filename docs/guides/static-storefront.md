@@ -48,8 +48,8 @@ Workflow Yandex перед сборкой фиксирует один снимо
 
 ## Публикация в Yandex
 
-1. В GitHub Actions задайте переменные репозитория: `SSG_CATALOG_URL` — HTTPS URL
-   публичного снимка, `SITE_ORIGIN` — HTTPS origin витрины, `YANDEX_STATIC_BUCKET` —
+1. В GitHub Actions задайте переменные репозитория: `SITE_ORIGIN` — HTTPS origin витрины,
+   из которого workflow читает /api/products/snapshot, `YANDEX_STATIC_BUCKET` —
    имя приватного бакета.
 2. Сохраните ключи записи в бакет в Actions secrets
    `YANDEX_STATIC_ACCESS_KEY_ID` и `YANDEX_STATIC_SECRET_ACCESS_KEY`.
