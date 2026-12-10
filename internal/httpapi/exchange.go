@@ -31,6 +31,7 @@ type exchangeServer struct {
 	wake                    chan struct{}
 }
 type exchangePreview struct {
+	Missing   []string      `json:"missingColumns,omitempty"`
 	ID        string        `json:"id"`
 	Kind      string        `json:"kind"`
 	Rows      []exchangeRow `json:"rows"`
@@ -229,6 +230,7 @@ func (s *exchangeServer) load(r *http.Request, actor string) (j exchangeJob, err
 		return
 	}
 	err = json.Unmarshal(sel, &j.Selected)
+	j.Missing = j.draft.Missing
 	j.EmptyBook = j.draft.EmptyBook
 	j.Rows, j.Kind, j.Applied = j.draft.Rows, j.draft.Kind, j.state == "applied"
 	return
@@ -355,7 +357,8 @@ func (s *exchangeServer) refresh(r *http.Request, actor string, j exchangeJob) e
 	if err != nil {
 		return err
 	}
-	kind, rows, err := exchangexlsx.Parse(data)
+	var missing []string
+	kind, rows, err := exchangexlsx.ParseWithMissing(data, &missing)
 	if err != nil {
 		return err
 	}
@@ -363,7 +366,9 @@ func (s *exchangeServer) refresh(r *http.Request, actor string, j exchangeJob) e
 	if err != nil {
 		return err
 	}
-	raw, err := json.Marshal(compareBook(kind, rows, products))
+	comparison := compareBook(kind, rows, products)
+	comparison.Missing = missing
+	raw, err := json.Marshal(comparison)
 	if err != nil {
 		return err
 	}

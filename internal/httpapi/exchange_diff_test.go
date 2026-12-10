@@ -47,3 +47,16 @@ func TestCompareHTMLDescription(t *testing.T) {
 		}
 	}
 }
+
+func TestPriceOnlyWorkbook(t *testing.T) {
+	values := map[string]string{"Артикул": "001", "Название": "Шина", "Цена": "100", "Количество": "3", "Описание": "Сохранить"}
+	rows := []exchangexlsx.Row{
+		{Number: 2, Values: map[string]string{"Артикул": "001", "Цена": "200"}},
+		{Number: 3, Values: map[string]string{"Артикул": "002", "Цена": "200"}},
+	}
+	draft := compareBook("tyre", rows, []exchangeProduct{{ID: "id", Kind: "tyre", Available: true, Values: values}})
+	update := draft.Rows[0]
+	if update.Status != "update" || update.Name != "Шина" || len(update.Changes) != 1 || update.Changes[0].Field != "Цена" || draft.Actions[update.Key].Values["Описание"] != "Сохранить" || draft.Rows[1].Status != "error" {
+		t.Fatal(draft.Rows)
+	}
+}

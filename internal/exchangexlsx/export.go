@@ -19,7 +19,7 @@ var templates embed.FS
 var (
 	sampleRow  = regexp.MustCompile(`(?s)(<row r="([0-9]+)"[^>]*>)(.*?)</row>`)
 	cellStyle  = regexp.MustCompile(`<c r="([A-P])[0-9]+" s="([0-9]+)"/>`)
-	lastRow    = regexp.MustCompile(`(A1:[OP]|[FI]2:[FI])2"`)
+	lastRow    = regexp.MustCompile(`(A1:[NO]|[FI]2:[FI])2"`)
 	totalEnd   = regexp.MustCompile(`(:[AGHJ])2([),])`)
 	xlsxEscape = regexp.MustCompile(`(?i)_x[0-9a-f]{4}_`)
 )
@@ -67,7 +67,7 @@ func Export(kind string, rows []Row) ([]byte, error) {
 			case "xl/worksheets/sheet3.xml":
 				content = totalEnd.ReplaceAllString(content, "${1}"+end+"${2}")
 			case "xl/workbook.xml":
-				content = strings.ReplaceAll(content, "$O$2</definedName>", "$O$"+end+"</definedName>")
+				content = strings.ReplaceAll(content, "$N$2</definedName>", "$N$"+end+"</definedName>")
 			}
 			destination, err := output.Create(part.Name)
 			if err != nil {
@@ -139,8 +139,8 @@ func productSheet(content, kind string, p profile, rows []Row, end string) (stri
 				}
 			}
 		}
-		if style := styles['P']; style != "" {
-			fmt.Fprintf(&data, `<c r="P%s"%s/>`, suffix, style)
+		if style := styles['O']; style != "" {
+			fmt.Fprintf(&data, `<c r="O%s"%s/>`, suffix, style)
 		}
 		data.WriteString("</row>")
 	}

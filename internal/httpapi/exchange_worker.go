@@ -44,7 +44,8 @@ func (s *exchangeServer) processNext(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	kind, rows, parseErr := exchangexlsx.Parse(book)
+	var missing []string
+	kind, rows, parseErr := exchangexlsx.ParseWithMissing(book, &missing)
 	if parseErr != nil {
 		_, err = s.pool.Exec(ctx, `UPDATE exchange.imports SET state='failed',failure=$3,snapshot=NULL,lease_until=NULL WHERE id=$1 AND attempt=$2`, id, attempt, parseErr.Error())
 		return err
@@ -53,7 +54,9 @@ func (s *exchangeServer) processNext(ctx context.Context) error {
 	if err = json.Unmarshal(snapshot, &products); err != nil {
 		return err
 	}
-	draft, err := json.Marshal(compareBook(kind, rows, products))
+	comparison := compareBook(kind, rows, products)
+	comparison.Missing = missing
+	draft, err := json.Marshal(comparison)
 	if err != nil {
 		return err
 	}

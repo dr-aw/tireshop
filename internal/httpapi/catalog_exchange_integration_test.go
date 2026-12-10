@@ -123,14 +123,13 @@ func TestCatalogExchange(t *testing.T) {
 		t.Fatal(err)
 	}
 	wheel, expected = getWheel()
-	if wheel.Values["Фото"] != "one.jpg, two.jpg" {
+	if wheel.Values["Фото"] != "" {
 		t.Fatal(wheel.Values)
 	}
 	command = exchangeCommand{ID: "c90f8554-242f-4e67-a8d5-8918c4e23302", Kind: "wheel", Expected: expected,
 		Actions: []exchangeAction{{Type: "update", ID: wheel.ID, Values: wheel.Values}}}
 	wheel.Values["Фото"] = "foreign.jpg"
-	requireCode(post(command), 422)
-	wheel.Values["Фото"] = "two.jpg,  one.jpg"
+
 	wheel.Values["Цена(Руб)"] = "1.5"
 	requireCode(post(command), 422)
 	wheel.Values["Цена(Руб)"] = "1300"
@@ -143,8 +142,8 @@ func TestCatalogExchange(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, expected := getWheel()
-	if brand != "preserve" || marking != "preserve" || photos != "two,one" ||
-		!saved.Available || saved.Values["Фото"] != "two.jpg,  one.jpg" {
+	if brand != "preserve" || marking != "preserve" || photos != "one,two" ||
+		!saved.Available || saved.Values["Фото"] != "" {
 		t.Fatalf("unexpected stored wheel: %q %q %q %+v", brand, marking, photos, saved)
 	}
 

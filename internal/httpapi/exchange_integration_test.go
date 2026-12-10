@@ -5,11 +5,13 @@ package httpapi
 import (
 	"bytes"
 	"encoding/json/v2"
+	"github.com/xuri/excelize/v2"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -97,7 +99,7 @@ func TestWorkbookExchange(t *testing.T) {
 		sku string
 		id  *string
 	}{{sku, &existing}, {sku + "-removed", &removed}} {
-		if err := catalog.QueryRow(t.Context(), `INSERT INTO catalog.products(name,sku,unit_price_rub,stock) VALUES('Тестовая шина',$1,1500,3) RETURNING product_id::text`, item.sku).Scan(item.id); err != nil {
+		if err := catalog.QueryRow(t.Context(), `INSERT INTO catalog.products(name,sku,unit_price_rub,stock,description) VALUES('Тестовая шина',$1,1500,3,'Исходное описание') RETURNING product_id::text`, item.sku).Scan(item.id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -116,6 +118,24 @@ func TestWorkbookExchange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	workbook, err := excelize.OpenReader(bytes.NewReader(book))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer workbook.Close()
+	if err = workbook.RemoveCol("Учёт шин", "M"); err != nil {
+		t.Fatal(err)
+	}
+	for cell, value := range map[string]string{"O1": "Фото", "O2": "неизвестное.jpg"} {
+		if err = workbook.SetCellStr("Учёт шин", cell, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	partial, err := workbook.WriteToBuffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	book = partial.Bytes()
 	var j exchangePreview
 	decode := func(b []byte) {
 		t.Helper()
@@ -158,6 +178,9 @@ func TestWorkbookExchange(t *testing.T) {
 		t.Fatal("comparison timed out")
 	}
 	upload()
+	if !slices.Equal(j.Missing, []string{"Описание"}) {
+		t.Fatal(j.Missing)
+	}
 	target := base + "/imports/" + j.ID
 	selectRows := func() {
 		t.Helper()
@@ -238,7 +261,9 @@ func TestWorkbookExchange(t *testing.T) {
 	for _, row := range current {
 		code := row.Values["Артикул"]
 		switch code {
-		case sku, sku + "-new":
+		case sku:
+			got[code] = row.Values["Описание"] == "Исходное описание" && row.Values["Цена"] == "1750" && row.Values["Количество"] == "0"
+		case sku + "-new":
 			got[code] = row.Values["Цена"] == "1750" && row.Values["Количество"] == "0"
 		case sku + "-removed":
 			got[code] = row.Values["Количество"] == "3"
