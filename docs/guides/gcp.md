@@ -337,8 +337,10 @@ terraform plan -lock-timeout=60s -var-file=production.tfvars
 
 [Deploy Cloud Run](../../.github/workflows/deploy-cloud-run.yml) запускается
 вручную из `main`. Он принимает ID успешного запуска CI, сверяет SHA манифеста,
-проверяет Terraform-план с текущими образами, затем копирует образы в
-Artifact Registry и строит план с новыми digest. Режим `plan` тоже копирует
+проверяет Terraform-план с текущими образами, затем ищет digest каждого образа
+в целевом репозитории Artifact Registry. При наличии манифеста workflow
+сразу использует этот digest, иначе переносит образ и читает digest результата.
+Далее Terraform строит план выпуска. Режим `plan` тоже может копировать
 образы в реестр. Режим `apply` применяет сохранённый в том же запуске план и
 проверяет `/ready` у каждого включённого API. Job summary содержит прежние и новые digest.
 

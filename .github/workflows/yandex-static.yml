@@ -35,7 +35,13 @@ jobs:
           persist-credentials: false
           ref: main
       - name: Identify checked out revision
-        run: echo "STOREFRONT_CODE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+        run: |
+          echo "STOREFRONT_CODE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          set -o pipefail
+          inputs=$(git ls-tree -z HEAD -- frontend mise.toml mise.lock .mise/locks/npm-vite \
+            .devcontainer/Dockerfile .github/scripts/setup-ci.sh .github/actions/install-frontend \
+            .github/workflows/yandex-static.yml scripts/storefront-{preflight,upload}.sh | sha256sum)
+          echo "STOREFRONT_INPUTS=${inputs%% *}" >> "$GITHUB_ENV"
       - name: Check published version
         id: check
         env:
@@ -48,11 +54,17 @@ jobs:
         run: bash scripts/storefront-preflight.sh
       - name: Install build tools
         if: steps.check.outputs.build == 'true'
-        run: bash .github/scripts/setup-ci.sh bun node npm:vite npm:typescript
+        env:
+          INCREMENTAL: ${{ steps.check.outputs.incremental }}
+        run: |
+          tools=(bun)
+          if [[ "$INCREMENTAL" != true ]]; then tools+=(node npm:vite); fi
+          bash .github/scripts/setup-ci.sh "${tools[@]}"
+      - uses: ./.github/actions/install-frontend
+        if: steps.check.outputs.build == 'true'
       - name: Build changed pages
         if: steps.check.outputs.build == 'true'
         run: |
-          mise run --skip-tools frontend:install
           bun frontend/scripts/build.tsx
           echo "full=$(jq '.incremental | not' frontend/dist/publication.json)" >> "$GITHUB_OUTPUT"
         id: render
@@ -89,7 +101,7 @@ jobs:
         run: bash scripts/storefront-upload.sh
       - name: Record publication
         if: steps.check.outputs.build == 'true'
-        run: jq '{code,snapshot,pages,incremental}' frontend/dist/publication.json >> "$GITHUB_STEP_SUMMARY"
+        run: jq '{code,build_inputs,snapshot,pages,incremental}' frontend/dist/publication.json >> "$GITHUB_STEP_SUMMARY"
       - name: Record full release archive
         if: steps.render.outputs.full == 'true'
         env:

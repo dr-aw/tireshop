@@ -89,15 +89,18 @@ plan_release() {
   for service in "${services[@]}"; do
     source=$(jq -er --arg service "$service" '.images[$service]' "$manifest")
     destination="$ARTIFACT_REGISTRY/$service"
-    tag="$destination:release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-    docker pull --platform linux/amd64 "$source"
-    docker tag "$source" "$tag"
-    docker push "$tag"
-    digest=$(docker image inspect --format '{{json .RepoDigests}}' "$tag" |
-      jq -er --arg repository "$destination" '
-        map(select(startswith($repository + "@sha256:"))) | unique |
-        select(length == 1) | .[0] | select(test("@sha256:[a-f0-9]{64}$"))
-      ')
+    digest="$destination@${source##*@}"
+    if ! docker manifest inspect "$digest" >/dev/null 2>&1; then
+      tag="$destination:release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      docker pull --platform linux/amd64 "$source"
+      docker tag "$source" "$tag"
+      docker push "$tag"
+      digest=$(docker image inspect --format '{{json .RepoDigests}}' "$tag" |
+        jq -er --arg repository "$destination" '
+          map(select(startswith($repository + "@sha256:"))) | unique |
+          select(length == 1) | .[0] | select(test("@sha256:[a-f0-9]{64}$"))
+        ')
+    fi
     images=$(jq -c --arg service "$service" --arg digest "$digest" '.[$service] = $digest' <<< "$images")
   done
   docker logout ghcr.io

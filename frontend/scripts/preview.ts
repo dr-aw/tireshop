@@ -1,6 +1,9 @@
 // Strict artifact server for QA: no SPA fallback, no production runtime dependency.
 import { resolve, sep } from "node:path";
-const root = resolve(import.meta.dir, "../dist");
+const root = resolve(
+  process.env.SSG_BUILD_ROOT || resolve(import.meta.dir, ".."),
+  "dist",
+);
 Bun.serve({
   port: Number(process.env.PORT || 5175),
   hostname: "127.0.0.1",

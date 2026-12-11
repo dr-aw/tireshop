@@ -20,7 +20,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const target = resolve(root, "dist-next");
+const outputRoot = process.env.SSG_BUILD_ROOT || root;
+const target = resolve(outputRoot, "dist-next");
 const origin = process.env.SITE_ORIGIN || "http://localhost:5173";
 const url = new URL(origin);
 if (url.pathname !== "/" || !["http:", "https:"].includes(url.protocol))
@@ -117,7 +118,8 @@ for (const p of snap.items) {
 }
 type Templates = { store: string; info: string };
 type BuildState = {
-  code: string;
+  schema_version: number;
+  build_inputs: string;
   origin: string;
   media: string;
   templates: Templates;
@@ -128,13 +130,15 @@ const code =
   process.env.GITHUB_SHA ||
   process.env.RENDER_GIT_COMMIT ||
   "local";
+const buildInputs = process.env.STOREFRONT_INPUTS || code;
 const media = process.env.VITE_MEDIA_BASE_URL || "";
 const previousState: BuildState | undefined = process.env
   .SSG_PREVIOUS_PUBLICATION
   ? JSON.parse(await readFile(process.env.SSG_PREVIOUS_PUBLICATION, "utf8"))
   : undefined;
 const incremental =
-  previousState?.code === code &&
+  previousState?.schema_version === 2 &&
+  previousState.build_inputs === buildInputs &&
   previousState.origin === origin &&
   previousState.media === media &&
   previousState.templates &&
@@ -325,7 +329,8 @@ await writeFile(
   resolve(target, "publication.json"),
   JSON.stringify(
     {
-      schema_version: 1,
+      schema_version: 2,
+      build_inputs: buildInputs,
       snapshot: snap.version,
       generated_at: snap.generated_at,
       code,
@@ -343,17 +348,17 @@ await writeFile(
 );
 if (api && (await snapshot()).version !== snap.version)
   throw Error("Catalog changed during build; retry publication");
-const previous = resolve(root, "dist-previous");
+const previous = resolve(outputRoot, "dist-previous");
 await rm(previous, { recursive: true, force: true });
 try {
-  await rename(resolve(root, "dist"), previous);
+  await rename(resolve(outputRoot, "dist"), previous);
 } catch (e) {
   if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
 }
 try {
-  await rename(target, resolve(root, "dist"));
+  await rename(target, resolve(outputRoot, "dist"));
 } catch (e) {
-  await rename(previous, resolve(root, "dist"));
+  await rename(previous, resolve(outputRoot, "dist"));
   throw e;
 }
 await rm(previous, { recursive: true, force: true });

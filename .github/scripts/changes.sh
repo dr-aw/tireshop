@@ -22,9 +22,11 @@ else
         backend=true frontend=true markdown=true ;;
       *.md|.rumdl.toml)
         markdown=true ;;
-      frontend/*|scripts/render-static-build.sh|scripts/catalog-*.mjs)
+      frontend/*|scripts/render-static-build.sh|scripts/timeweb-static-build.sh|scripts/storefront-*.sh|scripts/catalog-*.mjs)
         frontend=true ;;
-      cmd/*|internal/*|go.mod|go.sum|go.work|go.work.sum|migrations/*|deploy/aiven/*|scripts/*)
+      cmd/*|internal/*|go.mod|go.sum|go.work|go.work.sum|migrations/*|deploy/aiven/*)
+        backend=true ;;
+      scripts/*)
         backend=true frontend=true ;;
       deploy/terraform/*)
         infra=true ;;

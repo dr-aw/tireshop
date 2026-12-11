@@ -1,0 +1,18 @@
+name: Install locked frontend packages
+description: Restore the Bun package cache and install from the frontend lockfile
+runs:
+  using: composite
+  steps:
+    - id: bun
+      shell: bash
+      run: |
+        echo "cache=$(bun pm --cwd frontend cache)" >> "$GITHUB_OUTPUT"
+        echo "version=$(bun --version)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      with:
+        path: ${{ steps.bun.outputs.cache }}
+        key: bun-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.bun.outputs.version }}-${{ hashFiles('frontend/bun.lock') }}
+        restore-keys: |
+          bun-packages-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.bun.outputs.version }}-
+    - shell: bash
+      run: mise run --skip-tools frontend:install

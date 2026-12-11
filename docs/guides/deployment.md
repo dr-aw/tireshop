@@ -26,21 +26,28 @@ GitHub потребует обновить PR при изменении целе
 | --- | --- |
 | Каждый запуск | История Git через gitleaks с redaction, shell syntax, тесты CI-фильтра |
 | Markdown, `.rumdl.toml` | Markdown lint |
-| `frontend/`, скрипты сборки витрины и обработки media | Frontend lint/typecheck/build, PostgreSQL integration и browser; без Go-образов |
-| `cmd/`, `internal/`, Go dependencies, миграции, bootstrap Aiven, прочие `scripts/` | Go test/race/lint, миграции и bootstrap; frontend lint/build, integration/browser; три Go-образа |
+| `frontend/`, скрипты сборки и публикации витрины, скрипты `catalog-*.mjs` | Frontend lint/typecheck/build, PostgreSQL integration и browser; без Go-образов |
+| `cmd/`, `internal/`, Go dependencies, миграции, bootstrap Aiven | Go test/race/lint, три бинарника API, миграции, bootstrap и integration/browser |
+| Прочие `scripts/` | Проверки Go, витрины и интеграции |
 | `deploy/terraform/` | Только Terraform fmt/init/validate и mock plans, без cloud credentials |
 | Dockerfile, Compose, `.devcontainer/`, `.dockerignore`, mise config/lock, `.github/`, `.env.example`, `.gitignore` | Полный набор и три Go-образа |
 | `docs/contracts/` | Проверки обоих компонентов, Markdown и три Go-образа из main |
 | Неизвестные пути | Полный набор и три Go-образа |
 
-Job `checks` с PostgreSQL запускается только для изменений приложения.
-Браузерные тесты frontend используют настоящие Go API и временную синтетическую
-БД: Go в этих тестах нужен, даже когда production-образы не собираются.
-Миграции применяются только к новой тестовой БД и проверяются повторно.
-Job `infrastructure` запускается отдельно по своему фильтру.
-Каждый job устанавливает нужный набор locked tools из общего профиля mise;
-профиль agent в CI не используется. Повторная обычная Go-сборка перед portable
-Linux-сборкой удалена: CI компилирует release executable один раз.
+После `repository` jobs `backend`, `frontend`, `integration` и `infrastructure`
+запускаются параллельно согласно фильтру. PostgreSQL нужен только `integration`.
+Эта задача проверяет API и браузер при изменении любого компонента. При изменении
+только Go пропускается сборка тестовой статики. Каждый job устанавливает свой
+набор инструментов через mise. Для полного прогона в отдельной ветке
+выберите Actions → CI → Run workflow.
+
+Go переиспользует модули и кэш компиляции с ключами по версии Go, архитектуре,
+зависимостям и входам сборки. Кэш компиляции разделён по job из-за разных флагов.
+CI и публикация витрины используют кэш пакетов Bun и выполняют
+`bun install --frozen-lockfile` при каждой установке. Задачи Terraform
+кэшируют каталог провайдеров по платформе и контрольным суммам lock-файла.
+Для сравнения запусков смотрите длительность параллельных jobs в Actions и
+`Cache restored` в шагах кэширования. Сравнивайте одинаковые наборы проверок.
 
 Артефакты хранятся семь дней: `linux-amd64-<commit SHA>` содержит три Go executable
 и создаётся только при backend-сборке, `frontend-<commit SHA>` — `frontend/dist`
@@ -350,7 +357,13 @@ Manager. В production.tfvars и в GCP_TF_PRODUCTION_TFVARS укажите
 подхватит сохранённые изменения, включая прямые правки в БД.
 GitHub последовательно публикует снимки и может объединить ожидающие запуски.
 
-При той же версии кода, origin и адресе медиа сборщик использует шаблоны
+При совпадении входов сборки, снимка, origin и адреса медиа workflow завершает
+сверку до установки инструментов. При новом снимке достаточно Bun для рендера
+изменившихся страниц. Полный рендер дополнительно устанавливает Node и Vite.
+В CI TypeScript проверяется один раз при frontend lint. Проверки снимков и
+варианта с другим адресом медиа собирают страницы во временных каталогах.
+
+При тех же входах сборки, origin и адресе медиа сборщик использует шаблоны
 предыдущей публикации и сравнивает входные данные страниц. Он генерирует
 изменившиеся HTML и sitemap, удаляет устаревшие страницы товаров, блога и
 каталога. После сбоя во время загрузки следующая сверка полностью

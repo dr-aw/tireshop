@@ -15,11 +15,20 @@ snapshot="$RUNNER_TEMP/snapshot.json"
 curl --fail --silent --show-error --max-time 60 --max-filesize 33554432 "${SITE_ORIGIN%/}/api/products/snapshot" -o "$snapshot"
 jq -e '.materials | type == "array"' "$snapshot" >/dev/null || { echo "Public snapshot must include materials" >&2; exit 1; }
 version=$(jq -er '.version | select(test("^[a-f0-9]{64}$"))' "$snapshot")
-if [[ "${FORCE_BUILD:-false}" != true ]] && jq -e --arg version "$version" --arg code "$STOREFRONT_CODE" --arg origin "$SITE_ORIGIN" --arg media "${VITE_MEDIA_BASE_URL:-}" \
-  '.snapshot==$version and .code==$code and .origin==$origin and .media==$media and (.fingerprints|type=="object")' "$previous" >/dev/null; then
-  echo 'build=false' >> "$GITHUB_OUTPUT"
-else
-  echo 'build=true' >> "$GITHUB_OUTPUT"
-  echo "SSG_SNAPSHOT_FILE=$snapshot" >> "$GITHUB_ENV"
-  if [[ "${FORCE_BUILD:-false}" != true ]]; then echo "SSG_PREVIOUS_PUBLICATION=$previous" >> "$GITHUB_ENV"; fi
+incremental=false
+if [[ "${FORCE_BUILD:-false}" != true ]] && jq -e \
+  --arg inputs "${STOREFRONT_INPUTS:?}" --arg origin "$SITE_ORIGIN" --arg media "${VITE_MEDIA_BASE_URL:-}" '
+    .schema_version == 2 and .build_inputs == $inputs and .origin == $origin and .media == $media
+    and (.templates.store | type == "string") and (.templates.info | type == "string")
+    and (.fingerprints | type == "object")
+  ' "$previous" >/dev/null; then
+  if jq -e --arg version "$version" '.snapshot == $version' "$previous" >/dev/null; then
+    echo 'build=false' >> "$GITHUB_OUTPUT"
+    exit 0
+  fi
+  incremental=true
+  echo "SSG_PREVIOUS_PUBLICATION=$previous" >> "$GITHUB_ENV"
 fi
+echo 'build=true' >> "$GITHUB_OUTPUT"
+echo "incremental=$incremental" >> "$GITHUB_OUTPUT"
+echo "SSG_SNAPSHOT_FILE=$snapshot" >> "$GITHUB_ENV"
