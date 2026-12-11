@@ -1,8 +1,11 @@
 name: CI
 
 on:
+  pull_request:
+    branches: [dev, main]
+    types: [opened, synchronize, reopened, edited]
   push:
-    branches: [main]
+    branches: [dev, main]
   workflow_dispatch:
 
 permissions:
@@ -47,21 +50,25 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git -C "$GITHUB_WORKSPACE" status --porcelain >/dev/null
-      - name: Select checks since the last successful CI
+      - name: Select checks for the PR or branch
         id: changes
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           base=''
-          if [[ "$EVENT_NAME" == push ]]; then
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            # Checkout is GitHub's test merge. Compare it with its target revision.
+            base="$PR_BASE_SHA"
+          elif [[ "$EVENT_NAME" == push ]]; then
             # Missing history/API failure means full checks. Include cancelled or
             # failed pushes by comparing to the last SUCCESS, not event.before.
             base=$(curl --fail --silent --show-error --retry 3 \
               -H "Authorization: Bearer $GH_TOKEN" \
               -H 'Accept: application/vnd.github+json' \
-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" \
               | jq -er '.workflow_runs[0].head_sha // empty') || base=''
           fi
           bash .github/scripts/changes.sh "$base" "$GITHUB_SHA" > "$RUNNER_TEMP/changes"
@@ -221,14 +228,30 @@ jobs:
       - name: Validate infrastructure without cloud credentials
         run: mise run infra:check
 
-  images:
+  ci-result:
+    name: CI result
     needs: [repository, checks, infrastructure]
-    # A skipped Terraform job is expected for application-only changes. Failures
-    # in any required check still block publication; cancellation blocks it too.
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Verify required job results
+        env:
+          REPOSITORY: ${{ needs.repository.result }}
+          CHECKS: ${{ needs.checks.result }}
+          INFRA: ${{ needs.infrastructure.result }}
+          EXPECTED_CHECKS: ${{ (needs.repository.outputs.backend == 'true' || needs.repository.outputs.frontend == 'true') && 'success' || 'skipped' }}
+          EXPECTED_INFRA: ${{ needs.repository.outputs.infra == 'true' && 'success' || 'skipped' }}
+        run: |
+          printf 'repository %s, checks %s (expected %s), infrastructure %s (expected %s)\n' \
+            "$REPOSITORY" "$CHECKS" "$EXPECTED_CHECKS" "$INFRA" "$EXPECTED_INFRA" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$REPOSITORY" == success && "$CHECKS" == "$EXPECTED_CHECKS" && "$INFRA" == "$EXPECTED_INFRA" ]]
+
+  images:
+    needs: [repository, ci-result]
     if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.repository.result == 'success' &&
-          needs.repository.outputs.backend == 'true' && needs.checks.result == 'success' &&
-          (needs.infrastructure.result == 'success' || needs.infrastructure.result == 'skipped') }}
+      ${{ !cancelled() && needs.ci-result.result == 'success' && github.ref == 'refs/heads/main' &&
+          needs.repository.outputs.backend == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
