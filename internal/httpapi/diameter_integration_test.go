@@ -5,11 +5,14 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"github.com/jackc/pgx/v5/pgconn"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"tireshop/internal/catalogdata"
+	"tireshop/internal/httpdberror"
 )
 
 func TestDiameterConstraints(t *testing.T) {
@@ -51,7 +54,7 @@ func TestDiameterConstraints(t *testing.T) {
 				t.Fatalf("%s %s: %v", kind, value, err)
 			}
 			response := httptest.NewRecorder()
-			adminError(response, err)
+			httpdberror.Write(response, err)
 			if response.Code != 422 || !strings.Contains(response.Body.String(), "11 до 25") {
 				t.Fatal(response.Body.String())
 			}

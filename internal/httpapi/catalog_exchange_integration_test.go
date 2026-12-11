@@ -11,13 +11,16 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"tireshop/internal/exchangecontract"
+	"tireshop/internal/httpcommon"
 )
 
 func TestCatalogExchange(t *testing.T) {
 	pool, _ := apiPools(t)
 	ctx := t.Context()
 	session := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if cookie, err := r.Cookie(sessionCookie); err != nil || cookie.Value != "synthetic-session" {
+		if cookie, err := r.Cookie(httpcommon.SessionCookie); err != nil || cookie.Value != "synthetic-session" {
 			w.WriteHeader(401)
 		}
 	}))
@@ -30,7 +33,7 @@ func TestCatalogExchange(t *testing.T) {
 	mux := http.NewServeMux()
 	const origin = "https://exchange.example"
 	catalogAdmin(mux, pool, session.URL, []string{origin}, nil)
-	request := func(method, endpoint string, command exchangeCommand, token, cookie, from string) *httptest.ResponseRecorder {
+	request := func(method, endpoint string, command exchangecontract.Command, token, cookie, from string) *httptest.ResponseRecorder {
 		t.Helper()
 		body, err := json.Marshal(command)
 		if err != nil {
@@ -42,7 +45,7 @@ func TestCatalogExchange(t *testing.T) {
 		r.Header.Set("Origin", from)
 		r.Header.Set("X-Admin-Request", "1")
 		if cookie != "" {
-			r.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
+			r.AddCookie(&http.Cookie{Name: httpcommon.SessionCookie, Value: cookie})
 		}
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
@@ -50,7 +53,7 @@ func TestCatalogExchange(t *testing.T) {
 	}
 	const token = "synthetic-test-token"
 	const cookie = "synthetic-session"
-	post := func(command exchangeCommand) *httptest.ResponseRecorder {
+	post := func(command exchangecontract.Command) *httptest.ResponseRecorder {
 		return request("POST", "apply", command, token, cookie, origin)
 	}
 	requireCode := func(w *httptest.ResponseRecorder, want int) {
@@ -59,15 +62,15 @@ func TestCatalogExchange(t *testing.T) {
 			t.Fatalf("response %d, want %d: %s", w.Code, want, w.Body)
 		}
 	}
-	requireCode(request("GET", "snapshot", exchangeCommand{}, "", cookie, origin), 403)
-	requireCode(request("GET", "snapshot", exchangeCommand{}, token, "", origin), 401)
-	requireCode(request("POST", "apply", exchangeCommand{}, token, cookie, "https://wrong.example"), 403)
-	snapshot := func() ([]exchangeProduct, map[string]int64) {
+	requireCode(request("GET", "snapshot", exchangecontract.Command{}, "", cookie, origin), 403)
+	requireCode(request("GET", "snapshot", exchangecontract.Command{}, token, "", origin), 401)
+	requireCode(request("POST", "apply", exchangecontract.Command{}, token, cookie, "https://wrong.example"), 403)
+	snapshot := func() ([]exchangecontract.Product, map[string]int64) {
 		t.Helper()
-		w := request("GET", "snapshot", exchangeCommand{}, token, cookie, origin)
+		w := request("GET", "snapshot", exchangecontract.Command{}, token, cookie, origin)
 		requireCode(w, 200)
 		var out struct {
-			Products []exchangeProduct `json:"products"`
+			Products []exchangecontract.Product `json:"products"`
 		}
 		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
@@ -89,10 +92,10 @@ func TestCatalogExchange(t *testing.T) {
 		"Количество дисков в комплекте": "4", "Количество комплектов": "0", "Состояние": "used", "Цена(Руб)": "1200",
 		"Диаметр": "17", "Ширина": "7,50", "Вылет": "-12", "Сверловка": "5х100", "Тип": "литой", "Диаметр ЦО(Dia)": "", "Фото": "",
 	}
-	command := exchangeCommand{ID: first, Kind: "wheel", Expected: expected, Actions: []exchangeAction{{Type: "add", Values: row}}}
+	command := exchangecontract.Command{ID: first, Kind: "wheel", Expected: expected, Actions: []exchangecontract.Action{{Type: "add", Values: row}}}
 	requireCode(post(command), 200)
 	requireCode(post(command), 200)
-	getWheel := func() (exchangeProduct, map[string]int64) {
+	getWheel := func() (exchangecontract.Product, map[string]int64) {
 		t.Helper()
 		products, expected := snapshot()
 		for _, p := range products {
@@ -101,7 +104,7 @@ func TestCatalogExchange(t *testing.T) {
 			}
 		}
 		t.Fatal("wheel not in snapshot")
-		return exchangeProduct{}, nil
+		return exchangecontract.Product{}, nil
 	}
 	wheel, _ := getWheel()
 	if wheel.Available || wheel.Values["Ширина"] != "7.50" || wheel.Values["Количество комплектов"] != "0" ||
@@ -126,8 +129,8 @@ func TestCatalogExchange(t *testing.T) {
 	if wheel.Values["Фото"] != "" {
 		t.Fatal(wheel.Values)
 	}
-	command = exchangeCommand{ID: "c90f8554-242f-4e67-a8d5-8918c4e23302", Kind: "wheel", Expected: expected,
-		Actions: []exchangeAction{{Type: "update", ID: wheel.ID, Values: wheel.Values}}}
+	command = exchangecontract.Command{ID: "c90f8554-242f-4e67-a8d5-8918c4e23302", Kind: "wheel", Expected: expected,
+		Actions: []exchangecontract.Action{{Type: "update", ID: wheel.ID, Values: wheel.Values}}}
 	wheel.Values["Фото"] = "foreign.jpg"
 
 	wheel.Values["Цена(Руб)"] = "1.5"
@@ -148,8 +151,8 @@ func TestCatalogExchange(t *testing.T) {
 	}
 
 	// Concurrent commands reviewed against one snapshot cannot both publish.
-	disable := exchangeCommand{ID: "c90f8554-242f-4e67-a8d5-8918c4e23303", Kind: "wheel", Expected: expected,
-		Actions: []exchangeAction{{Type: "disable", ID: wheel.ID}}}
+	disable := exchangecontract.Command{ID: "c90f8554-242f-4e67-a8d5-8918c4e23303", Kind: "wheel", Expected: expected,
+		Actions: []exchangecontract.Action{{Type: "disable", ID: wheel.ID}}}
 	if _, err := pool.Exec(ctx, "UPDATE catalog.product_images SET width=101 WHERE product_id=$1", wheel.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -169,5 +172,5 @@ func TestCatalogExchange(t *testing.T) {
 		t.Fatalf("unexpected disabled wheel: %+v", saved)
 	}
 	t.Setenv("EXCHANGE_TOKEN_FILE", "")
-	requireCode(request("GET", "snapshot", exchangeCommand{}, token, cookie, origin), 403)
+	requireCode(request("GET", "snapshot", exchangecontract.Command{}, token, cookie, origin), 403)
 }

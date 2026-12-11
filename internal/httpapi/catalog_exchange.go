@@ -15,29 +15,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"tireshop/internal/exchangecontract"
+	"tireshop/internal/httpcommon"
+	"tireshop/internal/httpdberror"
 	"tireshop/internal/storefront"
 )
-
-type exchangeProduct struct {
-	ID        string            `json:"id"`
-	Kind      string            `json:"kind"`
-	Version   int64             `json:"version"`
-	Available bool              `json:"available"`
-	Values    map[string]string `json:"values"`
-}
-
-type exchangeCommand struct {
-	ID       string           `json:"id"`
-	Kind     string           `json:"kind"`
-	Expected map[string]int64 `json:"expected"`
-	Actions  []exchangeAction `json:"actions"`
-}
-
-type exchangeAction struct {
-	Type   string            `json:"type"`
-	ID     string            `json:"id"`
-	Values map[string]string `json:"values"`
-}
 
 var errExchangeStale = errors.New("снимок каталога устарел")
 var errExchangeKey = errors.New("ключ публикации уже использован")
@@ -50,7 +33,7 @@ func registerExchange(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.
 			secret, err := os.ReadFile(os.Getenv("EXCHANGE_TOKEN_FILE"))
 			token := strings.TrimSpace(string(secret))
 			if err != nil || token == "" || subtle.ConstantTimeCompare([]byte(token), []byte(r.Header.Get("X-Exchange-Token"))) != 1 {
-				fail(w, 403, "exchange_token", "Доступ к обмену запрещён")
+				httpcommon.Fail(w, 403, "exchange_token", "Доступ к обмену запрещён")
 				return
 			}
 			admin(w, r)
@@ -59,55 +42,51 @@ func registerExchange(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.
 	mux.HandleFunc("GET /internal/exchange/snapshot", authorize(func(w http.ResponseWriter, r *http.Request) {
 		products, err := exchangeSnapshot(r.Context(), pool, "")
 		if err != nil {
-			adminError(w, err)
+			httpdberror.Write(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"products": products})
+		httpcommon.WriteJSON(w, 200, map[string]any{"products": products})
 	}))
 	mux.HandleFunc("POST /internal/exchange/apply", authorize(func(w http.ResponseWriter, r *http.Request) {
-		var command exchangeCommand
-		if !adminJSONBody(w, r, &command, 32<<20) {
+		var command exchangecontract.Command
+		if !httpcommon.AdminJSONBody(w, r, &command, 32<<20) {
 			return
 		}
 		err := publishExchange(r.Context(), pool, command)
-		var invalid exchangeValidation
+		var invalid exchangecontract.ValidationError
 		var pg *pgconn.PgError
 		switch {
 		case err == nil:
 			storefront.RequestPublication(r.Context())
-			writeJSON(w, 200, map[string]bool{"ok": true})
+			httpcommon.WriteJSON(w, 200, map[string]bool{"ok": true})
 		case errors.Is(err, errExchangeStale), errors.Is(err, errExchangeKey):
-			fail(w, 409, "conflict", err.Error())
+			httpcommon.Fail(w, 409, "conflict", err.Error())
 		case errors.As(err, &invalid):
-			fail(w, 422, "validation_error", err.Error())
+			httpcommon.Fail(w, 422, "validation_error", err.Error())
 		case errors.As(err, &pg):
 			switch pg.Code {
 			case "23505", "40001", "40P01", "55P03":
-				fail(w, 409, "conflict", errExchangeStale.Error())
+				httpcommon.Fail(w, 409, "conflict", errExchangeStale.Error())
 			case "23514", "22003":
-				fail(w, 422, "validation_error", "Значение вне допустимого диапазона")
+				httpcommon.Fail(w, 422, "validation_error", "Значение вне допустимого диапазона")
 			default:
-				adminError(w, err)
+				httpdberror.Write(w, err)
 			}
 		default:
-			adminError(w, err)
+			httpdberror.Write(w, err)
 		}
 	}))
 }
 
-type exchangeValidation string
-
-func (e exchangeValidation) Error() string { return string(e) }
-
-func publishExchange(ctx context.Context, pool *pgxpool.Pool, command exchangeCommand) error {
-	if !uuid.MatchString(command.ID) || (command.Kind != "tyre" && command.Kind != "wheel") || command.Expected == nil || command.Actions == nil {
-		return exchangeValidation("Проверьте ключ публикации, категорию, версии и действия")
+func publishExchange(ctx context.Context, pool *pgxpool.Pool, command exchangecontract.Command) error {
+	if !httpcommon.ValidUUID(command.ID) || (command.Kind != "tyre" && command.Kind != "wheel") || command.Expected == nil || command.Actions == nil {
+		return exchangecontract.ValidationError("Проверьте ключ публикации, категорию, версии и действия")
 	}
 	expected := make(map[string]int64, len(command.Expected))
 	for id, version := range command.Expected {
 		key := strings.ToLower(id)
-		if !uuid.MatchString(id) || version < 1 || expected[key] != 0 {
-			return exchangeValidation("Проверьте идентификаторы и версии снимка")
+		if !httpcommon.ValidUUID(id) || version < 1 || expected[key] != 0 {
+			return exchangecontract.ValidationError("Проверьте идентификаторы и версии снимка")
 		}
 		expected[key] = version
 	}
@@ -150,7 +129,7 @@ func publishExchange(ctx context.Context, pool *pgxpool.Pool, command exchangeCo
 	if len(current) != len(command.Expected) {
 		return errExchangeStale
 	}
-	products := make(map[string]exchangeProduct, len(current))
+	products := make(map[string]exchangecontract.Product, len(current))
 	for _, product := range current {
 		if expected[product.ID] != product.Version {
 			return errExchangeStale
@@ -159,12 +138,12 @@ func publishExchange(ctx context.Context, pool *pgxpool.Pool, command exchangeCo
 	}
 	seen := map[string]bool{}
 	for _, action := range command.Actions {
-		var previous exchangeProduct
+		var previous exchangecontract.Product
 		if action.Type != "add" {
 			id := strings.ToLower(action.ID)
 			previous = products[id]
 			if previous.ID == "" || seen[id] || strings.TrimSpace(previous.Values["Артикул"]) == "" {
-				return exchangeValidation("Проверьте идентификатор и артикул товара")
+				return exchangecontract.ValidationError("Проверьте идентификатор и артикул товара")
 			}
 			seen[id] = true
 		}
@@ -178,7 +157,7 @@ func publishExchange(ctx context.Context, pool *pgxpool.Pool, command exchangeCo
 				return err
 			}
 		default:
-			return exchangeValidation("Неизвестное действие")
+			return exchangecontract.ValidationError("Неизвестное действие")
 		}
 	}
 	if _, err = tx.Exec(ctx, "INSERT INTO catalog.exchange_publications(publication_id,command_hash) VALUES($1,$2)", command.ID, hash); err != nil {

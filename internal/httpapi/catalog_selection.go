@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"tireshop/internal/httpcommon"
 )
 
 type selectionOption struct {
@@ -92,14 +94,14 @@ func catalogSelection(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sql, args, err := selectionQuery(r.URL.Query())
 		if err != nil {
-			fail(w, 400, "validation_error", err.Error())
+			httpcommon.Fail(w, 400, "validation_error", err.Error())
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
 		rows, err := pool.Query(ctx, sql, args...)
 		if err != nil {
-			fail(w, 503, "unavailable", "Подбор временно недоступен")
+			httpcommon.Fail(w, 503, "unavailable", "Подбор временно недоступен")
 			return
 		}
 		defer rows.Close()
@@ -108,7 +110,7 @@ func catalogSelection(pool *pgxpool.Pool) http.HandlerFunc {
 			var section int
 			var option selectionOption
 			if err := rows.Scan(&section, &option.Value, &option.Label, &option.ProductCount, &option.UnitCount); err != nil {
-				fail(w, 503, "unavailable", "Подбор временно недоступен")
+				httpcommon.Fail(w, 503, "unavailable", "Подбор временно недоступен")
 				return
 			}
 			if section == 0 {
@@ -118,11 +120,11 @@ func catalogSelection(pool *pgxpool.Pool) http.HandlerFunc {
 			}
 		}
 		if rows.Err() != nil {
-			fail(w, 503, "unavailable", "Подбор временно недоступен")
+			httpcommon.Fail(w, 503, "unavailable", "Подбор временно недоступен")
 			return
 		}
 		response.Diameters = response.Radii
 		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, 200, response)
+		httpcommon.WriteJSON(w, 200, response)
 	}
 }

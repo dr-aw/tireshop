@@ -3,8 +3,6 @@
 package runtimeapp
 
 import (
-	"tireshop/internal/photoupload"
-
 	"context"
 	"errors"
 	"fmt"
@@ -16,14 +14,12 @@ import (
 	"syscall"
 	"time"
 
-	"tireshop/internal/httpapi"
-
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Run owns the server and pool lifetime. Runtime logins inherit only their
 // business role; migrations are never executed by the serving process.
-func Run(service string) error {
+func Run(service, addr string, newHandler func(context.Context, *pgxpool.Pool) (http.Handler, func(), error)) error {
 	if service != "catalog" && service != "requests" && service != "exchange" {
 		return errors.New("unknown service")
 	}
@@ -45,31 +41,12 @@ func Run(service string) error {
 	if err != nil || current != config.ConnConfig.User {
 		return errors.New("runtime database login failed; check configuration, credentials and migrations")
 	}
-	var handler http.Handler
-	addr := "127.0.0.1:8081"
-	if service == "catalog" {
-		store, e := photoupload.Configure()
-		if e != nil {
-			return e
-		}
-		var worker *photoupload.Worker
-		if store != nil {
-			worker = photoupload.New(pool, store)
-			workerCtx, cancel := context.WithCancel(ctx)
-			done := make(chan struct{})
-			go func() { defer close(done); worker.Run(workerCtx) }()
-			defer func() { cancel(); <-done }()
-		}
-		handler = httpapi.CatalogWithUploads(pool, worker)
-	} else if service == "exchange" {
-		addr = "127.0.0.1:8083"
-		handler, err = httpapi.Exchange(ctx, pool, strings.Split(env("APP_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"), ","))
-		if err != nil {
-			return err
-		}
-	} else {
-		addr = "127.0.0.1:8082"
-		handler = httpapi.Requests(pool, strings.Split(env("APP_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"), ","))
+	handler, cleanup, err := newHandler(ctx, pool)
+	if err != nil {
+		return err
+	}
+	if cleanup != nil {
+		defer cleanup()
 	}
 	server := &http.Server{Addr: env("HTTP_ADDR", addr), Handler: handler, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
@@ -103,6 +80,10 @@ func Run(service string) error {
 		}
 	}
 	return nil
+}
+
+func Origins() []string {
+	return strings.Split(env("APP_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"), ",")
 }
 
 func env(key, fallback string) string {

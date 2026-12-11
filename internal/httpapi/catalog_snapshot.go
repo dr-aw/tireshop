@@ -11,6 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"tireshop/internal/httpcommon"
+	"tireshop/internal/httpdberror"
 )
 
 func catalogSnapshot(pool *pgxpool.Pool) http.HandlerFunc {
@@ -20,20 +23,20 @@ func catalogSnapshot(pool *pgxpool.Pool) http.HandlerFunc {
 		case gate <- struct{}{}:
 			defer func() { <-gate }()
 		default:
-			fail(w, 429, "busy", "Повторите экспорт позже")
+			httpcommon.Fail(w, 429, "busy", "Повторите экспорт позже")
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
 		tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 		if err != nil {
-			adminError(w, err)
+			httpdberror.Write(w, err)
 			return
 		}
 		defer tx.Rollback(ctx)
 		rows, err := tx.Query(ctx, "SELECT "+productColumns+" FROM catalog.product_details p WHERE p.is_available ORDER BY "+publicCatalogOrder+" LIMIT 10001")
 		if err != nil {
-			fail(w, 503, "unavailable", "Экспорт временно недоступен")
+			httpcommon.Fail(w, 503, "unavailable", "Экспорт временно недоступен")
 			return
 		}
 		defer rows.Close()
@@ -41,7 +44,7 @@ func catalogSnapshot(pool *pgxpool.Pool) http.HandlerFunc {
 		for rows.Next() {
 			p, err := readProduct(rows)
 			if err != nil {
-				fail(w, 503, "unavailable", "Экспорт временно недоступен")
+				httpcommon.Fail(w, 503, "unavailable", "Экспорт временно недоступен")
 				return
 			}
 			p.Details.Location = ""
@@ -49,26 +52,26 @@ func catalogSnapshot(pool *pgxpool.Pool) http.HandlerFunc {
 			items = append(items, p)
 		}
 		if rows.Err() != nil || len(items) > 10000 {
-			fail(w, 503, "unavailable", "Экспорт неполон или превышает лимит")
+			httpcommon.Fail(w, 503, "unavailable", "Экспорт неполон или превышает лимит")
 			return
 		}
 		var materials jsontext.Value
 		if err := tx.QueryRow(ctx, "SELECT coalesce(jsonb_agg(published || jsonb_build_object('published_at',first_published) ORDER BY first_published DESC,slug),'[]'::jsonb) FROM catalog.materials WHERE published IS NOT NULL").Scan(&materials); err != nil {
-			adminError(w, err)
+			httpdberror.Write(w, err)
 			return
 		}
 		if err := tx.Commit(ctx); err != nil {
-			adminError(w, err)
+			httpdberror.Write(w, err)
 			return
 		}
 		data, err := json.Marshal([]any{items, materials})
 		if err != nil {
-			fail(w, 503, "unavailable", "Экспорт временно недоступен")
+			httpcommon.Fail(w, 503, "unavailable", "Экспорт временно недоступен")
 			return
 		}
 		hash := sha256.Sum256(data)
 		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, 200, struct {
+		httpcommon.WriteJSON(w, 200, struct {
 			Materials     jsontext.Value `json:"materials"`
 			SchemaVersion int            `json:"schema_version"`
 			Version       string         `json:"version"`

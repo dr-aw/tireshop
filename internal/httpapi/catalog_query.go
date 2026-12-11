@@ -14,7 +14,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
 	"tireshop/internal/catalogdata"
+	"tireshop/internal/httpcommon"
+	"tireshop/internal/httpdberror"
 )
 
 // Only these catalog-owned columns may be used in public filters or facets.
@@ -249,13 +252,13 @@ func catalogFacets(pool *pgxpool.Pool, admin bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		for key := range r.URL.Query() {
 			if key != "kind" {
-				fail(w, 400, "validation_error", "Некорректные параметры справочника")
+				httpcommon.Fail(w, 400, "validation_error", "Некорректные параметры справочника")
 				return
 			}
 		}
 		q, err := parseCatalogQuery(r.URL.Query(), admin)
 		if err != nil {
-			fail(w, 400, "validation_error", err.Error())
+			httpcommon.Fail(w, 400, "validation_error", err.Error())
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
@@ -273,7 +276,7 @@ func catalogFacets(pool *pgxpool.Pool, admin bool) http.HandlerFunc {
 		}
 		rows, err := pool.Query(ctx, "SELECT jsonb_build_object("+strings.Join(columns, ",")+") FROM catalog.product_details p WHERE "+q.Where, q.Args...)
 		if err != nil {
-			adminError(w, err)
+			httpdberror.Write(w, err)
 			return
 		}
 		defer rows.Close()
@@ -284,12 +287,12 @@ func catalogFacets(pool *pgxpool.Pool, admin bool) http.HandlerFunc {
 		for rows.Next() {
 			var raw []byte
 			if err = rows.Scan(&raw); err != nil {
-				adminError(w, err)
+				httpdberror.Write(w, err)
 				return
 			}
 			var details map[string]any
 			if err = json.Unmarshal(raw, &details); err != nil {
-				adminError(w, err)
+				httpdberror.Write(w, err)
 				return
 			}
 			for _, f := range catalogFilterFields {
@@ -303,10 +306,10 @@ func catalogFacets(pool *pgxpool.Pool, admin bool) http.HandlerFunc {
 			}
 		}
 		if rows.Err() != nil {
-			adminError(w, rows.Err())
+			httpdberror.Write(w, rows.Err())
 			return
 		}
-		writeJSON(w, 200, map[string]any{"options": sortedFacets(sets)})
+		httpcommon.WriteJSON(w, 200, map[string]any{"options": sortedFacets(sets)})
 	}
 }
 

@@ -5,7 +5,6 @@ package httpapi
 import (
 	"bytes"
 	"encoding/json/v2"
-	"github.com/xuri/excelize/v2"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,7 +15,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/xuri/excelize/v2"
+
+	"tireshop/internal/exchangeapi"
 	"tireshop/internal/exchangexlsx"
+	"tireshop/internal/requestsapi"
 )
 
 func exchangeTestPool(t *testing.T) *pgxpool.Pool {
@@ -49,13 +52,13 @@ func TestWorkbookExchange(t *testing.T) {
 	t.Setenv("EXCHANGE_TOKEN_FILE", token)
 	t.Setenv("APP_ORIGINS", origin)
 	provisionTestAdmin(t, adminDB(t), "exchange-test")
-	rs := httptest.NewServer(Requests(requests, []string{origin}))
+	rs := httptest.NewServer(requestsapi.Requests(requests, []string{origin}))
 	defer rs.Close()
 	t.Setenv("ADMIN_SESSION_URL", rs.URL+"/api/admin/session")
 	cs := httptest.NewServer(Catalog(catalog))
 	defer cs.Close()
 	t.Setenv("EXCHANGE_CATALOG_URL", cs.URL)
-	handler, err := Exchange(t.Context(), pool, []string{origin})
+	handler, err := exchangeapi.Exchange(t.Context(), pool, []string{origin})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +94,7 @@ func TestWorkbookExchange(t *testing.T) {
 		}
 		return out
 	}
-	base := server.URL + exchangePrefix
+	base := server.URL + "/api/admin/exchange"
 	call("POST", base+"/exports", "application/json", []byte("{}"), 401)
 	call("POST", rs.URL+"/api/admin/login", "application/json", []byte(`{"username":"exchange-test","password":"synthetic-test-password"}`), 200)
 	var existing, removed string
@@ -136,7 +139,7 @@ func TestWorkbookExchange(t *testing.T) {
 		t.Fatal(err)
 	}
 	book = partial.Bytes()
-	var j exchangePreview
+	var j exchangeapi.Preview
 	decode := func(b []byte) {
 		t.Helper()
 		if err := json.Unmarshal(b, &j); err != nil {
@@ -284,7 +287,7 @@ func TestWorkbookExchange(t *testing.T) {
 		case sku + "-removed":
 			t.Fatalf("absent disabled tyre appeared in comparison: %+v", r)
 		case sku + "-new":
-			if r.Status != "update" || !slices.Equal(r.Changes, []exchangeChange{{"Доступность", "Отключён", "Доступен"}}) {
+			if r.Status != "update" || !slices.Equal(r.Changes, []exchangeapi.Change{{Field: "Доступность", Before: "Отключён", After: "Доступен"}}) {
 				t.Fatalf("expected reactivation: %+v", r)
 			}
 			restoreKey = r.Key

@@ -1,4 +1,4 @@
-package httpapi
+package exchangeapi
 
 import (
 	"context"
@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"tireshop/internal/exchangecontract"
 	"tireshop/internal/exchangexlsx"
 )
 
@@ -50,7 +52,7 @@ func (s *exchangeServer) processNext(ctx context.Context) error {
 		_, err = s.pool.Exec(ctx, `UPDATE exchange.imports SET state='failed',failure=$3,snapshot=NULL,lease_until=NULL WHERE id=$1 AND attempt=$2`, id, attempt, parseErr.Error())
 		return err
 	}
-	var products []exchangeProduct
+	var products []exchangecontract.Product
 	if err = json.Unmarshal(snapshot, &products); err != nil {
 		return err
 	}

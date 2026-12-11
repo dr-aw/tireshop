@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+
+	"tireshop/internal/httpcommon"
 )
 
 func TestCatalogFiltering(t *testing.T) {
@@ -39,7 +41,7 @@ func TestCatalogFiltering(t *testing.T) {
 		t.Helper()
 		req, _ := http.NewRequest("GET", server.URL+path, nil)
 		if admin {
-			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: "test"})
+			req.AddCookie(&http.Cookie{Name: httpcommon.SessionCookie, Value: "test"})
 		}
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {

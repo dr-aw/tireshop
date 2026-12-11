@@ -1,4 +1,4 @@
-package httpapi
+package exchangeapi
 
 import (
 	"bytes"
@@ -17,7 +17,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"tireshop/internal/exchangecontract"
 	"tireshop/internal/exchangexlsx"
+	"tireshop/internal/httpcommon"
 )
 
 const exchangePrefix = "/api/admin/exchange"
@@ -30,18 +33,18 @@ type exchangeServer struct {
 	busy                    chan struct{}
 	wake                    chan struct{}
 }
-type exchangePreview struct {
-	Missing   []string      `json:"missingColumns,omitempty"`
-	ID        string        `json:"id"`
-	Kind      string        `json:"kind"`
-	Rows      []exchangeRow `json:"rows"`
-	Selected  []string      `json:"selected"`
-	Revision  int64         `json:"revision"`
-	Applied   bool          `json:"applied"`
-	EmptyBook bool          `json:"emptyBook"`
+type Preview struct {
+	Missing   []string `json:"missingColumns,omitempty"`
+	ID        string   `json:"id"`
+	Kind      string   `json:"kind"`
+	Rows      []Row    `json:"rows"`
+	Selected  []string `json:"selected"`
+	Revision  int64    `json:"revision"`
+	Applied   bool     `json:"applied"`
+	EmptyBook bool     `json:"emptyBook"`
 }
 type exchangeJob struct {
-	exchangePreview
+	Preview
 	draft exchangeDraft
 	state string
 }
@@ -69,7 +72,7 @@ func Exchange(ctx context.Context, pool *pgxpool.Pool, origins []string) (http.H
 		s.session = "http://127.0.0.1:8082/api/admin/session"
 	}
 	mux := http.NewServeMux()
-	health(mux, pool)
+	httpcommon.Health(mux, pool)
 	mux.HandleFunc("POST "+exchangePrefix+"/imports", s.protect(s.upload))
 	mux.HandleFunc("GET "+exchangePrefix+"/imports", s.protect(s.latest))
 	mux.HandleFunc("GET "+exchangePrefix+"/imports/{id}", s.protect(s.preview))
@@ -78,7 +81,7 @@ func Exchange(ctx context.Context, pool *pgxpool.Pool, origins []string) (http.H
 	mux.HandleFunc("POST "+exchangePrefix+"/exports", s.protect(s.snapshotExport))
 	mux.HandleFunc("GET "+exchangePrefix+"/exports/{id}/{kind}", s.protect(s.download))
 	go s.worker(ctx)
-	return secure(mux), nil
+	return httpcommon.Secure(mux), nil
 }
 
 func (s *exchangeServer) remote(r *http.Request, method, target string, payload []byte, catalog bool) ([]byte, error) {
@@ -86,7 +89,7 @@ func (s *exchangeServer) remote(r *http.Request, method, target string, payload 
 	if err != nil {
 		return nil, err
 	}
-	cookie, err := r.Cookie(sessionCookie)
+	cookie, err := r.Cookie(httpcommon.SessionCookie)
 	if err != nil {
 		return nil, exchangeFault{401, "Войдите в админ-панель"}
 	}
@@ -113,7 +116,7 @@ func (s *exchangeServer) remote(r *http.Request, method, target string, payload 
 	}
 	if resp.StatusCode != 200 {
 		var detail struct {
-			Error apiError `json:"error"`
+			Error httpcommon.Error `json:"error"`
 		}
 		_ = json.Unmarshal(body, &detail)
 		if detail.Error.Message == "" {
@@ -127,7 +130,7 @@ func (s *exchangeServer) remote(r *http.Request, method, target string, payload 
 func (s *exchangeServer) protect(next func(http.ResponseWriter, *http.Request, string) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.Method != "GET" && !allowedMutation(w, r, s.origins) {
+		if r.Method != "GET" && !httpcommon.AllowedMutation(w, r, s.origins) {
 			return
 		}
 		body, err := s.remote(r, "GET", s.session, nil, false)
@@ -140,7 +143,7 @@ func (s *exchangeServer) protect(next func(http.ResponseWriter, *http.Request, s
 		if err == nil && actor.Username == "" {
 			err = errors.New("invalid session response")
 		}
-		if err == nil && r.PathValue("id") != "" && !uuid.MatchString(r.PathValue("id")) {
+		if err == nil && r.PathValue("id") != "" && !httpcommon.ValidUUID(r.PathValue("id")) {
 			err = pgx.ErrNoRows
 		}
 		if err == nil {
@@ -152,11 +155,11 @@ func (s *exchangeServer) protect(next func(http.ResponseWriter, *http.Request, s
 		var fault exchangeFault
 		switch {
 		case errors.As(err, &fault):
-			fail(w, fault.status, "exchange", fault.message)
+			httpcommon.Fail(w, fault.status, "exchange", fault.message)
 		case errors.Is(err, pgx.ErrNoRows):
-			fail(w, 404, "not_found", "Задание не найдено")
+			httpcommon.Fail(w, 404, "not_found", "Задание не найдено")
 		default:
-			fail(w, 503, "unavailable", "Обмен временно недоступен. Повторите запрос.")
+			httpcommon.Fail(w, 503, "unavailable", "Обмен временно недоступен. Повторите запрос.")
 		}
 	}
 }
@@ -168,13 +171,13 @@ func (s *exchangeServer) acquire(ctx context.Context) error {
 		return ctx.Err()
 	}
 }
-func (s *exchangeServer) snapshot(r *http.Request) ([]exchangeProduct, error) {
+func (s *exchangeServer) snapshot(r *http.Request) ([]exchangecontract.Product, error) {
 	body, err := s.remote(r, "GET", s.catalog+"/internal/exchange/snapshot", nil, true)
 	if err != nil {
 		return nil, err
 	}
 	var result struct {
-		Products []exchangeProduct `json:"products"`
+		Products []exchangecontract.Product `json:"products"`
 	}
 	err = json.Unmarshal(body, &result)
 	if err == nil && result.Products == nil {
@@ -212,7 +215,7 @@ func (s *exchangeServer) upload(w http.ResponseWriter, r *http.Request, actor st
 	case s.wake <- struct{}{}:
 	default:
 	}
-	writeJSON(w, 202, map[string]any{"id": id, "pending": true})
+	httpcommon.WriteJSON(w, 202, map[string]any{"id": id, "pending": true})
 	return nil
 }
 func (s *exchangeServer) load(r *http.Request, actor string) (j exchangeJob, err error) {
@@ -241,17 +244,17 @@ func (s *exchangeServer) latest(w http.ResponseWriter, r *http.Request, actor st
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	writeJSON(w, 200, map[string]string{"id": id})
+	httpcommon.WriteJSON(w, 200, map[string]string{"id": id})
 	return nil
 }
 func (s *exchangeServer) preview(w http.ResponseWriter, r *http.Request, actor string) error {
 	j, err := s.load(r, actor)
 	if err == nil && (j.state == "queued" || j.state == "working") {
-		writeJSON(w, 202, map[string]any{"id": j.ID, "pending": true})
+		httpcommon.WriteJSON(w, 202, map[string]any{"id": j.ID, "pending": true})
 		return nil
 	}
 	if err == nil {
-		writeJSON(w, 200, j.exchangePreview)
+		httpcommon.WriteJSON(w, 200, j.Preview)
 	}
 	return err
 }
@@ -263,7 +266,7 @@ func (s *exchangeServer) decisions(w http.ResponseWriter, r *http.Request, actor
 		Selected []string `json:"selected"`
 		Revision int64    `json:"revision"`
 	}
-	if !adminJSONBody(w, r, &input, 1<<20) {
+	if !httpcommon.AdminJSONBody(w, r, &input, 1<<20) {
 		return nil
 	}
 	j, err := s.load(r, actor)
@@ -293,14 +296,14 @@ func (s *exchangeServer) decisions(w http.ResponseWriter, r *http.Request, actor
 	}
 	j.Selected = input.Selected
 	j.Revision++
-	writeJSON(w, 200, j.exchangePreview)
+	httpcommon.WriteJSON(w, 200, j.Preview)
 	return nil
 }
 func (s *exchangeServer) apply(w http.ResponseWriter, r *http.Request, actor string) error {
 	var input struct {
 		Revision int64 `json:"revision"`
 	}
-	if !adminBody(w, r, &input) {
+	if !httpcommon.AdminBody(w, r, &input) {
 		return nil
 	}
 	j, err := s.load(r, actor)
@@ -308,7 +311,7 @@ func (s *exchangeServer) apply(w http.ResponseWriter, r *http.Request, actor str
 		return err
 	}
 	if j.Applied {
-		writeJSON(w, 200, j.exchangePreview)
+		httpcommon.WriteJSON(w, 200, j.Preview)
 		return nil
 	}
 	if j.Revision != input.Revision {
@@ -323,12 +326,12 @@ func (s *exchangeServer) apply(w http.ResponseWriter, r *http.Request, actor str
 	if cmd.RowsAffected() == 0 {
 		return stale()
 	}
-	actions := make([]exchangeAction, 0, len(j.Selected))
+	actions := make([]exchangecontract.Action, 0, len(j.Selected))
 	for _, key := range j.Selected {
 		actions = append(actions, j.draft.Actions[key])
 	}
 	if len(actions) > 0 {
-		payload, err := json.Marshal(exchangeCommand{ID: j.ID, Kind: j.Kind, Expected: j.draft.Expected, Actions: actions})
+		payload, err := json.Marshal(exchangecontract.Command{ID: j.ID, Kind: j.Kind, Expected: j.draft.Expected, Actions: actions})
 		if err != nil {
 			return err
 		}
@@ -348,7 +351,7 @@ func (s *exchangeServer) apply(w http.ResponseWriter, r *http.Request, actor str
 		return err
 	}
 	j.Applied = true
-	writeJSON(w, 200, j.exchangePreview)
+	httpcommon.WriteJSON(w, 200, j.Preview)
 	return nil
 }
 func (s *exchangeServer) refresh(r *http.Request, actor string, j exchangeJob) error {
@@ -379,7 +382,7 @@ func (s *exchangeServer) refresh(r *http.Request, actor string, j exchangeJob) e
 func (s *exchangeServer) snapshotExport(w http.ResponseWriter, r *http.Request, actor string) error {
 	requestedAt := time.Now().UTC()
 	var input struct{}
-	if !adminBody(w, r, &input) {
+	if !httpcommon.AdminBody(w, r, &input) {
 		return nil
 	}
 	products, err := s.snapshot(r)
@@ -400,7 +403,7 @@ func (s *exchangeServer) snapshotExport(w http.ResponseWriter, r *http.Request, 
 	for _, p := range products {
 		counts[p.Kind]++
 	}
-	writeJSON(w, 201, map[string]any{"id": id, "tyre": base + "tyre.xlsx", "wheel": base + "wheel.xlsx", "counts": counts, "requestedAt": requestedAt})
+	httpcommon.WriteJSON(w, 201, map[string]any{"id": id, "tyre": base + "tyre.xlsx", "wheel": base + "wheel.xlsx", "counts": counts, "requestedAt": requestedAt})
 	return nil
 }
 func (s *exchangeServer) download(w http.ResponseWriter, r *http.Request, actor string) error {
@@ -417,7 +420,7 @@ func (s *exchangeServer) download(w http.ResponseWriter, r *http.Request, actor 
 	if err != nil {
 		return err
 	}
-	var products []exchangeProduct
+	var products []exchangecontract.Product
 	if err = json.Unmarshal(raw, &products); err != nil {
 		return err
 	}

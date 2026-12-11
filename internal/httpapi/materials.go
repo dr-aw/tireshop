@@ -13,7 +13,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
 	"tireshop/internal/catalogdata"
+	"tireshop/internal/httpcommon"
+	"tireshop/internal/httpdberror"
 	"tireshop/internal/storefront"
 )
 
@@ -51,41 +54,41 @@ func materialRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.Ha
                 IS DISTINCT FROM (title,body,summary,settings), first_published, settings
             FROM catalog.materials ORDER BY slug`)
 		if err != nil {
-			adminError(w, err)
+			httpdberror.Write(w, err)
 			return
 		}
 		items, err := pgx.CollectRows(rows, pgx.RowToStructByPos[material])
 		if err != nil {
-			adminError(w, err)
+			httpdberror.Write(w, err)
 			return
 		}
-		writeJSON(w, 200, items)
+		httpcommon.WriteJSON(w, 200, items)
 	}))
 	save := protect(func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			material
 			Action string `json:"action"`
 		}
-		if !adminJSONBody(w, r, &in, 128<<10) {
+		if !httpcommon.AdminJSONBody(w, r, &in, 128<<10) {
 			return
 		}
 		if slug := r.PathValue("slug"); slug != "" {
 			if in.Version <= 0 || (in.Slug != "" && in.Slug != slug) {
-				fail(w, 400, "invalid", "Проверьте адрес и версию")
+				httpcommon.Fail(w, 400, "invalid", "Проверьте адрес и версию")
 				return
 			}
 			in.Slug = slug
 		}
 		if !materialSlug.MatchString(in.Slug) || len(in.Slug) > 100 || strings.TrimSpace(in.Title) == "" || len(in.Title) > 500 || len(in.Summary) > 1600 || (in.Action != "draft" && in.Action != "publish" && in.Action != "withdraw") {
-			fail(w, 400, "invalid", "Проверьте адрес, заголовок и действие")
+			httpcommon.Fail(w, 400, "invalid", "Проверьте адрес, заголовок и действие")
 			return
 		}
 		if err := catalogdata.ValidateHTML(in.Body); err != nil {
-			fail(w, 400, "invalid", err.Error())
+			httpcommon.Fail(w, 400, "invalid", err.Error())
 			return
 		}
 		if err := validateMaterialSettings(in.Slug, in.Settings); err != nil {
-			fail(w, 400, "invalid", err.Error())
+			httpcommon.Fail(w, 400, "invalid", err.Error())
 			return
 		}
 		var settings any
@@ -116,17 +119,17 @@ func materialRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.Ha
 		var version int64
 		err := pool.QueryRow(r.Context(), query, args...).Scan(&version)
 		if errors.Is(err, pgx.ErrNoRows) {
-			fail(w, 409, "conflict", "Материал изменён или адрес занят")
+			httpcommon.Fail(w, 409, "conflict", "Материал изменён или адрес занят")
 			return
 		}
 		if err != nil {
-			adminError(w, err)
+			httpdberror.Write(w, err)
 			return
 		}
 		if in.Action != "draft" {
 			storefront.RequestPublication(r.Context())
 		}
-		writeJSON(w, 200, map[string]int64{"version": version})
+		httpcommon.WriteJSON(w, 200, map[string]int64{"version": version})
 	})
 	mux.HandleFunc("POST /api/admin/materials", save)
 	mux.HandleFunc("PUT /api/admin/materials/{slug}", save)
@@ -134,19 +137,19 @@ func materialRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.Ha
 		rows, err := pool.Query(r.Context(), `SELECT version,actor,created_at,action,summary,title,body,settings
  FROM catalog.material_history WHERE slug=$1 ORDER BY version DESC`, r.PathValue("slug"))
 		if err != nil {
-			adminError(w, err)
+			httpdberror.Write(w, err)
 			return
 		}
 		revisions, err := pgx.CollectRows(rows, pgx.RowToStructByPos[materialRevision])
 		if err != nil {
-			adminError(w, err)
+			httpdberror.Write(w, err)
 			return
 		}
 		if len(revisions) == 0 {
-			fail(w, 404, "not_found", "Материал не найден")
+			httpcommon.Fail(w, 404, "not_found", "Материал не найден")
 			return
 		}
-		writeJSON(w, 200, revisions)
+		httpcommon.WriteJSON(w, 200, revisions)
 	}))
 }
 
