@@ -387,7 +387,7 @@ gcloud iam workload-identity-pools providers describe "$provider" \
 | Оба Cloud Run сервиса в `europe-west4` | `roles/run.developer` |
 | Runtime-аккаунты `tireshop-catalog` и `tireshop-requests` | `roles/iam.serviceAccountUser` для `iam.serviceAccounts.get` при refresh и `iam.serviceAccounts.actAs` при deploy |
 | Проект GCP | `roles/serviceusage.serviceUsageViewer` для списка API и `roles/browser` для чтения метаданных проекта |
-| Три секрета `tireshop-catalog`, `tireshop-requests` и `tireshop-ca` | `roles/secretmanager.viewer` для чтения метаданных и IAM |
+| Проект GCP, Secret Manager | Custom role для чтения метаданных и IAM текущих и будущих секретов |
 | Бакет фотографий, если он есть в state | Custom role с `storage.buckets.get` и `storage.buckets.getIamPolicy` на этом бакете |
 
 Перед чтением списка API провайдер Google вызывает Cloud Resource Manager
@@ -418,11 +418,39 @@ for service in catalog requests; do
     --project="$project" --region=europe-west4 \
     --member="$member" --role=roles/run.developer --condition=None
 done
-for secret in tireshop-catalog tireshop-requests tireshop-ca; do
-  gcloud secrets add-iam-policy-binding "$secret" \
-    --project="$project" --member="$member" --role=roles/secretmanager.viewer --condition=None
-done
 ```
+
+#### Права Secret Manager для Terraform refresh
+
+Terraform читает метаданные секретов и их IAM-политики при построении плана.
+Выдайте аккаунту из `GCP_DEPLOY_SERVICE_ACCOUNT` одну роль на уровне проекта,
+чтобы она действовала и для новых секретов, включая `tireshop-storefront-dispatch`.
+Роль содержит два права чтения. Доступ приложения к значениям секретов
+выдаётся отдельно его runtime-аккаунту.
+[Разрешения Secret Manager](https://docs.cloud.google.com/iam/docs/roles-permissions/secretmanager).
+
+Для уже настроенного деплоя выполните этот блок отдельно в Cloud Shell от
+имени администратора проекта. В `deploy_sa` укажите аккаунт из
+`GCP_DEPLOY_SERVICE_ACCOUNT`.
+
+```bash
+project='tireshop-513806'
+deploy_sa="tireshop-deploy@$project.iam.gserviceaccount.com"
+role_id='tireshopSecretMetadataReader'
+if ! gcloud iam roles describe "$role_id" --project="$project" >/dev/null; then
+  gcloud iam roles create "$role_id" --project="$project" \
+    --title='Tireshop Terraform secret metadata reader' \
+    --permissions=secretmanager.secrets.get,secretmanager.secrets.getIamPolicy
+fi
+gcloud projects add-iam-policy-binding "$project" \
+  --member="serviceAccount:$deploy_sa" --role="projects/$project/roles/$role_id" --condition=None
+```
+
+Если refresh падает с `secretmanager.secrets.getIamPolicy`, после выдачи роли
+повторите workflow в режиме `plan`. При повторном 403 проверьте, что секрет
+существует в указанном проекте и роль выдана аккаунту из workflow. Если
+Terraform построил план и показал изменения инфраструктуры, сверьте
+production state и `GCP_TF_PRODUCTION_TFVARS` перед выпуском образов.
 
 Если Terraform управляет бакетом фотографий, создай роль для чтения его
 метаданных и IAM. Если эта роль уже создана, достаточно привязки:

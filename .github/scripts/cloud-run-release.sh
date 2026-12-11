@@ -60,11 +60,20 @@ plan_release() {
   terraform output -json service_images | jq -e '{images: .}' > "$current_images"
 
   # The release should start from a configuration that matches production.
-  if ! terraform plan -input=false -lock-timeout=60s -detailed-exitcode \
-    -var-file="$production_vars" -var-file="$current_images"; then
-    echo 'The Terraform baseline is not clean. Review the plan above with the current images.' >&2
-    return 1
-  fi
+  local baseline_status=0
+  terraform plan -input=false -lock-timeout=60s -detailed-exitcode \
+    -var-file="$production_vars" -var-file="$current_images" || baseline_status=$?
+  case "$baseline_status" in
+    0) ;;
+    2)
+      echo 'The Terraform baseline has pending changes. Review the plan above with the current images.' >&2
+      return 1
+      ;;
+    *)
+      echo 'Terraform could not evaluate the baseline. See the error above and docs/guides/gcp.md.' >&2
+      return 1
+      ;;
+  esac
 
   jq -e --slurpfile current "$current_images" '($current[0].images | keys) - (.images | keys) == []' "$manifest" >/dev/null || {
     echo 'The release is missing an enabled service.' >&2
