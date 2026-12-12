@@ -24,6 +24,10 @@ type AdminItem struct {
 	UnitPriceRub int64  `json:"unit_price_rub"`
 }
 type AdminRequest struct {
+	Channel      string          `json:"channel"`
+	Marketplace  string          `json:"marketplace"`
+	Seller       string          `json:"seller"`
+	SoldAt       *time.Time      `json:"sold_at"`
 	ID           string          `json:"id"`
 	CustomerName string          `json:"customer_name"`
 	Phone        string          `json:"phone"`
@@ -55,11 +59,11 @@ type AdminEdit struct {
 	} `json:"items,omitzero"`
 }
 
-const adminColumns = `request_id::text,customer_name,phone,comment,status,version,total_rub,created_at`
+const adminColumns = `request_id::text,coalesce(customer_name,''),coalesce(phone,''),comment,status,version,total_rub,created_at,channel,marketplace,seller,sold_at`
 
 func scanRequest(row pgx.Row) (AdminRequest, error) {
 	var v AdminRequest
-	err := row.Scan(&v.ID, &v.CustomerName, &v.Phone, &v.Comment, &v.Status, &v.Version, &v.TotalRub, &v.CreatedAt)
+	err := row.Scan(&v.ID, &v.CustomerName, &v.Phone, &v.Comment, &v.Status, &v.Version, &v.TotalRub, &v.CreatedAt, &v.Channel, &v.Marketplace, &v.Seller, &v.SoldAt)
 	v.Items = []AdminItem{}
 	return v, err
 }
@@ -93,7 +97,7 @@ type AdminListResult struct {
 	HasMore      bool           `json:"has_more"`
 }
 
-func (s *Store) AdminList(ctx context.Context, offset int, statuses []string) (AdminListResult, error) {
+func (s *Store) AdminList(ctx context.Context, offset int, statuses []string, channel string) (AdminListResult, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return AdminListResult{}, err
@@ -105,8 +109,8 @@ func (s *Store) AdminList(ctx context.Context, offset int, statuses []string) (A
 		return out, err
 	}
 	rows, err := tx.Query(ctx, `SELECT `+adminColumns+` FROM requests.requests
-		WHERE COALESCE(cardinality($2::text[]), 0) = 0 OR status = ANY($2::text[])
-		ORDER BY created_at DESC,request_id DESC LIMIT 51 OFFSET $1`, offset, statuses)
+		WHERE (COALESCE(cardinality($2::text[]), 0) = 0 OR status = ANY($2::text[])) AND ($3='' OR channel=$3)
+		ORDER BY created_at DESC,request_id DESC LIMIT 51 OFFSET $1`, offset, statuses, channel)
 	if err != nil {
 		return out, err
 	}
@@ -227,23 +231,19 @@ func (s *Store) AdminEdit(ctx context.Context, id, actor string, in AdminEdit) (
 		}
 	}
 	if before.Status == requests.Created && in.Status == requests.Delivery {
-		ids := []string{}
-		quantities := []int64{}
-		for _, item := range after.Items {
-			ids = append(ids, item.ProductID)
-			quantities = append(quantities, item.Quantity)
+		items := make([]requests.RequestedItem, len(after.Items))
+		for i, line := range after.Items {
+			items[i] = requests.RequestedItem{ProductID: line.ProductID, Quantity: line.Quantity}
 		}
-		if _, err = tx.Exec(ctx, `SELECT catalog.dispatch_v1($1::uuid[],$2::bigint[])`, ids, quantities); err != nil {
-			var pgerr *pgconn.PgError
-			if errors.As(err, &pgerr) && pgerr.Code == "P0001" {
-				return before, ErrStock
-			}
+		if err := dispatch(ctx, tx, items); err != nil {
 			return before, err
 		}
 	}
 	after.Status = in.Status
 	after.Version++
-	if _, err = tx.Exec(ctx, `UPDATE requests.requests SET status=$2,total_rub=$3,version=version+1 WHERE request_id=$1::uuid`, id, after.Status, after.TotalRub); err != nil {
+	if err = tx.QueryRow(ctx, `UPDATE requests.requests SET status=$2,total_rub=$3,version=version+1,
+ sold_at=CASE WHEN status='delivery' AND $2='delivered' THEN now() ELSE sold_at END
+ WHERE request_id=$1::uuid RETURNING sold_at`, id, after.Status, after.TotalRub).Scan(&after.SoldAt); err != nil {
 		return before, err
 	}
 	b, err := json.Marshal(before)
@@ -261,4 +261,21 @@ func (s *Store) AdminEdit(ctx context.Context, id, actor string, in AdminEdit) (
 		return before, err
 	}
 	return after, nil
+}
+
+func dispatch(ctx context.Context, tx pgx.Tx, items []requests.RequestedItem) error {
+	ids := []string{}
+	quantities := []int64{}
+	for _, item := range items {
+		ids = append(ids, item.ProductID)
+		quantities = append(quantities, item.Quantity)
+	}
+	if _, err := tx.Exec(ctx, `SELECT catalog.dispatch_v1($1::uuid[],$2::bigint[])`, ids, quantities); err != nil {
+		var pgerr *pgconn.PgError
+		if errors.As(err, &pgerr) && pgerr.Code == "P0001" {
+			return ErrStock
+		}
+		return err
+	}
+	return nil
 }

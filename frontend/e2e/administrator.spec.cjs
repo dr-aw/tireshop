@@ -136,10 +136,10 @@ test("requests tab hides the counter when no requests are created", async ({
   const loaded = page.waitForResponse("**/api/admin/requests?offset=0");
   await page.goto("/administrator");
   await loaded;
-  await expect(page.getByRole("button", { name: /^Заявки/ })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /^Продажи/ })).toBeEnabled();
   await expect(
-    page.getByRole("button", { name: /^Заявки/ }),
-  ).toHaveAccessibleName("Заявки");
+    page.getByRole("button", { name: /^Продажи/ }),
+  ).toHaveAccessibleName("Продажи");
 });
 
 test("administrator edits stock and request, dispatches once and retains history", async ({
@@ -154,9 +154,7 @@ test("administrator edits stock and request, dispatches once and retains history
     .getByLabel("Пароль", { exact: true })
     .fill("synthetic-test-password");
   await page.getByRole("button", { name: "Войти", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Заявки покупателей" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Продажи" })).toBeVisible();
   const dialog = page.getByRole("dialog");
   const action = (name) =>
     dialog.getByRole("button", { name, exact: true }).click();
@@ -189,11 +187,11 @@ test("administrator edits stock and request, dispatches once and retains history
   await action("Восстановить");
   await expect(dialog.getByText(/снова активна/)).toBeVisible();
   await action("Закрыть настройки");
-  const requestsTab = page.getByRole("button", { name: /^Заявки(?: |$)/ });
+  const requestsTab = page.getByRole("button", { name: /^Продажи(?: |$)/ });
   const initialList = await page.request.get("/api/admin/requests");
   expect(initialList.ok()).toBe(true);
   const { created_count: initialCount } = await initialList.json();
-  const tabName = (count) => (count > 0 ? `Заявки (${count})` : "Заявки");
+  const tabName = (count) => (count > 0 ? `Продажи (${count})` : "Продажи");
   await expect(requestsTab).toHaveAccessibleName(tabName(initialCount));
   await page
     .getByRole("button", { name: "Каталог и остатки", exact: true })
@@ -202,7 +200,7 @@ test("administrator edits stock and request, dispatches once and retains history
     .getByRole("row")
     .filter({ hasText: "Browser synthetic tyre" });
   await row.getByRole("button", { name: "Изменить" }).click();
-  await page.getByLabel("Текущий остаток, шт.").fill("8");
+  await page.getByLabel("Текущий остаток, шт.").fill("11");
   await page.getByRole("button", { name: "Сохранить товар" }).click();
   await expect(page.locator(".admin-notice")).toHaveText("Товар сохранён");
 
@@ -244,7 +242,7 @@ test("administrator edits stock and request, dispatches once and retains history
   await page
     .getByRole("combobox", { name: "Статус", exact: true })
     .selectOption("delivery");
-  await expect(editor).toContainText("На складе: 8");
+  await expect(editor).toContainText("На складе: 11");
   const quantity = page.getByRole("spinbutton", {
     name: "Количество: Browser synthetic tyre",
   });
@@ -260,7 +258,7 @@ test("administrator edits stock and request, dispatches once and retains history
   expect(addWidths).toBeCloseTo(7 / 3, 1);
   await page
     .getByRole("spinbutton", { name: "Количество: Browser synthetic tyre" })
-    .fill("9");
+    .fill("12");
   await expect(
     page.getByRole("button", { name: "Сохранить заявку" }),
   ).toBeDisabled();
@@ -321,9 +319,42 @@ test("administrator edits stock and request, dispatches once and retains history
     fullPage: true,
   });
   await page.reload();
+  await expect(page.getByRole("heading", { name: "Продажи" })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Каталог и остатки", exact: true })
+    .click();
+  await expect(row.getByRole("cell").nth(2)).toHaveText("8");
+  await row.getByRole("button", { name: "Продать", exact: true }).click();
+  await dialog.getByLabel("Количество").fill("9");
+  await expect(dialog.getByText("Продать и списать")).toBeDisabled();
+  await dialog.getByLabel("Количество").fill("2");
+  await dialog.getByLabel("Цена за ед.").fill("17000");
+  const channel = dialog.getByLabel("Канал продажи");
+  await expect(channel.locator("option")).toHaveText([
+    "Свободная продажа (с/п)",
+    "Дром",
+    "Авито",
+    "Другое",
+  ]);
+  await channel.selectOption("avito");
+  await action("Продать и списать");
+  await expect(row.getByRole("cell").nth(2)).toHaveText("6");
+  await requestsTab.click();
+  await page.getByRole("button", { name: "Авито", exact: true }).click();
+  const saleRow = page.getByRole("row").filter({ hasText: "Авито" });
+  await expect(saleRow).toContainText("Продано");
+  await expect(saleRow).toContainText(/34\s000/);
+  await page.getByRole("button", { name: "Новая продажа" }).click();
+  await dialog.getByLabel("Поиск товара").fill("Browser synthetic tyre");
+  await dialog.getByRole("button", { name: /Browser synthetic tyre/ }).click();
+  await expect(dialog.getByLabel("Цена за ед.")).toHaveValue("18000");
+  await action("Продать и списать");
   await expect(
-    page.getByRole("heading", { name: "Заявки покупателей" }),
-  ).toBeVisible();
+    page
+      .getByRole("row")
+      .filter({ hasText: "Свободная продажа (с/п)" })
+      .first(),
+  ).toContainText("Продано");
   await page
     .getByRole("button", { name: "Каталог и остатки", exact: true })
     .click();

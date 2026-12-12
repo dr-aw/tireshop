@@ -119,11 +119,11 @@ test("request status filters keep the global count when the API omits it", async
 
   await page.goto("/administrator");
   const navigation = page.getByRole("button", {
-    name: "Заявки (1)",
+    name: "Продажи (1)",
     exact: true,
   });
   await expect(navigation).toBeEnabled();
-  const filters = page.getByRole("group", { name: "Статусы заявок" });
+  const filters = page.getByRole("group", { name: "Статус" });
   const delivery = filters.getByRole("button", { name: "Доставка" });
   const delivered = filters.getByRole("button", { name: "Доставлено" });
   const next = page.getByRole("button", { name: "Далее →" });

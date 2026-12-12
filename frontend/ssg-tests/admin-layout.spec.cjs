@@ -138,12 +138,12 @@ test("request badge counts all legacy pages and clears after refresh", async ({
   await page.goto("/administrator");
   const tab = page
     .getByRole("navigation")
-    .getByRole("button", { name: /^Заявки/ });
-  await expect(tab).toHaveText("Заявки (2)");
+    .getByRole("button", { name: /^Продажи/ });
+  await expect(tab).toHaveText("Продажи (2)");
   statuses[50] = "delivery";
   await page.getByRole("button", { name: "Обновить данные" }).click();
-  await expect(tab).toHaveText("Заявки (1)");
+  await expect(tab).toHaveText("Продажи (1)");
   statuses[0] = "delivery";
   await page.getByRole("button", { name: "Обновить данные" }).click();
-  await expect(tab).toHaveText("Заявки");
+  await expect(tab).toHaveText("Продажи");
 });

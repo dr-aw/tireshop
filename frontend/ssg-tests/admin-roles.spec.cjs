@@ -35,8 +35,24 @@ for (const role of ["operator", "viewer"]) {
       });
       await page.goto("/administrator");
       const button = (name) => page.getByRole("button", { name, exact: true });
+      await expect(button("Новая продажа")).toHaveCount(
+        role === "operator" ? 1 : 0,
+      );
       await button("Каталог и остатки").click();
       await expect(button("Добавить товар")).toHaveCount(0);
+      await expect(button("Продать")).toHaveCount(role === "operator" ? 1 : 0);
+      if (role === "operator") {
+        await button("Продать").click();
+        const dialog = page.getByRole("dialog");
+        await expect(dialog).toContainText("Test product");
+        await expect(dialog.getByLabel("Количество")).toHaveValue("1");
+        await expect(button("Продать и списать")).toBeEnabled();
+        expect(
+          await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth),
+        ).toBe(true);
+        await page.keyboard.press("Escape");
+        await expect(dialog).toHaveCount(0);
+      }
       await button("Открыть").click();
       await expect(
         page.getByRole("heading", { name: "Просмотр товара" }),

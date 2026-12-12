@@ -112,6 +112,19 @@ func TestStaffRoles(t *testing.T) {
 	call("GET", "exchange/imports", "", 403)
 	call("POST", "exchange/exports", "{}", 201)
 	order := "requests/" + newTestRequest(t, requests, []string{newTestProduct(t, catalog, 10)}, 1)
+	product := newTestProduct(t, catalog, 1)
+	sale := `{"key":"00000000-0000-4000-8000-000000000081","channel":"direct","items":[{"product_id":"` + product + `","quantity":1,"unit_price_rub":125}]}`
+	call("POST", "requests", sale, 201)
+	call("POST", "requests", sale, 201)
+	call("POST", "requests", strings.Replace(sale, "direct", "site", 1), 422)
+	call("GET", "requests?channel=unknown", "", 400)
+	call("POST", "requests", strings.Replace(sale, "direct", "marketplace", 1), 422)
+	for _, channel := range []string{"direct", "drom", "avito", "other"} {
+		call("GET", "requests?channel="+channel, "", 200)
+	}
+	if !strings.Contains(call("GET", "requests?channel=direct", "", 200), `"seller":"staff"`) {
+		t.Fatal("missing operator sale")
+	}
 	call("PUT", order, `{"version":1,"status":"created","comment":"Staff"}`, 200)
 	cookie = admin
 	call("PUT", "users", `{"username":"staff","version":1,"role":"admin"}`, 403)
@@ -124,6 +137,7 @@ func TestStaffRoles(t *testing.T) {
 	viewer := cookie
 	call("GET", order, "", 200)
 	call("PUT", order, "{}", 403)
+	call("POST", "requests", sale, 403)
 	call("GET", "products", "", 200)
 	call("POST", "products", "{}", 403)
 	call("GET", "materials", "", 200)

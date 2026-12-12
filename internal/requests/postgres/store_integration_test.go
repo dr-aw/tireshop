@@ -366,3 +366,45 @@ func TestRoleAndMigrationOwnership(t *testing.T) {
 		t.Fatalf("runtime role is privileged: %v", err)
 	}
 }
+
+func TestSaleStockAndReplay(t *testing.T) {
+	ctx := testContext(t)
+	store := New(requestsPool)
+	input := fixture(t)
+	sale := Sale{Key: newUUID(), Channel: "drom"}
+	for _, line := range input.Items {
+		execSQL(t, catalogPool, `UPDATE catalog.products SET stock=2 WHERE product_id=$1`, line.ProductID)
+		sale.Items = append(sale.Items, SaleItem{line.ProductID, line.Quantity, 750})
+	}
+	stock := func(i int) int {
+		return count(t, `SELECT stock FROM catalog.products WHERE product_id=$1`, input.Items[i].ProductID)
+	}
+	if _, err := store.Sell(ctx, "staff", sale); !errors.Is(err, ErrStock) || stock(0) != 2 || stock(1) != 2 {
+		t.Fatalf("partial sale: %v", err)
+	}
+	sale.Items[1].Quantity = 1
+	first, err := store.Sell(ctx, "staff", sale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := store.Sell(ctx, "staff", sale)
+	if err != nil || second.RequestID != first.RequestID || stock(0) != 0 || stock(1) != 1 {
+		t.Fatalf("replay: %v", err)
+	}
+	sale.Items[1].UnitPriceRub++
+	if _, err := store.Sell(ctx, "staff", sale); !errors.Is(err, ErrIdempotencyConflict) {
+		t.Fatalf("different body: %v", err)
+	}
+	detail, err := store.AdminGet(ctx, first.RequestID)
+	r := detail.Request
+	if err != nil || r.SoldAt == nil || r.Channel != "drom" || r.Seller != "staff" || r.TotalRub != 2250 || r.Status != requests.Delivered || len(r.Items) != 2 {
+		t.Fatalf("sale: %+v %v", r, err)
+	}
+	if count(t, `SELECT unit_price_rub FROM catalog.products WHERE product_id=$1`, input.Items[0].ProductID) != 1000 {
+		t.Fatal("catalog price changed")
+	}
+	cancelled, err := store.AdminEdit(ctx, r.ID, "staff", AdminEdit{Version: r.Version, Status: requests.Cancelled, Comment: "Correction"})
+	if err != nil || cancelled.SoldAt == nil || !cancelled.SoldAt.Equal(*r.SoldAt) || stock(0) != 0 || stock(1) != 1 {
+		t.Fatalf("cancellation: %v", err)
+	}
+}

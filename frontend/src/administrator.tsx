@@ -38,7 +38,8 @@ import {
 import { AdminPhotoUpload } from "./admin-photo-upload";
 import { AdminPhotos, type AdminPhoto } from "./admin-photos";
 
-type Product = {
+import { SaleDialog, channels, money } from "./admin-sale";
+export type Product = {
   photos?: AdminPhoto[];
   photo_order?: string[];
   image_url?: string;
@@ -58,6 +59,10 @@ type Item = {
   unit_price_rub: number;
 };
 type Request = {
+  channel: string;
+  marketplace: string;
+  seller: string;
+  sold_at: string | null;
   id: string;
   customer_name: string;
   phone: string;
@@ -84,20 +89,18 @@ const statuses: Record<string, string> = {
   delivered: "Доставлено",
   cancelled: "Отменено",
 };
-const money = (n: number) =>
-  new Intl.NumberFormat("ru-RU", {
-    style: "currency",
-    currency: "RUB",
-    maximumFractionDigits: 0,
-  }).format(n);
+function statusLabel(r: Request, status: string) {
+  return r.seller && status === "delivered" ? "Продано" : statuses[status];
+}
 type RequestPage = {
   items: Request[];
   created_count?: number;
   has_more?: boolean;
 };
 
-function requestPage(offset: number, filters: string[] = []) {
+function requestPage(offset: number, filters: string[] = [], channel = "") {
   const params = new URLSearchParams({ offset: String(offset) });
+  if (channel) params.set("channel", channel);
   for (const status of filters) params.append("status", status);
   return api<RequestPage>(`requests?${params}`);
 }
@@ -141,6 +144,8 @@ export function Administrator() {
   const [productFilters, setProductFilters] = useState<FilterValues>(onSale);
   const [productTotal, setProductTotal] = useState(0);
   const [requests, setRequests] = useState<Request[]>([]);
+  const [sale, setSale] = useState<Product | null | undefined>(undefined);
+  const [channel, setChannel] = useState("");
   const [requestStatuses, setRequestStatuses] = useState<string[]>([]);
   const [requestHasMore, setRequestHasMore] = useState(false);
   const [createdCount, setCreatedCount] = useState(0);
@@ -183,6 +188,8 @@ export function Administrator() {
 
   function clearSession(message = "") {
     setSession(null);
+    setSale(undefined);
+    setChannel("");
     setTab("requests");
     setDetail(null);
     setProduct(null);
@@ -218,13 +225,22 @@ export function Administrator() {
       setProductFilters(next);
     });
   }
-  async function loadRequests(start: number, filters = requestStatuses) {
-    const data = await requestPage(start, filters);
-    const count = await countCreatedRequests(data, start, filters.length > 0);
+  async function loadRequests(
+    start: number,
+    filters = requestStatuses,
+    source = channel,
+  ) {
+    const data = await requestPage(start, filters, source);
+    const count = await countCreatedRequests(
+      data,
+      start,
+      filters.length > 0 || !!source,
+    );
     setRequests(data.items);
     setRequestHasMore(data.has_more ?? data.items.length === 50);
     setCreatedCount(count);
     setRequestStatuses(filters);
+    setChannel(source);
     setOffset(start);
     setTab("requests");
   }
@@ -379,7 +395,7 @@ export function Administrator() {
         ) : !user ? (
           <form className="admin-card admin-login" onSubmit={login}>
             <h1>Вход для сотрудников</h1>
-            <p>Заявки, каталог и остатки магазина</p>
+            <p>Продажи, каталог и остатки магазина</p>
             <label>
               Логин
               <input
@@ -402,6 +418,24 @@ export function Administrator() {
           </form>
         ) : (
           <>
+            {sale !== undefined && !viewer && (
+              <SaleDialog
+                initial={sale}
+                close={() => setSale(undefined)}
+                done={(id) => {
+                  setSale(undefined);
+                  void run(async () => {
+                    setNotice(
+                      "Продажа № " +
+                        id.slice(0, 8) +
+                        " оформлена. Товары списаны.",
+                    );
+                    if (tab === "requests") await loadRequests(0, [], "");
+                    else await load(tab, offset);
+                  });
+                }}
+              />
+            )}
             <nav className="admin-nav" aria-label="Разделы администрирования">
               <button
                 aria-pressed={tab === "materials"}
@@ -419,7 +453,7 @@ export function Administrator() {
                   })
                 }
               >
-                Заявки{createdCount > 0 ? ` (${createdCount})` : ""}
+                Продажи{createdCount > 0 ? ` (${createdCount})` : ""}
               </button>
               <button
                 aria-pressed={tab === "products"}
@@ -462,20 +496,27 @@ export function Administrator() {
               hidden={tab === "exchange" || tab === "materials"}
             >
               <div>
-                <h1>
-                  {tab === "requests"
-                    ? "Заявки покупателей"
-                    : "Каталог и остатки"}
-                </h1>
+                <h1>{tab === "requests" ? "Продажи" : "Каталог и остатки"}</h1>
                 {(detail || product) && (
                   <p>
                     {tab === "requests"
-                      ? "Передача в доставку списывает весь состав заявки со склада."
+                      ? detail?.request.seller
+                        ? "Товары списаны при оформлении продажи."
+                        : "Передача в доставку списывает весь состав заявки со склада."
                       : "Скрытая позиция исчезает с витрины. История заявок сохраняется."}
                   </p>
                 )}
               </div>
               <div className="admin-heading-actions">
+                {!viewer && tab === "requests" && !detail && (
+                  <button
+                    className="sell"
+                    disabled={busy}
+                    onClick={() => setSale(null)}
+                  >
+                    Новая продажа
+                  </button>
+                )}
                 <button
                   hidden={tab === "exchange" || tab === "materials"}
                   className="admin-refresh"
@@ -565,28 +606,55 @@ export function Administrator() {
               </>
             )}
             {tab === "requests" && !detail && (
-              <fieldset>
-                <legend>Статусы заявок</legend>
-                <div className="admin-categories">
-                  {Object.entries(statuses).map(([status, label]) => (
-                    <button
-                      key={status}
-                      type="button"
-                      aria-disabled={busy}
-                      aria-pressed={requestStatuses.includes(status)}
-                      onClick={() => {
-                        if (busy) return;
-                        const next = requestStatuses.includes(status)
-                          ? requestStatuses.filter((value) => value !== status)
-                          : [...requestStatuses, status];
-                        void run(() => loadRequests(0, next));
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
+              <>
+                <fieldset>
+                  <legend>Канал продажи</legend>
+                  <div className="admin-categories">
+                    {Object.entries({ "": "Все каналы", ...channels }).map(
+                      ([value, label]) => (
+                        <button
+                          key={value}
+                          disabled={busy}
+                          aria-pressed={channel === value}
+                          onClick={() =>
+                            void run(() =>
+                              loadRequests(0, requestStatuses, value),
+                            )
+                          }
+                        >
+                          {label}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend>Статус</legend>
+                  <div className="admin-categories">
+                    {Object.entries(statuses).map(([status, label]) => (
+                      <button
+                        key={status}
+                        type="button"
+                        aria-disabled={busy}
+                        aria-pressed={requestStatuses.includes(status)}
+                        onClick={() => {
+                          if (busy) return;
+                          const next = requestStatuses.includes(status)
+                            ? requestStatuses.filter(
+                                (value) => value !== status,
+                              )
+                            : [...requestStatuses, status];
+                          void run(() => loadRequests(0, next));
+                        }}
+                      >
+                        {status === "delivered"
+                          ? "Доставлено / продано"
+                          : label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              </>
             )}
             <div
               className="admin-card admin-table-wrap"
@@ -608,8 +676,8 @@ export function Administrator() {
                   <tr>
                     {tab === "requests" ? (
                       [
-                        "Заявка / дата",
-                        "Покупатель",
+                        "Номер / дата",
+                        "Канал / покупатель",
                         "Статус",
                         "Сумма",
                         "",
@@ -648,16 +716,24 @@ export function Administrator() {
                             </small>
                           </td>
                           <td>
-                            {r.customer_name}
-                            <small>
-                              <a href={`tel:${phoneNumber(r.phone)}`}>
-                                {displayPhone(r.phone)}
-                              </a>
-                            </small>
+                            <strong>
+                              {channels[r.channel] || "Сайт"}
+                              {r.channel === "other" &&
+                                r.marketplace &&
+                                " · " + r.marketplace}
+                            </strong>
+                            <small>{r.seller || r.customer_name}</small>
+                            {r.phone && (
+                              <small>
+                                <a href={`tel:${phoneNumber(r.phone)}`}>
+                                  {displayPhone(r.phone)}
+                                </a>
+                              </small>
+                            )}
                           </td>
                           <td>
                             <span className={`admin-status ${r.status}`}>
-                              {statuses[r.status]}
+                              {statusLabel(r, r.status)}
                             </span>
                           </td>
                           <td>{money(r.total_rub)}</td>
@@ -684,12 +760,23 @@ export function Administrator() {
                         >
                           <TableCells product={p} settings={settings} />
                           <td>
-                            <button
-                              disabled={busy}
-                              onClick={() => openProduct(p)}
-                            >
-                              {admin ? "Изменить" : "Открыть"}
-                            </button>
+                            <div className="sale-actions">
+                              {!viewer && p.available && p.stock > 0 && (
+                                <button
+                                  className="sell"
+                                  disabled={busy}
+                                  onClick={() => setSale(p)}
+                                >
+                                  Продать
+                                </button>
+                              )}
+                              <button
+                                disabled={busy}
+                                onClick={() => openProduct(p)}
+                              >
+                                {admin ? "Изменить" : "Открыть"}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -698,7 +785,7 @@ export function Administrator() {
               {(tab === "requests" ? requests : products).length === 0 && (
                 <p className="admin-empty">
                   {tab === "requests" && requestStatuses.length > 0
-                    ? "Заявки с выбранными статусами не найдены"
+                    ? "Нет записей с выбранными статусами"
                     : "Записей пока нет"}
                 </p>
               )}
@@ -760,7 +847,11 @@ export function Administrator() {
                     }
                     await load("requests", offset);
                     await openRequest(detail.request.id);
-                    setNotice("Заявка сохранена");
+                    setNotice(
+                      detail.request.seller
+                        ? "Продажа сохранена"
+                        : "Заявка сохранена",
+                    );
                   })
                 }
               />
@@ -1047,14 +1138,27 @@ function RequestEditor({
   ];
   return (
     <section className="admin-card admin-editor">
-      <h2>Заявка № {r.id.slice(0, 8)}</h2>
+      <h2>
+        {r.seller ? "Продажа" : "Заявка"} № {r.id.slice(0, 8)}
+      </h2>
       <p>
-        {r.customer_name} ·{" "}
-        <a href={`tel:${phoneNumber(r.phone)}`}>{displayPhone(r.phone)}</a> ·{" "}
+        {r.seller ? (
+          <>
+            {channels[r.channel]} {r.channel === "other" && r.marketplace} ·{" "}
+            {r.seller} ·{" "}
+          </>
+        ) : (
+          <>
+            {r.customer_name} ·{" "}
+            <a href={`tel:${phoneNumber(r.phone)}`}>{displayPhone(r.phone)}</a>{" "}
+            ·{" "}
+          </>
+        )}
         <RequestTime value={r.created_at} />
       </p>
       <p className="admin-comment">
-        Комментарий покупателя: {r.comment || "—"}
+        {r.seller ? "Комментарий" : "Комментарий покупателя"}:{" "}
+        {r.comment || "—"}
       </p>
       <form
         onSubmit={(e) => {
@@ -1076,7 +1180,7 @@ function RequestEditor({
         }}
       >
         <fieldset disabled={busy || readOnly}>
-          <h3>Состав заявки</h3>
+          <h3>{r.seller ? "Состав продажи" : "Состав заявки"}</h3>
           {items.map((item) => {
             const product = products.find((p) => p.id === item.product_id);
             return (
@@ -1199,7 +1303,9 @@ function RequestEditor({
             <p>
               {readOnly
                 ? "Только просмотр"
-                : "После отправки состав зафиксирован."}
+                : r.seller
+                  ? "Состав продажи зафиксирован."
+                  : "После отправки состав зафиксирован."}
             </p>
           )}
           <p className="admin-total">
@@ -1208,10 +1314,12 @@ function RequestEditor({
               items.reduce((sum, i) => sum + i.quantity * i.unit_price_rub, 0),
             )}
           </p>
-          <p>
-            Сохранённые позиции сохраняют цену заявки. Новые позиции
-            рассчитываются по текущей цене каталога при сохранении.
-          </p>
+          {!r.seller && (
+            <p>
+              Сохранённые позиции сохраняют цену заявки. Новые позиции
+              рассчитываются по текущей цене каталога при сохранении.
+            </p>
+          )}
           <label>
             Статус
             <select
@@ -1222,7 +1330,7 @@ function RequestEditor({
             >
               {allowed.map((s) => (
                 <option key={s} value={s}>
-                  {statuses[s]}
+                  {statusLabel(r, s)}
                 </option>
               ))}
             </select>
@@ -1233,9 +1341,7 @@ function RequestEditor({
             </p>
           )}
           {status === "cancelled" && (
-            <p>
-              Отмена не возвращает отправленный товар на склад автоматически.
-            </p>
+            <p>Отмена не возвращает товар на склад автоматически.</p>
           )}
           {!readOnly && (
             <>
@@ -1254,7 +1360,7 @@ function RequestEditor({
                   className="admin-primary"
                   disabled={items.length === 0 || stockBlocked}
                 >
-                  Сохранить заявку
+                  {r.seller ? "Сохранить продажу" : "Сохранить заявку"}
                 </button>
               </div>
             </>
@@ -1273,11 +1379,11 @@ function RequestEditor({
             <summary>
               <RequestTime value={event.created_at} /> · {event.actor} ·{" "}
               <span className={`admin-status ${event.before.status}`}>
-                {statuses[event.before.status]}
+                {statusLabel(r, event.before.status)}
               </span>{" "}
               →{" "}
               <span className={`admin-status ${event.after.status}`}>
-                {statuses[event.after.status]}
+                {statusLabel(r, event.after.status)}
               </span>{" "}
               · версия {event.after.version}
             </summary>

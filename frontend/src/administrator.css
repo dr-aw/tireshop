@@ -1328,3 +1328,58 @@ body:has(.administrator) {
     padding: 7px 3px;
   }
 }
+
+.administrator button.sell,
+:root[data-theme="dark"] .administrator button.sell {
+  color: white;
+  background: #137547;
+  border-color: #137547;
+}
+.administrator button.sell:enabled:hover {
+  background: #095833;
+}
+.sale-dialog {
+  color: inherit;
+  width: min(560px, 96vw);
+  max-height: 92dvh;
+  padding: clamp(14px, 4vw, 26px);
+  overflow-wrap: anywhere;
+}
+.sale-dialog::backdrop {
+  background: rgb(10 18 30 / 55%);
+}
+.administrator .sale-dialog fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 14px;
+}
+.sale-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  gap: 10px;
+}
+.sale-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sale-line {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #9996;
+  padding-top: 12px;
+}
+.sale-results {
+  max-height: min(28dvh, 250px);
+  overflow: auto;
+}
+.sale-results button {
+  text-align: left;
+  width: 100%;
+  margin-top: 5px;
+}
