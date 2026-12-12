@@ -1,17 +1,27 @@
 .admin-exchange {
   --exchange-ink: #435166;
   --exchange-tint: #edf0f4;
-  margin-top: 24px;
   overflow-wrap: anywhere;
-}
-.administrator .admin-exchange > h1 {
-  font-size: clamp(1.4rem, 4vw, 1.75rem);
-  line-height: 1.2;
-  margin-bottom: 16px;
 }
 .administrator .admin-exchange > h2 {
   margin: 28px 0 4px;
   line-height: 1.25;
+}
+.admin-exchange > .exchange-panel > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.admin-exchange input::file-selector-button {
+  border: 0;
+  background: var(--hover);
+  color: inherit;
+  font: inherit;
+  padding: 6px 10px;
+  margin-inline-end: 10px;
+  border-radius: 6px;
+  cursor: pointer;
 }
 .exchange-panel {
   padding: clamp(12px, 3vw, 24px);

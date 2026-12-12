@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Download, Upload } from "lucide-react";
 import { api, APIError } from "./admin-api";
 import "./admin-exchange.css";
 
@@ -282,7 +283,9 @@ export function AdminExchange({
 
   return (
     <section className="admin-exchange">
-      <h1>Обмен каталогом через XLSX</h1>
+      <div className="admin-heading">
+        <h1>Обмен каталогом через XLSX</h1>
+      </div>
       <div className="admin-card exchange-panel">
         <button
           disabled={busy}
@@ -298,7 +301,7 @@ export function AdminExchange({
             })
           }
         >
-          Скачать товары в продаже
+          <Download aria-hidden="true" size={17} /> Скачать товары в продаже
         </button>
         {exported?.requestedAt && (
           <p>
@@ -354,7 +357,9 @@ export function AdminExchange({
               onChange={(event) => setFile(event.target.files?.[0])}
             />
           </label>
-          <button disabled={busy || !file}>Загрузить для проверки</button>
+          <button className="admin-primary" disabled={busy || !file}>
+            <Upload aria-hidden="true" size={17} /> Загрузить для проверки
+          </button>
         </form>
       )}
       <div role="status">{activity || message}</div>
