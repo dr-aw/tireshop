@@ -8,8 +8,18 @@ for (const role of ["operator", "viewer"]) {
         colorScheme: role === "viewer" ? "dark" : "light",
       });
       await page.setViewportSize({ width: 320, height: 720 });
+      let checks = 0;
       await page.route("**/api/admin/**", (route) => {
         const path = new URL(route.request().url()).pathname;
+        if (path.endsWith("/ready")) {
+          checks++;
+          if (checks > 3) return route.fulfill({ json: { status: "ready" } });
+          if (path.includes("/exchange/"))
+            return route.fulfill({ status: 503 });
+          if (path.includes("/products/"))
+            return route.fulfill({ body: "<html></html>" });
+          return route.fulfill({ json: { status: "ready" } });
+        }
         if (path.endsWith("products"))
           return route.fulfill({
             json: {
@@ -79,7 +89,32 @@ for (const role of ["operator", "viewer"]) {
         await expect(page.locator('input[type="file"]')).toHaveCount(0);
         await expect(page.locator(".exchange-panel button")).toBeVisible();
       }
+      expect(checks).toBe(0);
+      await page.clock.install();
+      await page.clock.pauseAt(new Date(Date.now() + 1000));
       await button("Настройки").click();
+      const services = page.getByRole("list", { name: "Доступность сервисов" });
+      await expect(services).toContainText("HTTP 503");
+      await expect(services).toContainText("Неверный ответ");
+      await expect(services.getByRole("img", { name: "Доступен" })).toHaveCount(
+        1,
+      );
+      expect(
+        await services.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await page.clock.fastForward(5999);
+      expect(checks).toBe(3);
+      await page.clock.fastForward(1);
+      await expect(services.getByRole("img", { name: "Доступен" })).toHaveCount(
+        3,
+      );
+      await button("Закрыть настройки").click();
+      await expect(services).toHaveCount(0);
+      await page.clock.fastForward(12000);
+      expect(checks).toBe(6);
+      await page.clock.resume();
+      await button("Настройки").click();
+      await expect.poll(() => checks).toBe(9);
       await expect(button("Управление ролями и пользователями")).toHaveCount(0);
       await expect(button("Просмотреть роли")).toHaveCount(0);
       await button("Сменить пароль").click();

@@ -33,7 +33,7 @@ type submissionInput struct {
 // Requests keeps public submissions separate from session-protected admin APIs.
 func Requests(pool *pgxpool.Pool, allowedOrigins []string) http.Handler {
 	mux := http.NewServeMux()
-	httpcommon.Health(mux, pool)
+	httpcommon.Health(mux, pool, "/api/admin/requests/ready")
 	admin := adminGate{pool: pool, origins: allowedOrigins}
 	admin.routes(mux)
 	admin.requestRoutes(mux)

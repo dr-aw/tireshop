@@ -1170,6 +1170,38 @@ body:has(.administrator) {
 .account-dialog p {
   margin: 0;
 }
+.service-checks {
+  display: grid;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line, #d9dce2);
+  color: var(--muted, #596273);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.service-checks li {
+  display: grid;
+  grid-template-columns: 7px auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.service-checks [role="img"] {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.service-checks .ready {
+  color: var(--theme-success, #13723a);
+}
+.service-checks .failed,
+.service-checks .failed + span {
+  color: var(--theme-danger, #b31c29);
+}
+.service-checks span:last-child {
+  text-align: right;
+}
 .account-dialog [role="alert"] {
   color: var(--theme-danger, #b31c29);
 }

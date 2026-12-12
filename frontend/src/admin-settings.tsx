@@ -1,6 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { PasswordField } from "./password-field";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, APIError } from "./admin-api";
 
 export const roleLabels = {
@@ -111,6 +111,69 @@ function NewPassword() {
   );
 }
 
+const services = [
+  ["products", "Каталог"],
+  ["requests", "Продажи"],
+  ["exchange", "Обмен XLSX"],
+] as const;
+
+function ServiceCheck({ path, name }: { path: string; name: string }) {
+  const [result, setResult] = useState<{ error: string; ms: number }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    let pending = false;
+    async function check() {
+      if (pending) return;
+      pending = true;
+      const signal = AbortSignal.any([
+        controller.signal,
+        AbortSignal.timeout(10000),
+      ]);
+      const start = performance.now();
+      let error = "";
+      try {
+        const response = await fetch(`/api/admin/${path}/ready`, {
+          signal,
+          cache: "no-store",
+          redirect: "error",
+        });
+        if (response.status !== 200) error = `HTTP ${response.status}`;
+        else if ((await response.json().catch(() => null))?.status !== "ready")
+          error = "Неверный ответ";
+      } catch {
+        error = signal.aborted ? "Таймаут" : "Нет связи";
+      }
+      pending = false;
+      if (!controller.signal.aborted)
+        setResult({ error, ms: Math.round(performance.now() - start) });
+    }
+    void check();
+    const timer = window.setInterval(check, 6000);
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, [path]);
+
+  const status = !result ? "Проверка" : result.error || "Доступен";
+  return (
+    <li>
+      <span
+        role="img"
+        aria-label={status}
+        title={status}
+        className={!result ? "pending" : result.error ? "failed" : "ready"}
+      />
+      {name}
+      <span>
+        {result
+          ? `${result.error && result.error + " · "}${result.ms} мс`
+          : "…"}
+      </span>
+    </li>
+  );
+}
+
 export function AdminSettings({
   session,
   disabled,
@@ -121,6 +184,7 @@ export function AdminSettings({
   signOut: (message: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
   const [screen, setScreen] = useState<Screen>("menu");
   const [users, setUsers] = useState<Account[]>([]);
   const [target, setTarget] = useState<Account>();
@@ -209,7 +273,10 @@ export function AdminSettings({
         aria-label="Настройки"
         title="Настройки"
         disabled={disabled}
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => {
+          dialog.current?.showModal();
+          setOpen(true);
+        }}
       >
         <GearIcon />
       </button>
@@ -222,6 +289,7 @@ export function AdminSettings({
           if (busy) e.preventDefault();
         }}
         onClose={() => {
+          setOpen(false);
           navigate("menu");
           setUsers([]);
         }}
@@ -246,6 +314,17 @@ export function AdminSettings({
                 <button onClick={() => void run(() => list())}>
                   {titles.users}
                 </button>
+              )}
+              {open && (
+                <ul
+                  className="service-checks"
+                  aria-label="Доступность сервисов"
+                  aria-live="polite"
+                >
+                  {services.map(([path, name]) => (
+                    <ServiceCheck key={path} path={path} name={name} />
+                  ))}
+                </ul>
               )}
             </>
           )}

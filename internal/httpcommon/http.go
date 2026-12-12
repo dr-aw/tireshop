@@ -39,11 +39,12 @@ func Fail(w http.ResponseWriter, status int, code, message string) {
 
 // Health is process liveness; readiness additionally checks the service's own
 // restricted connection. Neither endpoint exposes connection settings.
-func Health(mux *http.ServeMux, pool *pgxpool.Pool) {
+func Health(mux *http.ServeMux, pool *pgxpool.Pool, gatewayPath string) {
 	live := func(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, 200, map[string]string{"status": "ok"})
 	}
 	ready := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()
 		if pool.Ping(ctx) != nil {
@@ -55,6 +56,7 @@ func Health(mux *http.ServeMux, pool *pgxpool.Pool) {
 	// Cloud Run reserves some paths ending in z. Keep aliases for local clients.
 	mux.HandleFunc("GET /health", live)
 	mux.HandleFunc("GET /ready", ready)
+	mux.HandleFunc("GET "+gatewayPath, ready)
 	mux.HandleFunc("GET /healthz", live)
 	mux.HandleFunc("GET /readyz", ready)
 }
