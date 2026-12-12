@@ -1877,3 +1877,55 @@ body:has(.administrator) {
     opacity: 0;
   }
 }
+.admin-bell {
+  position: relative;
+}
+.admin-bell span {
+  position: absolute;
+  right: 7px;
+  top: 7px;
+  background: #dc2739;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid var(--surface);
+}
+.device-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.device-list li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.device-list li > svg {
+  margin-top: 2px;
+  color: var(--muted);
+}
+.device-list strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.device-current {
+  color: var(--theme-success, #17643f);
+}
+.device-new {
+  color: var(--accent);
+}
+.device-list button {
+  margin-top: 10px;
+}
+@media (max-width: 370px) {
+  .admin-header .admin-username small {
+    display: none;
+  }
+  .admin-header-actions,
+  .admin-header-actions > div {
+    gap: 0;
+  }
+}

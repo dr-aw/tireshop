@@ -1,4 +1,9 @@
-import { ArrowLeft, X } from "lucide-react";
+import {
+  DeviceList,
+  useSessionActivity,
+  type DeviceEntry,
+} from "./admin-sessions";
+import { Bell, ArrowLeft, X } from "lucide-react";
 import { PasswordField } from "./password-field";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, APIError } from "./admin-api";
@@ -8,8 +13,13 @@ export const roleLabels = {
   operator: "Оператор",
   viewer: "Наблюдатель",
 };
-export type Session = { username: string; role: keyof typeof roleLabels };
-type Account = Session & {
+type Identity = { username: string; role: keyof typeof roleLabels };
+export type Session = Identity & {
+  session_id: string;
+  remaining_seconds: number;
+  unread: boolean;
+};
+type Account = Identity & {
   active: boolean;
   version: number;
   disabled_at?: string;
@@ -18,6 +28,8 @@ type Account = Session & {
 
 const titles = {
   menu: "Настройки",
+  sessions: "Активные сеансы",
+  notifications: "Уведомления",
   password: "Сменить пароль",
   users: "Управление ролями и пользователями",
   roles: "Права доступа",
@@ -95,14 +107,14 @@ function NewPassword() {
         label="Новый пароль"
         name="password"
         required
-        minLength={12}
+        minLength={15}
         autoComplete="new-password"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         aria-describedby="password-rule"
       />
       <small id="password-rule">
-        Не менее 12 символов. Генератор подберёт 18.
+        Не менее 15 символов. Генератор подберёт 18.
       </small>
       <button type="button" onClick={() => setValue(generatePassword())}>
         Сгенерировать
@@ -186,6 +198,8 @@ export function AdminSettings({
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [screen, setScreen] = useState<Screen>("menu");
+  const { unread, setUnread } = useSessionActivity(session, signOut);
+  const [devices, setDevices] = useState<DeviceEntry[]>([]);
   const [users, setUsers] = useState<Account[]>([]);
   const [target, setTarget] = useState<Account>();
   const [login, setLogin] = useState("");
@@ -221,6 +235,22 @@ export function AdminSettings({
     setNotice(message);
     setUsers(await api<Account[]>("users"));
   }
+  async function devicesPage(page: "sessions" | "notifications") {
+    navigate(page);
+    setDevices([]);
+    const items = await api<DeviceEntry[]>(page);
+    setDevices(items);
+    if (page === "notifications") setUnread(items.some((i) => i.unread));
+  }
+  function revoke(id: string) {
+    void run(async () => {
+      await api("sessions/" + id + "/revoke", "POST", {});
+      await devicesPage("sessions");
+      setNotice(
+        id === "others" ? "Другие сеансы завершены." : "Сеанс завершён.",
+      );
+    });
+  }
   const self = screen === "password";
   const creating = screen === "create";
   const restoring =
@@ -232,10 +262,10 @@ export function AdminSettings({
     const password = data.get("password")?.toString();
     if (
       password !== undefined &&
-      (Array.from(password).length < 12 ||
+      (Array.from(password).length < 15 ||
         new TextEncoder().encode(password).length > 1024)
     ) {
-      setError("Используйте не менее 12 символов, максимум 1024 байта.");
+      setError("Используйте не менее 15 символов, максимум 1024 байта.");
       return;
     }
     void run(async () => {
@@ -269,6 +299,20 @@ export function AdminSettings({
   return (
     <>
       <button
+        className="admin-settings admin-bell"
+        aria-label={unread ? "Уведомления, есть непрочитанные" : "Уведомления"}
+        title="Уведомления"
+        disabled={disabled}
+        onClick={() => {
+          dialog.current?.showModal();
+          setOpen(true);
+          void run(() => devicesPage("notifications"));
+        }}
+      >
+        <Bell size={19} aria-hidden="true" />
+        {unread && <span />}
+      </button>
+      <button
         className="admin-settings"
         aria-label="Настройки"
         title="Настройки"
@@ -292,6 +336,7 @@ export function AdminSettings({
           setOpen(false);
           navigate("menu");
           setUsers([]);
+          setDevices([]);
         }}
       >
         <div className="account-row">
@@ -307,6 +352,9 @@ export function AdminSettings({
         <fieldset disabled={busy} key={screen}>
           {screen === "menu" && (
             <>
+              <button onClick={() => void run(() => devicesPage("sessions"))}>
+                {titles.sessions}
+              </button>
               <button onClick={() => navigate("password")}>
                 {titles.password}
               </button>
@@ -326,6 +374,52 @@ export function AdminSettings({
                   ))}
                 </ul>
               )}
+            </>
+          )}
+          {screen === "sessions" && (
+            <>
+              <small>
+                Время указано по Иркутску. Сеанс длится до 32 часов и
+                завершается через 4 часа без действий. IP может принадлежать
+                шлюзу.
+              </small>
+              <DeviceList items={devices} revoke={revoke} />
+              {devices.some((d) => !d.current) && (
+                <button onClick={() => revoke("others")}>
+                  Завершить все остальные
+                </button>
+              )}
+              <button onClick={() => void run(() => devicesPage("sessions"))}>
+                Обновить список
+              </button>
+            </>
+          )}
+          {screen === "notifications" && (
+            <>
+              <small>
+                Входы за 90 дней по Иркутску. Первый вход, приватное окно или
+                очистка cookie тоже считаются новым браузером.
+              </small>
+              {!busy && !error && devices.length === 0 && (
+                <p>Уведомлений пока нет.</p>
+              )}
+              <DeviceList items={devices} />
+              {devices.some((d) => d.unread) && (
+                <button
+                  onClick={() =>
+                    void run(async () => {
+                      await api("notifications/read", "POST", {});
+                      setUnread(false);
+                      setDevices(devices.map((d) => ({ ...d, unread: false })));
+                    })
+                  }
+                >
+                  Отметить все прочитанными
+                </button>
+              )}
+              <button onClick={() => void run(() => devicesPage("sessions"))}>
+                Активные сеансы
+              </button>
             </>
           )}
           {notice && (
@@ -517,7 +611,13 @@ export function AdminSettings({
               onClick={() =>
                 screen === "disable"
                   ? navigate("edit", target)
-                  : navigate(self || screen === "users" ? "menu" : "users")
+                  : navigate(
+                      screen === "create" ||
+                        screen === "edit" ||
+                        screen === "roles"
+                        ? "users"
+                        : "menu",
+                    )
               }
             >
               <ArrowLeft size={16} aria-hidden="true" />

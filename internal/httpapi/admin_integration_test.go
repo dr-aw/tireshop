@@ -101,7 +101,7 @@ func TestAdministratorHTTP(t *testing.T) {
 		}
 		if method == "POST" && strings.HasSuffix(url, "/login") && status == 200 {
 			cookie = resp.Cookies()[0]
-			if !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.MaxAge != 259200 {
+			if !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.MaxAge != 32*60*60 {
 				t.Fatal("cookie policy")
 			}
 		}

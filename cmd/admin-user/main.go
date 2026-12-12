@@ -27,7 +27,7 @@ func run() error {
 		args = args[1:]
 	}
 	if len(args) != 2 || !regexp.MustCompile(`^[a-z0-9_.-]{1,80}$`).MatchString(args[0]) {
-		return fmt.Errorf("usage: admin-user [--production] USERNAME PASSWORD_FILE (12 characters, up to 1024 bytes, file mode 0600)")
+		return fmt.Errorf("usage: admin-user [--production] USERNAME PASSWORD_FILE (15 characters, up to 1024 bytes, file mode 0600)")
 	}
 	info, err := os.Stat(args[1])
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
@@ -39,7 +39,7 @@ func run() error {
 	}
 	password := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
 	if !adminauth.ValidPassword(password) {
-		return fmt.Errorf("password must contain at least 12 characters, up to 1024 bytes")
+		return fmt.Errorf("password must contain at least 15 characters, up to 1024 bytes")
 	}
 	config, err := connectionConfig(production)
 	if err != nil {

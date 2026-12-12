@@ -31,8 +31,9 @@ func (a adminGate) actor(ctx context.Context, r *http.Request) (httpcommon.Sessi
 	}
 	hash := sha256.Sum256([]byte(cookie.Value))
 	var actor httpcommon.Session
-	err = a.pool.QueryRow(ctx, `SELECT u.username,u.role FROM requests.admin_sessions s JOIN requests.admin_users u USING(username)
- WHERE token_hash=$1 AND expires_at>now() AND active`, hash[:]).Scan(&actor.Username, &actor.Role)
+	err = a.pool.QueryRow(ctx, `SELECT u.username,u.role,s.session_id::text,extract(epoch FROM s.expires_at-now())::int,
+ EXISTS (SELECT 1 FROM requests.login_notices n WHERE n.username=s.username AND n.read_at IS NULL AND n.created_at>now()-interval '90 days') FROM requests.admin_sessions s JOIN requests.admin_users u USING(username)
+ WHERE token_hash=$1 AND expires_at>now() AND active`, hash[:]).Scan(&actor.Username, &actor.Role, &actor.ID, &actor.Remaining, &actor.Unread)
 	return actor, err
 }
 func (a adminGate) protect(next func(http.ResponseWriter, *http.Request, httpcommon.Session)) http.HandlerFunc {
@@ -103,6 +104,7 @@ func (a adminGate) routes(mux *http.ServeMux) {
 	work := make(chan struct{}, 2)
 	allowLogin := newAttemptLimit()
 	a.accountRoutes(mux, work, newAttemptLimit())
+	a.sessionRoutes(mux)
 	dummy := adminauth.Hash("unused-account-timing-placeholder")
 	mux.HandleFunc("POST /api/admin/login", func(w http.ResponseWriter, r *http.Request) {
 		if !httpcommon.AllowedMutation(w, r, a.origins) {
@@ -117,10 +119,12 @@ func (a adminGate) routes(mux *http.ServeMux) {
 		}
 		in.Username = strings.ToLower(strings.TrimSpace(in.Username))
 		if len(in.Username) > 80 || len(in.Password) > 1024 {
+			securityLog.Warn("admin_login_failed")
 			httpcommon.Fail(w, 401, "invalid_login", "Неверный логин или пароль")
 			return
 		}
 		if !allowLogin(r.RemoteAddr, in.Username) {
+			securityLog.Warn("admin_login_limited")
 			w.Header().Set("Retry-After", "60")
 			httpcommon.Fail(w, 429, "rate_limited", "Слишком много попыток. Подождите минуту")
 			return
@@ -129,10 +133,12 @@ func (a adminGate) routes(mux *http.ServeMux) {
 		case work <- struct{}{}:
 			defer func() { <-work }()
 		default:
+			securityLog.Warn("admin_login_limited")
 			httpcommon.Fail(w, 429, "rate_limited", "Вход занят. Повторите позже")
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		r = r.WithContext(ctx)
 		defer cancel()
 		// Lock the account through session creation so a concurrent password reset
 		// cannot leave a fresh session authenticated with the previous password.
@@ -157,6 +163,7 @@ func (a adminGate) routes(mux *http.ServeMux) {
 			hash = dummy
 		}
 		if !adminauth.Verify(hash, in.Password) || missing {
+			securityLog.Warn("admin_login_failed")
 			httpcommon.Fail(w, 401, "invalid_login", "Неверный логин или пароль")
 			return
 		}
@@ -167,16 +174,20 @@ func (a adminGate) routes(mux *http.ServeMux) {
 		}
 		token := hex.EncodeToString(raw)
 		digest := sha256.Sum256([]byte(token))
-		_, err = tx.Exec(ctx, `DELETE FROM requests.admin_sessions WHERE expires_at<=now()`)
-		if err == nil {
-			_, err = tx.Exec(ctx, `INSERT INTO requests.admin_sessions(token_hash,username,expires_at) VALUES($1,$2,now()+interval '72 hours')`, digest[:], in.Username)
-		}
+		marker := browserMarker(r)
+		actor, err := createSession(r, tx, in.Username, digest, marker)
 		if err != nil || tx.Commit(ctx) != nil {
 			httpcommon.Fail(w, 503, "unavailable", "Вход временно недоступен")
 			return
 		}
-		http.SetCookie(w, cookieFor(token, 72*60*60))
-		httpcommon.WriteJSON(w, 200, httpcommon.Session{Username: in.Username, Role: role})
+		http.SetCookie(w, cookieFor(token, 32*60*60))
+		device := cookieFor(marker, 90*24*60*60)
+		device.Name = browserCookie
+		device.Path = "/api/admin/login"
+		http.SetCookie(w, device)
+		securityLog.Info("admin_login_success")
+		actor.Role = role
+		httpcommon.WriteJSON(w, 200, actor)
 	})
 	mux.HandleFunc("GET /api/admin/session", a.protect(func(w http.ResponseWriter, r *http.Request, actor httpcommon.Session) {
 		// Older catalog and exchange builds trust any 200 and do not send
