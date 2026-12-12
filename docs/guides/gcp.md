@@ -1,5 +1,8 @@
 # API в Google Cloud Run: первый запуск
 
+[Мониторинг Cloud Run, Grafana Cloud и почтовые алерты](monitoring.md)
+выпускаются через отдельный проект Terraform и окружение GitHub.
+
 Цель: два Go API в проекте `tireshop-513806`. Рабочие сервисы находятся в
 `europe-west4`, Artifact Registry и бакет фотографий — в `asia-southeast1`.
 frontend в Yandex Object Storage, PostgreSQL 18.6 в Aiven Singapore. Миграции ручные.

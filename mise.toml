@@ -124,10 +124,16 @@ run = "tsc -p frontend && bun frontend/scripts/build.tsx"
 [tasks."infra:check"]
 description = "Validate Terraform and run mocked plans without cloud credentials"
 run = '''
-terraform -chdir=deploy/terraform fmt -check -recursive
-terraform -chdir=deploy/terraform init -backend=false -input=false -lockfile=readonly
-terraform -chdir=deploy/terraform validate
-terraform -chdir=deploy/terraform test -no-color
+set -e
+for root in deploy/terraform deploy/monitoring; do
+  terraform fmt -check "$root"/*.tf "$root"/tests/*.tftest.hcl
+  terraform -chdir="$root" init -backend=false -input=false -lockfile=readonly
+  terraform -chdir="$root" validate
+  terraform -chdir="$root" test -no-color
+done
+bash -n deploy/monitoring/bootstrap.sh
+bash -n deploy/monitoring/release.sh
+bash deploy/monitoring/tests/release.sh
 '''
 
 [tasks."test:bootstrap"]

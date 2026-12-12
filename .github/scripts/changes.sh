@@ -26,7 +26,7 @@ else
         frontend=true ;;
       cmd/*|internal/*|go.mod|go.sum|go.work|go.work.sum|migrations/*|deploy/aiven/*|scripts/*)
         backend=true frontend=true ;;
-      deploy/terraform/*)
+      deploy/terraform/*|deploy/monitoring/*)
         infra=true ;;
       .pre-commit-config.yaml|.vscode/*)
         # Repository checks below still run; these do not affect runtime builds.

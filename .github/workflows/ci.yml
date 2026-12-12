@@ -220,7 +220,7 @@ jobs:
       - name: Install container prerequisites
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git unzip xz-utils
+          apt-get install -y --no-install-recommends ca-certificates curl git jq unzip xz-utils
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false

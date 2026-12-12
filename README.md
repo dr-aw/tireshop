@@ -84,6 +84,10 @@ mise run test:browser
 
 ## Публикация
 
+[Подключение Grafana Cloud и почтовых алертов](docs/guides/monitoring.md).
+Конфигурация хранится в `deploy/monitoring`. Проверка без облачных ключей —
+`mise run infra:check`. Для публикации предусмотрен отдельный Deploy monitoring.
+
 Ветки задач создаются от `dev`. GitHub Actions проверяет PR в `dev`,
 затем релизный PR из `dev` в `main`. После слияния CI проверяет ветку.
 Из `main` CI публикует образы изменившегося backend в GHCR с манифестом digest.
