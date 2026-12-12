@@ -1,21 +1,19 @@
 package httpapi
 
 import (
-	"tireshop/internal/photoupload"
-
 	"context"
 	"encoding/json/v2"
 	"errors"
 	"net/http"
-	"regexp"
 	"time"
-	"tireshop/internal/catalogdata"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-)
 
-var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	"tireshop/internal/catalogdata"
+	"tireshop/internal/httpcommon"
+	"tireshop/internal/photoupload"
+)
 
 type productDTO struct {
 	ID           string              `json:"id"`
@@ -57,26 +55,26 @@ func Catalog(pool *pgxpool.Pool) http.Handler {
 
 func CatalogWithUploads(pool *pgxpool.Pool, worker *photoupload.Worker) http.Handler {
 	mux := http.NewServeMux()
-	health(mux, pool)
+	httpcommon.Health(mux, pool)
 	catalogAdminDefaults(mux, pool, worker)
 	mux.HandleFunc("GET /api/products", func(w http.ResponseWriter, r *http.Request) {
 		query, err := parseCatalogQuery(r.URL.Query(), false)
 		if err != nil {
-			fail(w, 400, "validation_error", err.Error())
+			httpcommon.Fail(w, 400, "validation_error", err.Error())
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
 		var total int
 		if err = pool.QueryRow(ctx, "SELECT count(*) FROM catalog.product_details p WHERE "+query.Where, query.Args...).Scan(&total); err != nil {
-			fail(w, 503, "unavailable", "Каталог временно недоступен")
+			httpcommon.Fail(w, 503, "unavailable", "Каталог временно недоступен")
 			return
 		}
 		sql, args := publicCatalogPageQuery(query)
 		rows, err := pool.Query(ctx, sql, args...)
 
 		if err != nil {
-			fail(w, 503, "unavailable", "Каталог временно недоступен")
+			httpcommon.Fail(w, 503, "unavailable", "Каталог временно недоступен")
 			return
 		}
 		defer rows.Close()
@@ -84,7 +82,7 @@ func CatalogWithUploads(pool *pgxpool.Pool, worker *photoupload.Worker) http.Han
 		for rows.Next() {
 			p, err := readProduct(rows)
 			if err != nil {
-				fail(w, 503, "unavailable", "Каталог временно недоступен")
+				httpcommon.Fail(w, 503, "unavailable", "Каталог временно недоступен")
 				return
 			}
 			p.Details.Location = ""
@@ -92,10 +90,10 @@ func CatalogWithUploads(pool *pgxpool.Pool, worker *photoupload.Worker) http.Han
 			products = append(products, p)
 		}
 		if rows.Err() != nil {
-			fail(w, 503, "unavailable", "Каталог временно недоступен")
+			httpcommon.Fail(w, 503, "unavailable", "Каталог временно недоступен")
 			return
 		}
-		writeJSON(w, 200, struct {
+		httpcommon.WriteJSON(w, 200, struct {
 			Items []productDTO `json:"items"`
 			Total int          `json:"total"`
 		}{products, total})
@@ -105,8 +103,8 @@ func CatalogWithUploads(pool *pgxpool.Pool, worker *photoupload.Worker) http.Han
 	mux.HandleFunc("GET /api/products/snapshot", catalogSnapshot(pool))
 	mux.HandleFunc("GET /api/products/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		if !uuid.MatchString(id) {
-			fail(w, 400, "validation_error", "Некорректный идентификатор товара")
+		if !httpcommon.ValidUUID(id) {
+			httpcommon.Fail(w, 400, "validation_error", "Некорректный идентификатор товара")
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
@@ -114,16 +112,16 @@ func CatalogWithUploads(pool *pgxpool.Pool, worker *photoupload.Worker) http.Han
 		p, err := readProduct(pool.QueryRow(ctx, `SELECT `+productColumns+`
 			FROM catalog.product_details p WHERE product_id=$1::uuid`, id))
 		if errors.Is(err, pgx.ErrNoRows) {
-			fail(w, 404, "not_found", "Товар не найден")
+			httpcommon.Fail(w, 404, "not_found", "Товар не найден")
 			return
 		}
 		if err != nil {
-			fail(w, 503, "unavailable", "Каталог временно недоступен")
+			httpcommon.Fail(w, 503, "unavailable", "Каталог временно недоступен")
 			return
 		}
 		p.Details.Location = ""
 		p.Details.ReviewNotes = ""
-		writeJSON(w, 200, p)
+		httpcommon.WriteJSON(w, 200, p)
 	})
-	return secure(mux)
+	return httpcommon.Secure(mux)
 }

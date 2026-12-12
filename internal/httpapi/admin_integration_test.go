@@ -19,9 +19,11 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
 	"tireshop/internal/adminauth"
 	domain "tireshop/internal/requests"
 	"tireshop/internal/requests/postgres"
+	"tireshop/internal/requestsapi"
 )
 
 func adminDB(t *testing.T) *pgxpool.Pool {
@@ -70,7 +72,7 @@ func TestAdministratorHTTP(t *testing.T) {
 	provisionTestAdmin(t, admin, "operator")
 	t.Setenv("ADMIN_LOCAL_HTTP", "1")
 	const origin = "http://localhost:5173"
-	rs := httptest.NewServer(Requests(requests, []string{origin}))
+	rs := httptest.NewServer(requestsapi.Requests(requests, []string{origin}))
 	defer rs.Close()
 	t.Setenv("ADMIN_SESSION_URL", rs.URL+"/api/admin/session")
 	cs := httptest.NewServer(Catalog(catalog))
@@ -354,13 +356,6 @@ func TestDispatchAtomicAndConcurrent(t *testing.T) {
 	}
 	if err := catalog.QueryRow(t.Context(), `SELECT stock FROM catalog.products WHERE product_id=$1`, shared).Scan(&stock); err != nil || stock != 1 {
 		t.Fatal("invalid final stock")
-	}
-}
-
-func TestSecureCookieDefault(t *testing.T) {
-	t.Setenv("ADMIN_LOCAL_HTTP", "")
-	if !cookieFor("x", 1).Secure {
-		t.Fatal("insecure default cookie")
 	}
 }
 

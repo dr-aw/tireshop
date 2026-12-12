@@ -9,16 +9,16 @@ importers:
   .:
     dependencies:
       t3:
-        specifier: 0.1.13
-        version: 0.1.13
+        specifier: 0.1.15
+        version: 0.1.15
 
 packages:
 
-  t3@0.1.13:
-    resolution: {integrity: sha512-eZwvOo6N+zZb9g8vK1PYI7S3kOeVyjcFLOAME3YVbpvRGp6qZo21VfBHRCgOidoJGWiUdNRtFkIEGUs1I1wTSw==}
+  t3@0.1.15:
+    resolution: {integrity: sha512-qezH9xspj+PUAGBbyTN1cljxkw4U94NLW9zaz1nPXEThjYOrJEqKKHszIPy+h0alQxpXFqv+YNZNo3Aj2mZrAQ==}
     engines: {node: '>=20.11'}
     hasBin: true
 
 snapshots:
 
-  t3@0.1.13: {}
+  t3@0.1.15: {}

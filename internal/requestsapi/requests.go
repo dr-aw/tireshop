@@ -1,4 +1,4 @@
-package httpapi
+package requestsapi
 
 import (
 	"context"
@@ -6,10 +6,14 @@ import (
 	"errors"
 	"io"
 	"mime"
+	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"tireshop/internal/httpcommon"
 	"tireshop/internal/requests"
 	"tireshop/internal/requests/postgres"
 )
@@ -29,7 +33,7 @@ type submissionInput struct {
 // Requests keeps public submissions separate from session-protected admin APIs.
 func Requests(pool *pgxpool.Pool, allowedOrigins []string) http.Handler {
 	mux := http.NewServeMux()
-	health(mux, pool)
+	httpcommon.Health(mux, pool)
 	admin := adminGate{pool: pool, origins: allowedOrigins}
 	admin.routes(mux)
 	admin.requestRoutes(mux)
@@ -45,18 +49,18 @@ func Requests(pool *pgxpool.Pool, allowedOrigins []string) http.Handler {
 				allowed = allowed || origin == candidate
 			}
 			if !allowed {
-				fail(w, 403, "origin_denied", "Источник запроса не разрешён")
+				httpcommon.Fail(w, 403, "origin_denied", "Источник запроса не разрешён")
 				return
 			}
 		}
 		mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil || mediaType != "application/json" {
-			fail(w, 415, "unsupported_media_type", "Ожидается JSON")
+			httpcommon.Fail(w, 415, "unsupported_media_type", "Ожидается JSON")
 			return
 		}
 		if !limits.allow(r.RemoteAddr) {
 			w.Header().Set("Retry-After", "1")
-			fail(w, 429, "rate_limited", "Слишком много запросов. Повторите чуть позже")
+			httpcommon.Fail(w, 429, "rate_limited", "Слишком много запросов. Повторите чуть позже")
 			return
 		}
 		select {
@@ -64,16 +68,16 @@ func Requests(pool *pgxpool.Pool, allowedOrigins []string) http.Handler {
 			defer func() { <-inflight }()
 		default:
 			w.Header().Set("Retry-After", "1")
-			fail(w, 503, "unavailable", "Сервис занят. Повторите отправку чуть позже")
+			httpcommon.Fail(w, 503, "unavailable", "Сервис занят. Повторите отправку чуть позже")
 			return
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
 		if err != nil {
 			var tooLarge *http.MaxBytesError
 			if errors.As(err, &tooLarge) {
-				fail(w, 413, "body_too_large", "Заявка слишком большая")
+				httpcommon.Fail(w, 413, "body_too_large", "Заявка слишком большая")
 			} else {
-				fail(w, 400, "invalid_json", "Не удалось прочитать заявку")
+				httpcommon.Fail(w, 400, "invalid_json", "Не удалось прочитать заявку")
 			}
 			return
 		}
@@ -81,13 +85,13 @@ func Requests(pool *pgxpool.Pool, allowedOrigins []string) http.Handler {
 		// v2 rejects duplicate JSON members; unknown fields are also rejected so
 		// misspelled prices cannot silently become zero. Pointers detect omissions.
 		if json.Unmarshal(body, &input, json.RejectUnknownMembers(true)) != nil {
-			fail(w, 400, "invalid_json", "Проверьте формат заявки")
+			httpcommon.Fail(w, 400, "invalid_json", "Проверьте формат заявки")
 			return
 		}
 		submission := postgres.Submission{CustomerName: input.CustomerName, Phone: input.Phone, Comment: input.Comment}
 		for _, item := range input.Items {
 			if item.Quantity == nil || item.ExpectedUnitPriceRub == nil {
-				fail(w, 422, "validation_error", "Укажите количество и цену товара")
+				httpcommon.Fail(w, 422, "validation_error", "Укажите количество и цену товара")
 				return
 			}
 			submission.Items = append(submission.Items, requests.RequestedItem{ProductID: item.ProductID, Quantity: *item.Quantity, ExpectedUnitPriceRub: *item.ExpectedUnitPriceRub})
@@ -99,21 +103,21 @@ func Requests(pool *pgxpool.Pool, allowedOrigins []string) http.Handler {
 		result, err := store.Create(ctx, r.Header.Get("Idempotency-Key"), submission)
 		switch {
 		case errors.Is(err, postgres.ErrInvalidSubmission):
-			fail(w, 422, "validation_error", "Проверьте контакты, количество и ключ отправки")
+			httpcommon.Fail(w, 422, "validation_error", "Проверьте контакты, количество и ключ отправки")
 			return
 		case errors.Is(err, postgres.ErrIdempotencyConflict):
-			fail(w, 409, "idempotency_conflict", "Эта попытка уже использована для других данных")
+			httpcommon.Fail(w, 409, "idempotency_conflict", "Эта попытка уже использована для других данных")
 			return
 		case err != nil:
 			// Do not expose SQL errors or log contact data. The frontend retains
 			// the exact attempt and retries with its existing key after recovery.
 			w.Header().Set("Retry-After", "1")
-			fail(w, 503, "unavailable", "Не удалось подтвердить приём. Повторите ту же отправку")
+			httpcommon.Fail(w, 503, "unavailable", "Не удалось подтвердить приём. Повторите ту же отправку")
 			return
 		}
 		switch result.Code {
 		case "created":
-			writeJSON(w, 201, map[string]string{"request_id": result.RequestID, "message": "Заявка получена"})
+			httpcommon.WriteJSON(w, 201, map[string]string{"request_id": result.RequestID, "message": "Заявка получена"})
 		case "price_changed":
 			type priceItem struct {
 				UnitLabel    string `json:"unit_label"`
@@ -126,18 +130,63 @@ func Requests(pool *pgxpool.Pool, allowedOrigins []string) http.Handler {
 			for _, item := range result.Quote.Items {
 				items = append(items, priceItem{item.UnitLabel, item.ProductID, item.Name, item.Quantity, item.UnitPriceRub})
 			}
-			writeJSON(w, 409, struct {
-				Error    apiError    `json:"error"`
-				Items    []priceItem `json:"items"`
-				TotalRub int64       `json:"total_rub"`
-			}{apiError{"price_changed", "Цена изменилась. Подтвердите новую сумму"}, items, result.Quote.TotalRub})
+			httpcommon.WriteJSON(w, 409, struct {
+				Error    httpcommon.Error `json:"error"`
+				Items    []priceItem      `json:"items"`
+				TotalRub int64            `json:"total_rub"`
+			}{httpcommon.Error{Code: "price_changed", Message: "Цена изменилась. Подтвердите новую сумму"}, items, result.Quote.TotalRub})
 		case "product_unavailable":
-			fail(w, 409, "product_unavailable", "Один из товаров больше недоступен. Измените состав заявки")
+			httpcommon.Fail(w, 409, "product_unavailable", "Один из товаров больше недоступен. Измените состав заявки")
 		case "invalid_items":
-			fail(w, 422, "validation_error", "Проверьте товары и сумму заявки")
+			httpcommon.Fail(w, 422, "validation_error", "Проверьте товары и сумму заявки")
 		default:
-			fail(w, 503, "unavailable", "Не удалось подтвердить приём заявки")
+			httpcommon.Fail(w, 503, "unavailable", "Не удалось подтвердить приём заявки")
 		}
 	})
-	return secure(mux)
+	return httpcommon.Secure(mux)
+}
+
+type bucket struct {
+	tokens float64
+	last   time.Time
+}
+type limiter struct {
+	mu      sync.Mutex
+	clients map[string]bucket
+}
+
+// Allow uses only the socket peer, never an untrusted X-Forwarded-For header.
+// This bounded, process-local limiter is suitable for the local first slice.
+// A deployed proxy must have an explicit trusted-proxy policy before per-client
+// limits can distinguish visitors behind it.
+func (l *limiter) allow(remote string) bool {
+	ip, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		ip = remote
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	b, exists := l.clients[ip]
+	if !exists {
+		if len(l.clients) >= 1024 {
+			for key, old := range l.clients {
+				if now.Sub(old.last) > 5*time.Minute {
+					delete(l.clients, key)
+				}
+			}
+			if len(l.clients) >= 1024 {
+				return false
+			}
+		}
+		b = bucket{tokens: 30, last: now}
+	}
+	b.tokens = min(30, b.tokens+now.Sub(b.last).Seconds())
+	b.last = now
+	allowed := b.tokens >= 1
+	if allowed {
+		b.tokens--
+	}
+	l.clients[ip] = b
+	return allowed
 }

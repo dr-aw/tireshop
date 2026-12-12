@@ -19,7 +19,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"tireshop/internal/exchangeapi"
 	"tireshop/internal/exchangexlsx"
+	"tireshop/internal/requestsapi"
 )
 
 // These tests use real SQL permissions and migrations in the disposable DB
@@ -59,7 +62,7 @@ func TestHTTPCheckout(t *testing.T) {
 	}
 	cs := httptest.NewServer(Catalog(catalog))
 	defer cs.Close()
-	rs := httptest.NewServer(Requests(requests, []string{"http://localhost:5173"}))
+	rs := httptest.NewServer(requestsapi.Requests(requests, []string{"http://localhost:5173"}))
 	defer rs.Close()
 	payload := fmt.Sprintf(`{"customer_name":"HTTP Buyer","phone":"+79000000000","comment":"Test","items":[{"product_id":%q,"quantity":2,"expected_unit_price_rub":1000}]}`, product)
 	call := func(method, url, key, body, contentType, origin string, status int) map[string]any {
@@ -163,7 +166,7 @@ func TestBrowserLostResponse(t *testing.T) {
 	}
 	t.Setenv("ADMIN_LOCAL_HTTP", "1")
 	provisionTestAdmin(t, adminDB(t), "browser-admin")
-	rs := httptest.NewServer(Requests(requests, []string{origin}))
+	rs := httptest.NewServer(requestsapi.Requests(requests, []string{origin}))
 	defer rs.Close()
 	t.Setenv("ADMIN_SESSION_URL", rs.URL+"/api/admin/session")
 	t.Setenv("APP_ORIGINS", origin)
@@ -175,7 +178,7 @@ func TestBrowserLostResponse(t *testing.T) {
 	cs := httptest.NewServer(Catalog(catalog))
 	defer cs.Close()
 	t.Setenv("EXCHANGE_CATALOG_URL", cs.URL)
-	handler, err := Exchange(t.Context(), exchangeTestPool(t), []string{origin})
+	handler, err := exchangeapi.Exchange(t.Context(), exchangeTestPool(t), []string{origin})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,26 +2,35 @@
 
 ## Проверки GitHub Actions
 
-Файл `.github/workflows/ci.yml` запускается на **push в main**, включая merge,
-и вручную через Actions → CI → Run workflow. Push в dev и PR сами по себе
-его не запускают. Публикация образов разрешена только из main.
+Ветку задачи создавайте от `dev` и открывайте PR в `dev`. Когда изменения
+готовы к выпуску, открывайте PR из `dev` в `main`. Для слияния долгоживущей
+ветки `dev` в `main` используйте merge commit, чтобы Git сохранял общую историю.
 
-Job `repository` сравнивает checkout с последним успешным запуском этого workflow
-в main через GitHub API (`actions:read`). Поэтому изменения из отменённого или
-упавшего push также попадут в проверки. При отсутствии успешной базы, ошибке API,
-переписанной истории и ручном запуске выполняется полный набор. Фильтр учитывает
+На PR workflow сравнивает результат пробного слияния с коммитом целевой ветки
+этого события. Push в `dev` или `main` запускает CI повторно уже на коммите ветки.
+Для push job `repository` ищет последний успешный **push** этого workflow
+в той же ветке через GitHub API. Поэтому изменения из отменённого или
+упавшего push также попадут в проверки. При отсутствии подходящей базы, ошибке API,
+переписанной истории и ручном запуске (Actions → CI → Run workflow) выполняется полный набор. Фильтр учитывает
 все commits, удаления и оба пути rename; неизвестные файлы включают полный набор.
 Набор выбранных проверок виден в summary job `repository`.
 
+После первого запуска владелец включает для `dev` и `main` правила
+**Require a pull request before merging** и **Require status checks to pass**,
+выбирает `CI result` от GitHub Actions. Этот статус требует успеха `repository`
+и каждой выбранной проверки. При включении **Require branches to be up to date**
+GitHub потребует обновить PR при изменении целевой ветки.
+Образы для выпуска публикует job `images` только из `main`.
+
 | Изменения | Проверки и сборки |
 | --- | --- |
-| Любой push | История Git через gitleaks с redaction, shell syntax, тесты CI-фильтра |
+| Каждый запуск | История Git через gitleaks с redaction, shell syntax, тесты CI-фильтра |
 | Markdown, `.rumdl.toml` | Markdown lint |
 | `frontend/`, скрипты сборки витрины и обработки media | Frontend lint/typecheck/build, PostgreSQL integration и browser; без Go-образов |
 | `cmd/`, `internal/`, Go dependencies, миграции, bootstrap Aiven, прочие `scripts/` | Go test/race/lint, миграции и bootstrap; frontend lint/build, integration/browser; три Go-образа |
 | `deploy/terraform/` | Только Terraform fmt/init/validate и mock plans, без cloud credentials |
 | Dockerfile, Compose, `.devcontainer/`, `.dockerignore`, mise config/lock, `.github/`, `.env.example`, `.gitignore` | Полный набор и три Go-образа |
-| `docs/contracts/` | Проверки обоих компонентов, Markdown и оба образа |
+| `docs/contracts/` | Проверки обоих компонентов, Markdown и три Go-образа из main |
 | Неизвестные пути | Полный набор и три Go-образа |
 
 Job `checks` с PostgreSQL запускается только для изменений приложения.

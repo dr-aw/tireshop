@@ -1,15 +1,16 @@
-package httpapi
+package exchangeapi
 
 import (
 	"maps"
 	"testing"
 
+	"tireshop/internal/exchangecontract"
 	"tireshop/internal/exchangexlsx"
 )
 
 func TestCompareBookRestoresHiddenProductInWorkbook(t *testing.T) {
 	values := map[string]string{"Артикул": "01", "Название": "Шина", "Цена": "500", "Количество": "2"}
-	products := []exchangeProduct{
+	products := []exchangecontract.Product{
 		{ID: "hidden", Kind: "tyre", Values: values},
 		{ID: "hidden-absent", Kind: "tyre", Values: map[string]string{"Артикул": "02"}},
 		{ID: "visible-absent", Kind: "tyre", Available: true, Values: map[string]string{"Артикул": "03"}},
@@ -22,7 +23,7 @@ func TestCompareBookRestoresHiddenProductInWorkbook(t *testing.T) {
 	}
 	update, disable := draft.Rows[0], draft.Rows[1]
 	if action := draft.Actions[update.Key]; update.Status != "update" || action.Type != "update" || action.ID != "hidden" ||
-		len(update.Changes) != 1 || update.Changes[0] != (exchangeChange{"Доступность", "Отключён", "Доступен"}) {
+		len(update.Changes) != 1 || update.Changes[0] != (Change{"Доступность", "Отключён", "Доступен"}) {
 		t.Fatalf("unexpected reactivation: %+v, action %+v", update, action)
 	}
 	if disable.Status != "disable" || disable.Key != "visible-absent" {
@@ -35,23 +36,23 @@ func TestCompareBookRestoresHiddenProductInWorkbook(t *testing.T) {
 
 func TestCompareHTMLDescription(t *testing.T) {
 	for _, kind := range []string{"tyre", "wheel"} {
-		cols, specs := exchangeColumns(kind)
+		cols, specs := exchangecontract.Columns(kind)
 		for _, newBody := range []string{"<center><b>Текст</b></center>", ""} {
 			before := map[string]string{}
 			for _, col := range append(cols, specs...) {
-				before[col.header] = ""
+				before[col.Header] = ""
 			}
 			before["Артикул"], before["Название"], before["Описание"] = "TEST", "Test", "<h2>Текст</h2>"
 			for _, col := range cols {
-				if col.required && before[col.header] == "" {
-					before[col.header] = "1"
+				if col.Required && before[col.Header] == "" {
+					before[col.Header] = "1"
 				}
 			}
 			after := maps.Clone(before)
 			after["Описание"] = newBody
-			diff := compareBook(kind, []exchangexlsx.Row{{Number: 2, Values: after}}, []exchangeProduct{{Kind: kind, ID: "id", Available: true, Values: before}})
+			diff := compareBook(kind, []exchangexlsx.Row{{Number: 2, Values: after}}, []exchangecontract.Product{{Kind: kind, ID: "id", Available: true, Values: before}})
 			row := diff.Rows[0]
-			if row.Status != "update" || len(row.Changes) != 1 || row.Changes[0] != (exchangeChange{"Описание", before["Описание"], newBody}) || diff.Actions[row.Key].Values["Описание"] != newBody {
+			if row.Status != "update" || len(row.Changes) != 1 || row.Changes[0] != (Change{"Описание", before["Описание"], newBody}) || diff.Actions[row.Key].Values["Описание"] != newBody {
 				t.Fatalf("%s: %+v", kind, row)
 			}
 		}
@@ -64,7 +65,7 @@ func TestPriceOnlyWorkbook(t *testing.T) {
 		{Number: 2, Values: map[string]string{"Артикул": "001", "Цена": "200"}},
 		{Number: 3, Values: map[string]string{"Артикул": "002", "Цена": "200"}},
 	}
-	draft := compareBook("tyre", rows, []exchangeProduct{{ID: "id", Kind: "tyre", Available: true, Values: values}})
+	draft := compareBook("tyre", rows, []exchangecontract.Product{{ID: "id", Kind: "tyre", Available: true, Values: values}})
 	update := draft.Rows[0]
 	if update.Status != "update" || update.Name != "Шина" || len(update.Changes) != 1 || update.Changes[0].Field != "Цена" || draft.Actions[update.Key].Values["Описание"] != "Сохранить" || draft.Rows[1].Status != "error" {
 		t.Fatal(draft.Rows)

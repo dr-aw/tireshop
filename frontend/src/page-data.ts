@@ -71,11 +71,13 @@ export function isStore(path: string) {
   );
 }
 export function productSchema(p: Product, origin: string) {
+  const brand = p.details?.brand?.trim();
   return {
     "@context": "https://schema.org",
     "@type": "Product",
     name: p.name,
     description: materialText(p.details?.description || "") || p.name,
+    ...(brand ? { brand: { "@type": "Brand", name: brand } } : {}),
     sku: p.details?.sku || p.id,
     image: p.images?.map((i) => new URL(mediaURL(i.url), origin).href),
     offers: {

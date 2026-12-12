@@ -63,6 +63,19 @@ printf 'newline filename\n' > $'frontend/src/a\nb.css'
 git add .
 git commit -qm newline
 check newline HEAD^ "$front"
+# GitHub checks out the test merge for a PR. Target-only files must not
+# affect the job selection for that PR.
+git checkout -qb feature-pr
+printf 'feature\n' >> frontend/src/style.css
+git add frontend/src/style.css
+git commit -qm feature
+git checkout -qb target HEAD^
+printf 'target\n' >> deploy/terraform/main.tf
+git add deploy/terraform/main.tf
+git commit -qm target
+target_sha=$(git rev-parse HEAD)
+git merge -q --no-ff feature-pr -m 'Test PR merge'
+check pr-merge "$target_sha" "$front"
 git checkout -q --orphan unrelated
 git commit -qm unrelated --allow-empty
 check non-ancestor "$initial" "$all"

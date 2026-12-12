@@ -75,8 +75,10 @@ mise run test:browser
 
 ## Публикация
 
-GitHub Actions проверяет изменения в main и публикует образы API в GHCR
-с манифестом digest. Workflow Yandex сохраняет архив сборки витрины.
+Ветки задач создаются от `dev`. GitHub Actions проверяет PR в `dev`,
+затем релизный PR из `dev` в `main`. После слияния CI проверяет ветку.
+Из `main` CI публикует образы изменившегося backend в GHCR с манифестом digest.
+Workflow Yandex сохраняет архив сборки витрины.
 Порядок релиза — миграции Aiven, два API в Cloud Run, витрина в Yandex Object Storage за API Gateway.
 
 - [Редактор материалов, публикация статей и страниц](docs/guides/deployment.md#выпуск-редактора-материалов)

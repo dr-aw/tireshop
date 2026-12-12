@@ -45,6 +45,7 @@ try {
   const photographed = {
     ...product,
     id: "eeeeeeee-0000-4000-8000-000000000003",
+    details: { ...product.details, brand: " Demo Tyres " },
     images: [{ url: "/media/synthetic.webp" }],
   };
   await writeFile(
@@ -126,6 +127,7 @@ try {
       productHTML,
     )[1],
   );
+  assert.deepEqual(schema.brand, { "@type": "Brand", name: "Demo Tyres" });
   assert.equal(schema.image[0], mediaBase + "/media/synthetic.webp");
   const v4 = "/media/v4/TEST-1/" + "b".repeat(64) + "/";
   photographed.images = [{ url: v4 + "full.webp" }];

@@ -7,8 +7,21 @@
 Общие инструменты проекта задаются в `mise.toml`/`mise.lock`. Codex, Claude Code, T3 Code и Gemini CLI находятся
 только в `mise.agent.toml`/`mise.agent.lock`: сервис agent задаёт `MISE_ENV=agent`
 и устанавливает общий набор вместе с этим профилем. Dev и CI профиль agent
-не включают. Обновление agent-профиля выполняется
-в Linux через `mise -E agent lock codex npm:t3 npm:@google/gemini-cli npm:@anthropic-ai/claude-code`, обычный запуск — `mise install --locked`.
+не включают. После изменения версий в `mise.agent.toml` обновите lock-файл
+с профилем `agent`. Для этого подойдёт работающий dev-контейнер, даже если
+agent не запускается. Например, для обновления Codex и T3 выполните на хосте:
+
+```bash
+docker compose exec -T dev mise -E agent lock codex 'npm:t3'
+docker compose exec -T dev mise -E agent install --locked
+docker compose -f compose.yaml -f compose.agent.yaml up -d --no-deps --force-recreate --wait agent
+```
+
+Добавьте в коммит `mise.agent.toml`, `mise.agent.lock` и изменения в
+`.mise/locks/mise.agent/`, если mise сгенерировал файлы для npm-пакетов.
+Agent читает эти файлы из смонтированного `/workspace` и выполняет
+`mise install --locked` при старте. Если вместе с версиями менялись Dockerfile
+или bootstrap, добавьте `--build` к команде `up`.
 
 Команды Docker выполнять в терминале **macOS**, из корня проекта.
 Runtime должен работать, активный Docker context — `lighter`.
@@ -49,12 +62,34 @@ mise exec -- codex
 После bootstrap контейнер запускает сервер T3 Code. Healthcheck проверяет HTTP
 на loopback внутри agent. При сбое запуска проверить логи Compose.
 
-Для провайдера Codex с `env_key = "MY_CLI_LLM_PROXY_API_KEY"` bootstrap читает
-ключ из Compose secret и передаёт его в окружение T3 и запущенного им Codex.
-Путь к файлу на хосте задаёт `MY_CLI_LLM_PROXY_API_KEY_PATH` в Compose.
-После изменения bootstrap пересоберите и пересоздайте agent командой
-`docker compose -f compose.yaml -f compose.agent.yaml up -d --build agent`.
-Затем отправьте сообщение в T3, чтобы проверить запрос через прокси.
+### Отдельный Codex через прокси
+
+На хосте положите базовый URL Responses API в `../tireshop-secrets/proxy_url`
+и ключ в `../tireshop-secrets/proxy_api_key`. В URL указывайте базу API
+(например, `https://proxy.example.com/v1`), без конечного `/responses`.
+Пути можно переопределить переменными Compose `MY_CLI_LLM_PROXY_URL_PATH` и
+`MY_CLI_LLM_PROXY_API_KEY_PATH`. Файлы должны быть доступны на чтение
+пользователю контейнера.
+
+При каждом старте bootstrap обновляет `/home/vscode/.codex_proxy/config.toml`
+из двух Compose secrets. Конфиг содержит ключ, имеет права 600 и хранится
+в отдельном томе. При смене URL или ключа обновите исходные файлы на хосте
+и пересоздайте `agent`.
+
+После первого добавления этой настройки или изменения bootstrap пересоберите
+и пересоздайте `agent` на хосте.
+
+```bash
+docker compose -f compose.yaml -f compose.agent.yaml up -d --build --wait agent
+```
+
+В T3 откройте **Settings → Providers**, выберите окружение контейнера и
+добавьте экземпляр через **Add provider → Codex → Configure manually**.
+Задайте имя `Codex — Proxy` и **CODEX_HOME path** `/home/vscode/.codex_proxy`.
+Оставьте **Shadow home path** и **Launch arguments** пустыми. Для подписки
+ChatGPT используйте отдельный экземпляр Codex с обычным входом и каталогом
+`/home/vscode/.codex`. Откройте новый тред, выберите прокси в селекторе модели
+и отправьте проверочное сообщение.
 
 ### Подключение телефона и Gemini CLI
 
@@ -176,9 +211,11 @@ GitHub noreply), а коммиты должны попасть в default branch
 | XLSX/HTML/фото | `/workspace/.local`, read-only в agent |
 | Установленные инструменты mise | Volume `agent_tools` → `/home/vscode/.local/share/mise` |
 | Настройки, сессии и файловая авторизация Codex | Volume `agent_codex` → `/home/vscode/.codex`, права 700 |
+| Конфиг и сессии Codex через прокси | Volume `agent_codex_proxy` → `/home/vscode/.codex_proxy`, права 700 |
 | Состояние T3 Code, история и привязка T3 Connect | Volume `agent_t3` → `/home/vscode/.t3`, права 700 |
 | Настройки, история и файловая авторизация Gemini | Volume `agent_gemini` → `/home/vscode/.gemini`, права 700 |
 | Настройки, история и файловая авторизация Claude Code | Volume `agent_claude` → `/home/vscode/.claude`, права 700 |
+| Настройки Tokscale и `device.json` | Volume `agent_tokscale` → `/home/vscode/.config/tokscale`, права 700 |
 | PostgreSQL | Существующий volume `postgres_data` |
 | Локальный пароль БД | Файл вне проекта `../tireshop-secrets/postgres_password` |
 
@@ -186,6 +223,26 @@ Compose добавляет к именам volumes имя проекта (обы
 Путь home с Mac не монтируется. Старые настройки/авторизация из `dev` не
 копируются: первый вход в agent выполняется отдельно. Процессы пользователя
 vscode внутри agent имеют доступ к его состоянию CLI, включая credentials.
+
+Если Tokscale уже отправлял данные из контейнера без `agent_tokscale`,
+соберите образ и перенесите `device.json` до первого пересоздания agent.
+Так Tokscale продолжит обновлять существующее устройство.
+
+```bash
+docker compose -f compose.yaml -f compose.agent.yaml build agent
+docker compose -f compose.yaml -f compose.agent.yaml exec -T agent \
+  cat /home/vscode/.config/tokscale/device.json \
+  | docker compose -f compose.yaml -f compose.agent.yaml run --rm --no-deps -T \
+    --entrypoint sh agent -ec '
+      device_json=$(jq -es "select(length == 1) | .[0] | select(.id | strings | length > 0)")
+      umask 077
+      set -C
+      printf "%s\n" "$device_json" > "$TOKSCALE_CONFIG_DIR/device.json"
+    '
+```
+
+Для нового agent Tokscale создаст `device.json` при первой отправке. Уберите
+`TOKSCALE_DEVICE_ID` из команды отправки, чтобы Tokscale читал ID из тома.
 
 Обычный restart и пересоздание agent сохраняют volumes:
 
@@ -237,9 +294,8 @@ RAM и процессов, без sudo-разрешения vscode и без Doc
 это не влияет на read-only mount исходников. Производные данные сохранять
 в другом каталоге, например `artifacts/`; приватные отчёты не добавлять в Git.
 
-Обновление инструментов выполняется намеренно через mise внутри Linux,
-с review изменений `mise.toml`/`mise.lock`. Для применения нового lockfile
-перезапустить agent. Если изменён Dockerfile/bootstrap, повторить `up -d --build agent`.
+Порядок обновления инструментов описан в разделе
+[«Запуск агентного окружения»](#запуск-агентного-окружения).
 
 ## Проверка сохранности локальной PostgreSQL
 
