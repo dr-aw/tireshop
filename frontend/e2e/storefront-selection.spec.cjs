@@ -167,7 +167,7 @@ test("storefront keeps price and stock, removes old fields without changing admi
     ).toBeVisible();
     await expect(
       filters.getByLabel("Только в наличии", { exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(filters.getByRole("combobox")).toHaveCount(
       kind === "wheel" ? 3 : 0,
     );

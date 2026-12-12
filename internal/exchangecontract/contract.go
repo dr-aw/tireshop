@@ -19,6 +19,15 @@ type Product struct {
 	Values    map[string]string `json:"values"`
 }
 
+func HasStock(kind string, values map[string]string) bool {
+	header := "Количество"
+	if kind == "wheel" {
+		header = "Количество комплектов"
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(values[header]), 10, 64)
+	return err == nil && n > 0
+}
+
 type Command struct {
 	ID       string           `json:"id"`
 	Kind     string           `json:"kind"`

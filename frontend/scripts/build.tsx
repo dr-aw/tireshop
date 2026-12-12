@@ -66,6 +66,7 @@ async function snapshot() {
         ...emptyDetails(),
         kind: i % 2 ? "wheel" : "tyre",
         sku: `DEMO-${i + 1}`,
+        ...(i === 0 ? { size: "385/65R22.5", rim_diameter: 22.5 } : {}),
         description: "Синтетические данные для проверки сборки.",
       },
       images: [],
@@ -182,7 +183,11 @@ async function page(
           ? data.path.slice(1) + ".html"
           : data.path.slice(1) + "index.html";
   const canonical = new URL(data.path, origin).href;
-  if (!noindex) urls.push(canonical);
+  if (
+    !noindex &&
+    !(data.path.startsWith("/products/") && data.products[0].stock === 0)
+  )
+    urls.push(canonical);
   if (!changed(dest, JSON.stringify([data, title, description, noindex])))
     return;
   const markup = renderToString(

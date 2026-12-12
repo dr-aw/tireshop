@@ -1091,3 +1091,19 @@ body:has(.administrator) {
   justify-content: center;
   gap: 8px;
 }
+.admin-quick {
+  gap: 6px;
+}
+.administrator .admin-quick button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 42px;
+  padding: 6px 10px;
+}
+.admin-quick span {
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask-size: contain;
+}

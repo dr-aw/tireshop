@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tireshop/internal/catalogdata"
@@ -203,7 +204,12 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 			storefront.RequestPublication(r.Context())
 			return true
 		}
+		const quantityRequired = "Чтобы опубликовать товар, укажите количество больше нуля"
 		if r.Method == "POST" {
+			if *p.Available && *p.Stock == 0 {
+				httpcommon.Fail(w, 422, "validation_error", quantityRequired)
+				return
+			}
 			// The client supplies a UUID, so a retry cannot create another product.
 			if !httpcommon.ValidUUID(p.ID) {
 				httpcommon.Fail(w, 422, "validation_error", "Нужен идентификатор товара")
@@ -229,6 +235,22 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 		if !httpcommon.ValidUUID(id) || p.Version < 1 {
 			httpcommon.Fail(w, 422, "validation_error", "Проверьте идентификатор и версию")
 			return
+		}
+		if *p.Available && *p.Stock == 0 {
+			var shown bool
+			err := tx.QueryRow(r.Context(), "SELECT is_available FROM catalog.products WHERE product_id=$1::uuid AND version=$2 FOR UPDATE", id, p.Version).Scan(&shown)
+			if errors.Is(err, pgx.ErrNoRows) {
+				httpdberror.Write(w, postgres.ErrVersion)
+				return
+			}
+			if err != nil {
+				httpdberror.Write(w, err)
+				return
+			}
+			if !shown {
+				httpcommon.Fail(w, 422, "validation_error", quantityRequired)
+				return
+			}
 		}
 		var units any
 		if p.Details != nil {

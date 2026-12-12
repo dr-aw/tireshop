@@ -76,18 +76,20 @@ func TestCatalogFiltering(t *testing.T) {
 		return data.Items
 	}
 	q := "q=" + url.QueryEscape(prefix)
-	first := list(q+"&kind=tyre&sort=unit_price_rub&limit=24", false, 29, 24)
-	second := list(q+"&kind=tyre&sort=unit_price_rub&limit=24&offset=24", false, 29, 5)
-	if first[23].UnitPriceRub != 123 || second[0].UnitPriceRub != 124 {
+	first := list(q+"&kind=tyre&sort=unit_price_rub&limit=24", false, 28, 24)
+	second := list(q+"&kind=tyre&sort=unit_price_rub&limit=24&offset=24", false, 28, 4)
+	if first[23].UnitPriceRub != 124 || second[0].UnitPriceRub != 125 {
 		t.Fatal("unstable pagination")
 	}
-	list(q+"&kind=tyre&sort=unit_price_rub&offset=100", false, 29, 0)
+	list(q+"&kind=tyre&sort=unit_price_rub&offset=100", false, 28, 0)
 	list(q+"&kind=tyre&brand=Filter+brand&size=295%2F80R22.5&production_year=2022&rim_diameter=22.5&tyre_width=295+mm&aspect_ratio=80&tread_min=70&tread_max=80&price_min=100&price_max=105&in_stock=true", false, 5, 5)
 	list(q+"&kind=wheel&pcd=6x222.25&wheel_offset=-118.5", false, 1, 1)
 	list(q+"&brand=missing", false, 0, 0)
 	list("q=FILTER-28", false, 1, 1)
 	list(q+"&visibility=hidden&stock_max=0", true, 1, 1)
 	list(q+"&kind=wheel", true, 2, 2)
+	list(q+"&without_photo=true&stock_max=0", true, 2, 2)
+	get("/api/products?without_photo=true", false, 400)
 	get("/api/admin/products/filters", false, 401)
 	get("/api/products?visibility=hidden", false, 400)
 	get("/api/products?sort=name%3BDROP", false, 400)

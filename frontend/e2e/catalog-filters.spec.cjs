@@ -9,12 +9,16 @@ test("catalog filters paginate on the server, restore URL history and keep the c
   await expect(
     allFilters.getByLabel("Цена, ₽: от", { exact: true }),
   ).toBeVisible();
-  await expect(allFilters.getByLabel("Только в наличии")).toBeVisible();
+  await expect(allFilters.getByLabel("Только в наличии")).toHaveCount(0);
   await page.goto(
     "/?kind=tyre&q=Browser+filter+tyre&brand=obsolete&condition=obsolete&sort=unit_price_rub#catalog",
   );
   await expect(page.locator(".product")).toHaveCount(24);
   await expect(page.locator(".results-heading")).toContainText("30");
+  await expect(page.locator(".catalog-specs dd a").first()).toHaveAttribute(
+    "href",
+    "/?kind=tyre&tyre_size=315%2F70R22.5&diameter=22.5",
+  );
   await expect(
     page
       .locator(".catalog-filter-panel")
@@ -93,6 +97,9 @@ test("catalog filters paginate on the server, restore URL history and keep the c
   await expect(
     filters.getByRole("button", { name: "Применить", exact: true }),
   ).toBeVisible();
+  await expect(
+    filters.getByLabel("Вылет ET, мм", { exact: true }),
+  ).toBeEnabled();
   const diameterBox = await filters
     .getByLabel("Вылет ET, мм", { exact: true })
     .boundingBox();
@@ -140,6 +147,7 @@ test("administrator filters the same catalog through the protected endpoint", as
     .click();
   await page.getByRole("button", { name: "Шины", exact: true }).click();
   const filters = page.locator(".admin-filter-panel");
+  await filters.locator("summary").click();
   await expect(filters.getByLabel("Состояние", { exact: true })).toHaveCount(0);
   await filters
     .getByLabel("Производитель", { exact: true })
@@ -180,6 +188,7 @@ test("typed editor derives tyre dimensions and clears them when changing kind", 
     .click();
   await page.getByRole("button", { name: "Шины", exact: true }).click();
   const filters = page.locator(".admin-filter-panel");
+  await filters.locator("summary").click();
   await filters
     .getByLabel("Поиск", { exact: true })
     .fill("Browser filter tyre 29");

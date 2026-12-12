@@ -142,7 +142,7 @@ func TestBrowserLostResponse(t *testing.T) {
 	}
 	catalog, requests := apiPools(t)
 	const id = "00000000-0000-4000-8000-000000000000"
-	if _, err := catalog.Exec(t.Context(), `INSERT INTO catalog.products(product_id,name,unit_price_rub) VALUES ($1,'Browser synthetic tyre',18000)`, id); err != nil {
+	if _, err := catalog.Exec(t.Context(), `INSERT INTO catalog.products(product_id,name,unit_price_rub,stock) VALUES ($1,'Browser synthetic tyre',18000,8),('00000000-0000-4000-8000-000000000092','Browser archived tyre',100,0)`, id); err != nil {
 		t.Fatal(err)
 	}
 	const origin = "http://127.0.0.1:5174"

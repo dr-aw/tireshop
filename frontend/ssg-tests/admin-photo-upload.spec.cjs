@@ -193,6 +193,8 @@ test("creates a product before uploading its selected photo", async ({
   await page.getByRole("button", { name: "Каталог и остатки" }).click();
   await page.getByRole("button", { name: "Добавить товар" }).click();
   await page.getByLabel("Название", { exact: true }).fill("Диск");
+  await expect(page.getByText(/Чтобы опубликовать товар/)).toBeVisible();
+  await page.getByLabel("Текущий остаток, шт.").fill("1");
   await page.locator("input[type=file]").setInputFiles(files[0]);
   expect(writes).toEqual([]);
   await page.getByRole("button", { name: "Сохранить товар" }).click();

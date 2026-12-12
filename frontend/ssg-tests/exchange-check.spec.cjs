@@ -80,7 +80,9 @@ for (const width of [360, 1280]) {
     });
     await page.goto("/administrator");
     await page.getByRole("button", { name: "Обмен XLSX" }).click();
-    await page.getByRole("button", { name: "Скачать весь каталог" }).click();
+    await page
+      .getByRole("button", { name: "Скачать товары в продаже" })
+      .click();
     await expect(
       page.getByRole("link", { name: "Скачать шины (.xlsx)" }),
     ).toHaveAttribute("href", /tyre.xlsx$/);

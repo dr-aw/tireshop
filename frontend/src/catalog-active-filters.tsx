@@ -25,8 +25,6 @@ export function CatalogActiveFilters({
   const active = fields.flatMap(([key, label]) =>
     values[key] ? [{ key, label: `${label}: ${values[key]}` }] : [],
   );
-  if (values.in_stock === "true")
-    active.push({ key: "in_stock", label: "Только в наличии" });
   if (!active.length) return null;
 
   function remove(key: string) {
@@ -35,8 +33,7 @@ export function CatalogActiveFilters({
       return;
     }
     const next = { ...values };
-    if (key === "in_stock") next.in_stock = "false";
-    else delete next[key];
+    delete next[key];
     apply(next);
   }
 

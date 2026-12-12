@@ -59,11 +59,11 @@ func TestStorefrontSelection(t *testing.T) {
 		return r
 	}
 	canonical := selectOptions("kind=tyre&diameter=17.5")
-	if len(canonical.Diameters) != 2 || len(canonical.Radii) != 2 || len(canonical.Sizes) != 2 {
+	if len(canonical.Diameters) != 2 || len(canonical.Radii) != 2 || len(canonical.Sizes) != 1 {
 		t.Fatal(canonical)
 	}
 	r := selectOptions("kind=tyre&radius=17.5&tyre_size=195%2F70R17.5")
-	if len(r.Radii) != 2 || r.Radii[0].Value != "16" || r.Radii[1].UnitCount != "8" || r.Radii[1].ProductCount != 3 || len(r.Sizes) != 2 || r.Sizes[0].Value != "195/70R17.5" || r.Sizes[0].UnitCount != "8" || r.Sizes[1].UnitCount != "0" {
+	if len(r.Radii) != 2 || r.Radii[0].Value != "16" || r.Radii[1].UnitCount != "8" || r.Radii[1].ProductCount != 2 || len(r.Sizes) != 1 || r.Sizes[0].Value != "195/70R17.5" || r.Sizes[0].UnitCount != "8" {
 		t.Fatalf("wrong aggregation: %+v", r)
 	}
 	if r := selectOptions("kind=tyre"); len(r.Sizes) != 0 {
