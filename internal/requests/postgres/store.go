@@ -48,31 +48,12 @@ func (s *Store) Create(ctx context.Context, key string, input Submission) (Resul
 		_ = tx.Rollback(cleanupCtx)
 	}()
 
-	insert, err := tx.Exec(ctx, `
-		INSERT INTO requests.request_submissions (idempotency_key, payload_hash)
-		VALUES ($1::uuid, $2) ON CONFLICT (idempotency_key) DO NOTHING`, key, fingerprint[:])
+	replay, err := claimSubmission(ctx, tx, key, fingerprint)
 	if err != nil {
-		return Result{}, fmt.Errorf("claim submission key: %w", err)
+		return Result{}, err
 	}
-	if insert.RowsAffected() == 0 {
-		// ON CONFLICT waits for the competing transaction. At READ COMMITTED this
-		// next statement gets a new snapshot and sees its completed result.
-		var storedHash, response []byte
-		if err := tx.QueryRow(ctx, `SELECT payload_hash, response FROM requests.request_submissions
-			WHERE idempotency_key = $1::uuid`, key).Scan(&storedHash, &response); err != nil {
-			return Result{}, fmt.Errorf("read submission result: %w", err)
-		}
-		if !bytes.Equal(storedHash, fingerprint[:]) {
-			return Result{}, ErrIdempotencyConflict
-		}
-		if len(response) == 0 {
-			return Result{}, ErrIncompleteResult
-		}
-		var result Result
-		if err := json.Unmarshal(response, &result); err != nil {
-			return Result{}, fmt.Errorf("decode submission result: %w", err)
-		}
-		return result, nil
+	if replay != nil {
+		return *replay, nil
 	}
 
 	products, err := loadProducts(ctx, tx, input.Items)
@@ -98,6 +79,41 @@ func (s *Store) Create(ctx context.Context, key string, input Submission) (Resul
 		return Result{}, quoteErr
 	}
 
+	return commitSubmission(ctx, tx, key, result)
+}
+
+func claimSubmission(ctx context.Context, tx pgx.Tx, key string, fingerprint [32]byte) (*Result, error) {
+	insert, err := tx.Exec(ctx, `
+		INSERT INTO requests.request_submissions (idempotency_key, payload_hash)
+		VALUES ($1::uuid, $2) ON CONFLICT (idempotency_key) DO NOTHING`, key, fingerprint[:])
+	if err != nil {
+		return nil, fmt.Errorf("claim submission key: %w", err)
+	}
+	if insert.RowsAffected() == 0 {
+		// ON CONFLICT waits for the competing transaction. At READ COMMITTED this
+		// next statement gets a new snapshot and sees its completed result.
+		var storedHash, response []byte
+		if err := tx.QueryRow(ctx, `SELECT payload_hash, response FROM requests.request_submissions
+			WHERE idempotency_key = $1::uuid`, key).Scan(&storedHash, &response); err != nil {
+			return nil, fmt.Errorf("read submission result: %w", err)
+		}
+		if !bytes.Equal(storedHash, fingerprint[:]) {
+			return nil, ErrIdempotencyConflict
+		}
+		if len(response) == 0 {
+			return nil, ErrIncompleteResult
+		}
+		var result Result
+		if err := json.Unmarshal(response, &result); err != nil {
+			return nil, fmt.Errorf("decode submission result: %w", err)
+		}
+		return &result, nil
+	}
+
+	return nil, nil
+}
+
+func commitSubmission(ctx context.Context, tx pgx.Tx, key string, result Result) (Result, error) {
 	response, err := json.Marshal(result)
 	if err != nil {
 		return Result{}, err
@@ -147,13 +163,17 @@ func insertRequest(ctx context.Context, tx pgx.Tx, input Submission, quote reque
 		input.CustomerName, input.Phone, input.Comment, quote.TotalRub).Scan(&id); err != nil {
 		return "", fmt.Errorf("insert request: %w", err)
 	}
+	return id, insertItems(ctx, tx, id, quote)
+}
+
+func insertItems(ctx context.Context, tx pgx.Tx, id string, quote requests.Quote) error {
 	for _, item := range quote.Items {
 		if _, err := tx.Exec(ctx, `INSERT INTO requests.request_items
 			(request_id, product_id, name, quantity, unit_price_rub, total_rub, unit_label)
 			VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6,$7)`,
 			id, item.ProductID, item.Name, item.Quantity, item.UnitPriceRub, item.TotalRub, item.UnitLabel); err != nil {
-			return "", fmt.Errorf("insert request item: %w", err)
+			return fmt.Errorf("insert request item: %w", err)
 		}
 	}
-	return id, nil
+	return nil
 }

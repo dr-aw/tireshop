@@ -8,8 +8,18 @@ for (const role of ["operator", "viewer"]) {
         colorScheme: role === "viewer" ? "dark" : "light",
       });
       await page.setViewportSize({ width: 320, height: 720 });
+      let checks = 0;
       await page.route("**/api/admin/**", (route) => {
         const path = new URL(route.request().url()).pathname;
+        if (path.endsWith("/ready")) {
+          checks++;
+          if (checks > 3) return route.fulfill({ json: { status: "ready" } });
+          if (path.includes("/exchange/"))
+            return route.fulfill({ status: 503 });
+          if (path.includes("/products/"))
+            return route.fulfill({ body: "<html></html>" });
+          return route.fulfill({ json: { status: "ready" } });
+        }
         if (path.endsWith("products"))
           return route.fulfill({
             json: {
@@ -35,8 +45,25 @@ for (const role of ["operator", "viewer"]) {
       });
       await page.goto("/administrator");
       const button = (name) => page.getByRole("button", { name, exact: true });
+      await expect(button("Новая продажа")).toHaveCount(
+        role === "operator" ? 1 : 0,
+      );
+      await expect(button("Финансы")).toHaveCount(role === "viewer" ? 0 : 1);
       await button("Каталог и остатки").click();
       await expect(button("Добавить товар")).toHaveCount(0);
+      await expect(button("Продать")).toHaveCount(role === "operator" ? 1 : 0);
+      if (role === "operator") {
+        await button("Продать").click();
+        const dialog = page.getByRole("dialog");
+        await expect(dialog).toContainText("Test product");
+        await expect(dialog.getByLabel("Количество")).toHaveValue("1");
+        await expect(button("Продать и списать")).toBeEnabled();
+        expect(
+          await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth),
+        ).toBe(true);
+        await page.keyboard.press("Escape");
+        await expect(dialog).toHaveCount(0);
+      }
       await button("Открыть").click();
       await expect(
         page.getByRole("heading", { name: "Просмотр товара" }),
@@ -62,7 +89,32 @@ for (const role of ["operator", "viewer"]) {
         await expect(page.locator('input[type="file"]')).toHaveCount(0);
         await expect(page.locator(".exchange-panel button")).toBeVisible();
       }
+      expect(checks).toBe(0);
+      await page.clock.install();
+      await page.clock.pauseAt(new Date(Date.now() + 1000));
       await button("Настройки").click();
+      const services = page.getByRole("list", { name: "Доступность сервисов" });
+      await expect(services).toContainText("HTTP 503");
+      await expect(services).toContainText("Неверный ответ");
+      await expect(services.getByRole("img", { name: "Доступен" })).toHaveCount(
+        1,
+      );
+      expect(
+        await services.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await page.clock.fastForward(5999);
+      expect(checks).toBe(3);
+      await page.clock.fastForward(1);
+      await expect(services.getByRole("img", { name: "Доступен" })).toHaveCount(
+        3,
+      );
+      await button("Закрыть настройки").click();
+      await expect(services).toHaveCount(0);
+      await page.clock.fastForward(12000);
+      expect(checks).toBe(6);
+      await page.clock.resume();
+      await button("Настройки").click();
+      await expect.poll(() => checks).toBe(9);
       await expect(button("Управление ролями и пользователями")).toHaveCount(0);
       await expect(button("Просмотреть роли")).toHaveCount(0);
       await button("Сменить пароль").click();
@@ -167,6 +219,9 @@ test("staff table fits a phone and allows repeated characters in a new password"
       "100",
       "111",
       "110",
+      "110",
+      "110",
+      "100",
       "110",
       "100",
       "100",

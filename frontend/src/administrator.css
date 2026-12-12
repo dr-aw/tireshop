@@ -1170,6 +1170,38 @@ body:has(.administrator) {
 .account-dialog p {
   margin: 0;
 }
+.service-checks {
+  display: grid;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line, #d9dce2);
+  color: var(--muted, #596273);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.service-checks li {
+  display: grid;
+  grid-template-columns: 7px auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.service-checks [role="img"] {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.service-checks .ready {
+  color: var(--theme-success, #13723a);
+}
+.service-checks .failed,
+.service-checks .failed + span {
+  color: var(--theme-danger, #b31c29);
+}
+.service-checks span:last-child {
+  text-align: right;
+}
 .account-dialog [role="alert"] {
   color: var(--theme-danger, #b31c29);
 }
@@ -1326,5 +1358,95 @@ body:has(.administrator) {
   .administrator .role-table :is(th, td) {
     font-size: 13px;
     padding: 7px 3px;
+  }
+}
+
+.administrator button.sell,
+:root[data-theme="dark"] .administrator button.sell {
+  color: white;
+  background: #137547;
+  border-color: #137547;
+}
+.administrator button.sell:enabled:hover {
+  background: #095833;
+}
+.sale-dialog {
+  color: inherit;
+  width: min(560px, 96vw);
+  max-height: 92dvh;
+  padding: clamp(14px, 4vw, 26px);
+  overflow-wrap: anywhere;
+}
+.sale-dialog::backdrop {
+  background: rgb(10 18 30 / 55%);
+}
+.administrator .sale-dialog fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 14px;
+}
+.sale-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  gap: 10px;
+}
+.sale-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sale-line {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #9996;
+  padding-top: 12px;
+}
+.sale-results {
+  max-height: min(28dvh, 250px);
+  overflow: auto;
+}
+.sale-results button {
+  text-align: left;
+  width: 100%;
+  margin-top: 5px;
+}
+
+.admin-requests-table tbody tr.sales-day {
+  display: table-row;
+  padding: 0;
+}
+.administrator .admin-requests-table .sales-day th {
+  padding: 5px 16px;
+  text-align: left;
+  background: #f1f5f4;
+}
+.sales-day th div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 24px;
+}
+.sales-day span {
+  font-weight: 400;
+}
+.sales-day strong {
+  color: #087441;
+  white-space: nowrap;
+}
+:root[data-theme="dark"] .administrator .sales-day th {
+  background: #20332f;
+}
+:root[data-theme="dark"] .sales-day strong {
+  color: #70e4aa;
+}
+@media (max-width: 700px) {
+  .admin-requests-table tbody tr.sales-day,
+  .admin-requests-table .sales-day th {
+    display: block;
   }
 }

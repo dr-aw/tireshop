@@ -266,7 +266,10 @@ VALUES ($1,0,'a','a','/media/a.webp',10,10), ($1,1,'b','b','/media/b.webp',10,10
 	edit.Status = domain.Delivered
 	call("PUT", rs.URL+"/api/admin/requests/"+order, edit, true, 422) // frozen composition
 	edit.Items = nil
-	call("PUT", rs.URL+"/api/admin/requests/"+order, edit, true, 200)
+	completed := call("PUT", rs.URL+"/api/admin/requests/"+order, edit, true, 200)
+	if err := json.Unmarshal(completed, &detail.Request); err != nil || detail.Request.SoldAt == nil || detail.Request.Channel != "site" {
+		t.Fatalf("missing website sale time: %v", err)
+	}
 	edit.Version = 3
 	edit.Status = domain.Cancelled
 	edit.Comment = " "

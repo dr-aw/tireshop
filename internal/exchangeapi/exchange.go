@@ -72,7 +72,7 @@ func Exchange(ctx context.Context, pool *pgxpool.Pool, origins []string) (http.H
 		s.session = "http://127.0.0.1:8082/api/admin/session"
 	}
 	mux := http.NewServeMux()
-	httpcommon.Health(mux, pool)
+	httpcommon.Health(mux, pool, exchangePrefix+"/ready")
 	mux.HandleFunc("POST "+exchangePrefix+"/imports", s.protect(s.upload))
 	mux.HandleFunc("GET "+exchangePrefix+"/imports", s.protect(s.latest))
 	mux.HandleFunc("GET "+exchangePrefix+"/imports/{id}", s.protect(s.preview))

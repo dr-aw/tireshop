@@ -182,7 +182,7 @@ test("typed editor derives tyre dimensions and clears them when changing kind", 
     .getByLabel("Пароль", { exact: true })
     .fill("synthetic-test-password");
   await page.getByRole("button", { name: "Войти", exact: true }).click();
-  await page.getByRole("heading", { name: "Заявки покупателей" }).waitFor();
+  await page.getByRole("heading", { name: "Продажи" }).waitFor();
   await page
     .getByRole("button", { name: "Каталог и остатки", exact: true })
     .click();
