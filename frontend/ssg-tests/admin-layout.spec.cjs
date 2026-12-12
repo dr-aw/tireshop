@@ -76,8 +76,27 @@ for (const width of [320, 390, 1280]) {
     );
     await page.getByRole("button", { name: "Закрыть", exact: true }).click();
     const filters = page.locator(".admin-filter-panel");
-    await expect(filters).toHaveJSProperty("open", width > 640);
-    if (width <= 640) await filters.locator("summary").click();
+    await expect(filters).toHaveJSProperty("open", false);
+    const quick = page.getByRole("group", { name: "Быстрые фильтры" });
+    await expect(quick.getByRole("button")).toHaveCount(5);
+    await expect(
+      quick.getByRole("button", { name: "В продаже" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    for (const [name, key, value] of [
+      ["Архив", "stock_max", "0"],
+      ["Без фото", "without_photo", "true"],
+      ["Скрытые", "visibility", "hidden"],
+    ]) {
+      const button = quick.getByRole("button", { name });
+      const sent = page.waitForRequest(
+        (r) => new URL(r.url()).searchParams.get(key) === value,
+      );
+      await button.click();
+      await sent;
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      await expect(filters).toHaveJSProperty("open", false);
+    }
+    await filters.locator("summary").click();
     await expect(
       filters.getByRole("button", { name: "Применить" }),
     ).toBeVisible();

@@ -190,6 +190,20 @@ func TestAdministratorHTTP(t *testing.T) {
 	for _, filter := range []string{"status=", "status=created&status=unknown"} {
 		call("GET", rs.URL+"/api/admin/requests?"+filter, nil, false, 400)
 	}
+	zero, unitPrice, shown := int64(0), int64(10), true
+	archive := adminProduct{ID: "de000000-1111-4000-8000-000000000123", Name: "Archive fixture", Stock: &zero, Available: &shown, UnitPriceRub: &unitPrice}
+	productsURL := cs.URL + "/api/admin/products"
+	call("POST", productsURL, archive, true, 422)
+	shown = false
+	call("POST", productsURL, archive, true, 201)
+	archive.Version = 1
+	shown = true
+	call("PUT", productsURL+"/"+archive.ID, archive, true, 422)
+	zero = 2
+	call("PUT", productsURL+"/"+archive.ID, archive, true, 200)
+	zero = 0
+	archive.Version++
+	call("PUT", productsURL+"/"+archive.ID, archive, true, 200)
 	var p adminProduct
 	price, stock, available := int64(150), int64(9), true
 	p = adminProduct{ID: id, Name: "Renamed tyre", UnitPriceRub: &price, Stock: &stock, Available: &available, Version: 1}

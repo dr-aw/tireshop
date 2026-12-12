@@ -304,6 +304,7 @@ test("administrator edits stock and request, dispatches once and retains history
   await page.getByLabel("Текущий остаток, шт.").fill("4");
   await page.getByRole("button", { name: "Сохранить товар" }).click();
   await page.getByRole("button", { name: "Шины", exact: true }).click();
+  await page.locator(".admin-filter-panel summary").click();
   await page
     .locator(".admin-filter-panel")
     .getByLabel("Поиск", { exact: true })
@@ -320,7 +321,8 @@ test("administrator edits stock and request, dispatches once and retains history
   await page.getByRole("button", { name: "Сохранить товар" }).click();
   await expect(added).toHaveCount(0);
   const filters = page.locator(".admin-filter-panel");
-  await filters.getByLabel("Показать скрытые товары").check();
+  await filters.locator("summary").click();
+  await filters.getByLabel("Видимость").selectOption("");
   await filters.getByRole("button", { name: "Применить", exact: true }).click();
   await expect(added).toHaveClass(/admin-hidden-product/);
   await expect(added.locator("td").first()).toHaveCSS(
@@ -368,6 +370,7 @@ test("administrator edits stock and request, dispatches once and retains history
   await expect(
     page.getByRole("columnheader").filter({ hasText: "Цена за единицу" }),
   ).toHaveAttribute("aria-sort", "ascending");
+  await page.getByRole("button", { name: "Архив", exact: true }).click();
   const zero = page.locator("tr.admin-zero-stock").first();
   await expect(zero.locator('td[data-column="stock"]')).toHaveText("0");
   await expect(zero.locator("td").first()).toHaveCSS(

@@ -20,27 +20,28 @@ test("HTML contains crawlable catalog and real error status without JS", async (
   expect(sitemap).toContain("/products/");
   await context.close();
 });
-test("stock filter defaults on and restores the explicit opt-out", async ({
+test("sold page links to the size and stays out of the sitemap", async ({
+  request,
   page,
 }) => {
-  const requests = [];
-  await page.route(/\/api\/products\?/, (route) => {
-    requests.push(new URL(route.request().url()).searchParams.get("in_stock"));
-    return route.fulfill({ json: { items: [], total: 0 } });
-  });
-  await page.goto("/");
-  const stock = page.getByRole("checkbox", { name: "Только в наличии" });
-  await expect(stock).toBeChecked();
-  await expect.poll(() => requests.at(-1)).toBe("true");
-  await stock.uncheck();
-  await page.getByRole("button", { name: "Применить", exact: true }).click();
-  await expect(page).toHaveURL(/in_stock=false/);
-  await expect.poll(() => requests.at(-1)).toBeNull();
-  await page.reload();
-  await expect(stock).not.toBeChecked();
-  await page.getByRole("button", { name: "Сбросить фильтры" }).click();
-  await expect(stock).toBeChecked();
-  await expect.poll(() => requests.at(-1)).toBe("true");
+  const path = "/products/10000000-0000-4000-8000-000000000001";
+  const html = await (await request.get(path)).text();
+  expect(html).toContain("Подобрать похожие");
+  expect(html).toContain("OutOfStock");
+  expect(
+    html.match(
+      /href="\/\?kind=tyre&amp;tyre_size=385%2F65R22.5&amp;diameter=22.5"/g,
+    ),
+  ).toHaveLength(2);
+  expect(html).not.toContain("В корзину");
+  expect(await (await request.get("/sitemap.xml")).text()).not.toContain(path);
+  const query = page.waitForRequest(
+    (r) => new URL(r.url()).pathname === "/api/products",
+  );
+  await page.goto("/?in_stock=false");
+  expect(new URL((await query).url()).searchParams.get("in_stock")).toBe(
+    "true",
+  );
 });
 test("hydration preserves content, updates offers, cart persists across pages", async ({
   page,

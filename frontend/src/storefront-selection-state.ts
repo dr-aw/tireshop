@@ -19,7 +19,7 @@ export function changeStorefrontDiameter(
 
 export function cleanStorefrontFilters(values: FilterValues): FilterValues {
   const next = cleanCategoryFilters(values);
-  next.in_stock = values.in_stock === "false" ? "false" : "true";
+  next.in_stock = "true";
   // The shared admin cleaner still treats diameter as a wheel editor field.
   if (values.diameter) next.diameter = values.diameter;
   const allowed = new Set([
@@ -53,9 +53,7 @@ export function cleanStorefrontFilters(values: FilterValues): FilterValues {
   return next;
 }
 export function storefrontAPIParams(values: FilterValues): URLSearchParams {
-  const params = new URLSearchParams(values);
-  if (values.in_stock === "false") params.delete("in_stock");
-  return params;
+  return new URLSearchParams(values);
 }
 export function changeStorefrontKind(
   values: FilterValues,

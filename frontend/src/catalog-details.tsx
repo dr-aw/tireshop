@@ -359,6 +359,29 @@ export function ProductPhotos({
     </>
   );
 }
+export function similarProducts(details?: CatalogDetails) {
+  if (!details) return "/";
+  const params = new URLSearchParams({ kind: details.kind });
+  if (details.kind === "tyre") {
+    if (details.size)
+      params.set(details.rim_diameter ? "tyre_size" : "size", details.size);
+    if (details.rim_diameter)
+      params.set("diameter", String(details.rim_diameter));
+  } else {
+    if (details.diameter) params.set("diameter", String(details.diameter));
+    if (details.width) params.set("width", String(details.width));
+  }
+  return "/?" + params;
+}
+
+export function publicDetailValue(
+  details: CatalogDetails,
+  key: keyof CatalogDetails,
+) {
+  if (key === "size" && details.kind === "tyre")
+    return <a href={similarProducts(details)}>{details.size}</a>;
+  return detailValue(details, key);
+}
 export function ProductSpecifications({
   details,
 }: {
@@ -379,7 +402,7 @@ export function ProductSpecifications({
           .map(([key, label]) => (
             <div key={key}>
               <dt>{label}</dt>
-              <dd>{detailValue(details, key)}</dd>
+              <dd>{publicDetailValue(details, key)}</dd>
             </div>
           ))}
       </dl>

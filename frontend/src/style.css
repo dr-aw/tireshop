@@ -1370,6 +1370,20 @@ footer {
   align-items: center;
   margin: 20px 0;
 }
+.similar-products {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #b01c2b;
+  color: white;
+  border-radius: 8px;
+  text-decoration: none;
+  font-weight: 600;
+  padding: 15px 24px;
+}
+.similar-products:hover {
+  text-decoration: underline;
+}
 .product-page-actions button {
   padding: 15px 24px;
   height: auto;

@@ -1,3 +1,4 @@
+import { AdminQuickFilters, onSale } from "./admin-quick-filters";
 import { BasketPhoto } from "./basket-photo";
 import { RequestTime } from "./request-time";
 import { AdminMaterials } from "./admin-materials";
@@ -127,7 +128,7 @@ export function Administrator() {
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState("requests");
   const [kind, setKind] = useState("");
-  const [productFilters, setProductFilters] = useState<FilterValues>({});
+  const [productFilters, setProductFilters] = useState<FilterValues>(onSale);
   const [productTotal, setProductTotal] = useState(0);
   const [requests, setRequests] = useState<Request[]>([]);
   const [requestStatuses, setRequestStatuses] = useState<string[]>([]);
@@ -141,6 +142,8 @@ export function Administrator() {
   const [savedProduct, setSavedProduct] = useState<Product | null>(null);
   const [removedPhotoIds, setRemovedPhotoIds] = useState<string[]>([]);
   const [photoLocked, setPhotoLocked] = useState(false);
+  const publishing =
+    product?.available && (!product.version || !savedProduct?.available);
   const createUpload = useRef<{
     hasFiles: boolean;
     upload: (version: number) => Promise<void>;
@@ -193,6 +196,12 @@ export function Administrator() {
       setBusy(false);
     }
   }
+  function applyProductFilters(next: FilterValues) {
+    void run(async () => {
+      await load("products", 0, kind, settings, next);
+      setProductFilters(next);
+    });
+  }
   async function loadRequests(start: number, filters = requestStatuses) {
     const data = await requestPage(start, filters);
     const count = await countCreatedRequests(data, start, filters.length > 0);
@@ -217,7 +226,6 @@ export function Administrator() {
     const params = new URLSearchParams({
       ...filters,
       kind: category,
-      visibility: filters.visibility === "all" ? "" : "visible",
       offset: String(start),
       sort: order.sort,
       direction: order.direction,
@@ -514,16 +522,16 @@ export function Administrator() {
             )}
             {tab === "products" && !product && (
               <>
+                <AdminQuickFilters
+                  values={productFilters}
+                  disabled={busy}
+                  apply={applyProductFilters}
+                />
                 <CatalogFilters
                   admin
                   disabled={busy}
                   values={{ ...productFilters, kind }}
-                  apply={(next) =>
-                    void run(async () => {
-                      await load("products", 0, kind, settings, next);
-                      setProductFilters(next);
-                    })
-                  }
+                  apply={applyProductFilters}
                 />
                 <p className="admin-result-count">Найдено: {productTotal}</p>
                 <ColumnPicker
@@ -827,7 +835,7 @@ export function Administrator() {
                       <input
                         type="number"
                         required
-                        min={0}
+                        min={publishing ? 1 : 0}
                         max={Number.MAX_SAFE_INTEGER}
                         step={1}
                         value={product.stock}
@@ -909,6 +917,13 @@ export function Administrator() {
                     />
                     Показывать на витрине
                   </label>
+                  {product.stock === 0 && product.available && (
+                    <p role="status">
+                      {!publishing
+                        ? "При нулевом остатке товар будет в архиве."
+                        : "Чтобы опубликовать товар, укажите количество больше нуля."}
+                    </p>
+                  )}
                 </fieldset>
                 <div className="admin-actions">
                   <button

@@ -389,6 +389,9 @@ func (s *exchangeServer) snapshotExport(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return err
 	}
+	products = slices.DeleteFunc(products, func(p exchangecontract.Product) bool {
+		return !p.Available || !exchangecontract.HasStock(p.Kind, p.Values)
+	})
 	raw, err := json.Marshal(products)
 	if err != nil {
 		return err

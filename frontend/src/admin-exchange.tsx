@@ -296,7 +296,7 @@ export function AdminExchange({
             })
           }
         >
-          Скачать весь каталог
+          Скачать товары в продаже
         </button>
         {exported?.requestedAt && (
           <p>
