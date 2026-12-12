@@ -37,6 +37,7 @@ func Requests(pool *pgxpool.Pool, allowedOrigins []string) http.Handler {
 	admin := adminGate{pool: pool, origins: allowedOrigins}
 	admin.routes(mux)
 	admin.requestRoutes(mux)
+	admin.financeRoutes(mux)
 	store := postgres.New(pool)
 	limits := &limiter{clients: make(map[string]bucket)}
 	inflight := make(chan struct{}, 8)

@@ -65,7 +65,15 @@ func (a adminGate) requestRoutes(mux *http.ServeMux) {
 			httpcommon.Fail(w, 400, "validation_error", "Некорректный канал продажи")
 			return
 		}
-		result, err := store.AdminList(r.Context(), offset, statuses, channel)
+		var period *postgres.Period
+		if r.URL.Query().Has("from") || r.URL.Query().Has("to") {
+			p, ok := reportPeriod(w, r)
+			if !ok {
+				return
+			}
+			period = &p
+		}
+		result, err := store.AdminList(r.Context(), offset, statuses, channel, period)
 		if err != nil {
 			httpdberror.Write(w, err)
 			return

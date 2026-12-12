@@ -38,6 +38,7 @@ for (const role of ["operator", "viewer"]) {
       await expect(button("Новая продажа")).toHaveCount(
         role === "operator" ? 1 : 0,
       );
+      await expect(button("Финансы")).toHaveCount(role === "viewer" ? 0 : 1);
       await button("Каталог и остатки").click();
       await expect(button("Добавить товар")).toHaveCount(0);
       await expect(button("Продать")).toHaveCount(role === "operator" ? 1 : 0);
@@ -183,6 +184,9 @@ test("staff table fits a phone and allows repeated characters in a new password"
       "100",
       "111",
       "110",
+      "110",
+      "110",
+      "100",
       "110",
       "100",
       "100",

@@ -1383,3 +1383,38 @@ body:has(.administrator) {
   width: 100%;
   margin-top: 5px;
 }
+
+.admin-requests-table tbody tr.sales-day {
+  display: table-row;
+  padding: 0;
+}
+.administrator .admin-requests-table .sales-day th {
+  padding: 5px 16px;
+  text-align: left;
+  background: #f1f5f4;
+}
+.sales-day th div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 24px;
+}
+.sales-day span {
+  font-weight: 400;
+}
+.sales-day strong {
+  color: #087441;
+  white-space: nowrap;
+}
+:root[data-theme="dark"] .administrator .sales-day th {
+  background: #20332f;
+}
+:root[data-theme="dark"] .sales-day strong {
+  color: #70e4aa;
+}
+@media (max-width: 700px) {
+  .admin-requests-table tbody tr.sales-day,
+  .admin-requests-table .sales-day th {
+    display: block;
+  }
+}

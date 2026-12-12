@@ -326,6 +326,10 @@ test("administrator edits stock and request, dispatches once and retains history
   await expect(row.getByRole("cell").nth(2)).toHaveText("8");
   await row.getByRole("button", { name: "Продать", exact: true }).click();
   await dialog.getByLabel("Количество").fill("9");
+  await expect(dialog.getByText("Недостаточно товара")).toHaveCSS(
+    "color",
+    "rgb(180, 35, 24)",
+  );
   await expect(dialog.getByText("Продать и списать")).toBeDisabled();
   await dialog.getByLabel("Количество").fill("2");
   await dialog.getByLabel("Цена за ед.").fill("17000");
@@ -344,6 +348,9 @@ test("administrator edits stock and request, dispatches once and retains history
   const saleRow = page.getByRole("row").filter({ hasText: "Авито" });
   await expect(saleRow).toContainText("Продано");
   await expect(saleRow).toContainText(/34\s000/);
+  await expect(page.locator(".sales-day").first()).toContainText(
+    /Продано позиций 2 на сумму 34\s000 руб/,
+  );
   await page.getByRole("button", { name: "Новая продажа" }).click();
   await dialog.getByLabel("Поиск товара").fill("Browser synthetic tyre");
   await dialog.getByRole("button", { name: /Browser synthetic tyre/ }).click();
@@ -359,6 +366,10 @@ test("administrator edits stock and request, dispatches once and retains history
     .getByRole("button", { name: "Каталог и остатки", exact: true })
     .click();
   await expect(row.getByRole("cell").nth(2)).toHaveText("5");
+  await test.step("Record and reverse an expense", () => checkFinance(page));
+  await page
+    .getByRole("button", { name: "Каталог и остатки", exact: true })
+    .click();
   await page.getByRole("button", { name: "Добавить товар" }).click();
   await page
     .getByLabel("Название", { exact: true })
@@ -616,4 +627,41 @@ async function checkPublishedPageSettings(page) {
     page.getByRole("link", { name: "Написать в Telegram" }),
   ).toHaveAttribute("href", "https://t.me/test_store");
   await expect(page.locator(".contact-card")).toHaveCount(3);
+}
+
+async function checkFinance(page) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Финансы").click();
+  await button("Сегодня").click();
+  await expect(button("XLSX")).toBeDisabled();
+  await button("Добавить расход").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Сумма, руб.").fill("13500");
+  await dialog.getByLabel("Категория").selectOption("fees");
+  await dialog.getByLabel("Комментарий").fill("Синтетическая комиссия");
+  await button("Записать расход").click();
+  await expect(page.locator(".fin-metrics .fin-red").first()).toContainText(
+    "13 500 руб.",
+  );
+  await page
+    .locator(".fin-breakdown.out button")
+    .filter({ hasText: "Комиссии площадок" })
+    .click();
+  await expect(page.locator(".fin-list")).toContainText(
+    "Синтетическая комиссия",
+  );
+  await button("Отменить расход").click();
+  await dialog.getByLabel("Причина отмены").fill("Повторный ввод");
+  await button("Подтвердить отмену").click();
+  await expect(page.locator(".fin-list")).toContainText(
+    "Расходов по выбранным условиям нет",
+  );
+  await button("Фильтры").click();
+  await dialog.getByLabel("Статус расхода").selectOption("cancelled");
+  await button("Применить фильтры").click();
+  await expect(page.locator(".fin-list")).toContainText("Повторный ввод");
+  await button("Обзор").click();
+  await expect(page.locator(".fin-metrics .fin-red").first()).toHaveText(
+    "0 руб.",
+  );
 }

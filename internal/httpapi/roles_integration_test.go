@@ -85,6 +85,36 @@ func TestStaffRoles(t *testing.T) {
 	call("POST", "users", create, 409)
 	call("POST", "login", `{"username":"staff","password":"abcdefghijkl"}`, 200)
 	operator := cookie
+	const report = "finance?from=2025-03-01&to=2025-03-31"
+	const ledger = "expenses?from=2025-03-01&to=2025-03-31"
+	const expense = `{"id":"00000000-0000-4000-8000-000000000072","day":"2025-03-15","amount_rub":1200,"category":"shipping","comment":"Example"}`
+	const cancel = "expenses/00000000-0000-4000-8000-000000000072/cancel"
+	const reason = `{"reason":"Duplicate"}`
+	call("GET", "finance?from=2025-03-31&to=2025-03-01", "", 422)
+	call("POST", "expenses", strings.Replace(expense, "1200", "0", 1), 422)
+	call("POST", "expenses", strings.Replace(expense, "shipping", "unknown", 1), 422)
+	call("POST", "expenses", expense, 201)
+	call("POST", "expenses", expense, 201)
+	call("POST", "expenses", strings.Replace(expense, "1200", "1350", 1), 409)
+	reportBody := call("GET", report, "", 200)
+	if !strings.Contains(reportBody, `"amount_rub":"1200"`) || !strings.Contains(call("GET", ledger+"&author=staff&status=active&category=shipping", "", 200), `"author":"staff"`) {
+		t.Fatal("expense missing or duplicated")
+	}
+	call("POST", cancel, `{"reason":" "}`, 422)
+	call("POST", cancel, reason, 200)
+	call("POST", cancel, reason, 409)
+	if body := call("GET", report, "", 200); body != "[]" && body != "[]\n" || !strings.Contains(call("GET", ledger+"&status=cancelled", "", 200), `"cancelled_by":"staff"`) {
+		t.Fatal("cancelled expense included or history lost")
+	}
+	cookie = admin
+	call("POST", "expenses", strings.Replace(expense, "0072", "0073", 1), 201)
+	otherCancel := strings.Replace(cancel, "0072", "0073", 1)
+	cookie = operator
+	call("POST", otherCancel, reason, 403)
+	call("POST", "expenses", strings.Replace(expense, "0072", "0074", 1), 201)
+	cookie = admin
+	call("POST", strings.Replace(cancel, "0072", "0074", 1), reason, 200)
+	cookie = operator
 	legacy, err := http.NewRequestWithContext(t.Context(), "GET", rs.URL+"/api/admin/session", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -135,6 +165,10 @@ func TestStaffRoles(t *testing.T) {
 	call("POST", "login", `{"username":"staff","password":"abcdefghijkl"}`, 401)
 	call("POST", "login", `{"username":"staff","password":"111111111111"}`, 200)
 	viewer := cookie
+	call("GET", report, "", 403)
+	call("GET", ledger, "", 403)
+	call("POST", "expenses", expense, 403)
+	call("POST", otherCancel, reason, 403)
 	call("GET", order, "", 200)
 	call("PUT", order, "{}", 403)
 	call("POST", "requests", sale, 403)

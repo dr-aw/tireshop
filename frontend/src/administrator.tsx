@@ -1,3 +1,5 @@
+import { AdminFinance, initialFinance } from "./admin-finance";
+import { dateLabel, type Period } from "./finance-data";
 import { PasswordField } from "./password-field";
 import {
   AdminSettings,
@@ -9,7 +11,7 @@ import { AdminQuickFilters, onSale } from "./admin-quick-filters";
 import { BasketPhoto } from "./basket-photo";
 import { RequestTime } from "./request-time";
 import { AdminMaterials } from "./admin-materials";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import "./administrator.css";
 import { api, APIError } from "./admin-api";
 import { AdminExchange } from "./admin-exchange";
@@ -59,6 +61,7 @@ type Item = {
   unit_price_rub: number;
 };
 type Request = {
+  day: string;
   channel: string;
   marketplace: string;
   seller: string;
@@ -92,14 +95,48 @@ const statuses: Record<string, string> = {
 function statusLabel(r: Request, status: string) {
   return r.seller && status === "delivered" ? "Продано" : statuses[status];
 }
+type Daily = Record<string, { quantity: string; total_rub: string }>;
+const saleDate = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+function SalesDay({ day, total }: { day: string; total: Daily[string] }) {
+  return (
+    <tr className="sales-day">
+      <th colSpan={5}>
+        <div>
+          <time dateTime={day}>
+            {saleDate.format(new Date(day)).replace(/\sг\.$/, "")}
+          </time>
+          <span>
+            Продано позиций{" "}
+            <strong>{BigInt(total.quantity).toLocaleString("ru-RU")}</strong> на
+            сумму{" "}
+            <strong>
+              {BigInt(total.total_rub).toLocaleString("ru-RU")} руб.
+            </strong>
+          </span>
+        </div>
+      </th>
+    </tr>
+  );
+}
 type RequestPage = {
+  daily?: Daily;
   items: Request[];
   created_count?: number;
   has_more?: boolean;
 };
 
-function requestPage(offset: number, filters: string[] = [], channel = "") {
-  const params = new URLSearchParams({ offset: String(offset) });
+function requestPage(
+  offset: number,
+  filters: string[] = [],
+  channel = "",
+  period?: Period,
+) {
+  const params = new URLSearchParams({ offset: String(offset), ...period });
   if (channel) params.set("channel", channel);
   for (const status of filters) params.append("status", status);
   return api<RequestPage>(`requests?${params}`);
@@ -143,8 +180,11 @@ export function Administrator() {
   const [kind, setKind] = useState("");
   const [productFilters, setProductFilters] = useState<FilterValues>(onSale);
   const [productTotal, setProductTotal] = useState(0);
+  const [daily, setDaily] = useState<Daily>({});
   const [requests, setRequests] = useState<Request[]>([]);
   const [sale, setSale] = useState<Product | null | undefined>(undefined);
+  const [finance, setFinance] = useState(initialFinance);
+  const [salesRange, setSalesRange] = useState<Period>();
   const [channel, setChannel] = useState("");
   const [requestStatuses, setRequestStatuses] = useState<string[]>([]);
   const [requestHasMore, setRequestHasMore] = useState(false);
@@ -188,12 +228,15 @@ export function Administrator() {
 
   function clearSession(message = "") {
     setSession(null);
+    setSalesRange(undefined);
+    setFinance(initialFinance());
     setSale(undefined);
     setChannel("");
     setTab("requests");
     setDetail(null);
     setProduct(null);
     setRequests([]);
+    setDaily({});
     setCreatedCount(0);
     setProducts([]);
     setChoices([]);
@@ -229,18 +272,21 @@ export function Administrator() {
     start: number,
     filters = requestStatuses,
     source = channel,
+    period: Period | null | undefined = salesRange,
   ) {
-    const data = await requestPage(start, filters, source);
+    const data = await requestPage(start, filters, source, period ?? undefined);
     const count = await countCreatedRequests(
       data,
       start,
-      filters.length > 0 || !!source,
+      filters.length > 0 || !!source || !!period,
     );
     setRequests(data.items);
+    setDaily(data.daily ?? {});
     setRequestHasMore(data.has_more ?? data.items.length === 50);
     setCreatedCount(count);
     setRequestStatuses(filters);
     setChannel(source);
+    setSalesRange(period ?? undefined);
     setOffset(start);
     setTab("requests");
   }
@@ -430,7 +476,7 @@ export function Administrator() {
                         id.slice(0, 8) +
                         " оформлена. Товары списаны.",
                     );
-                    if (tab === "requests") await loadRequests(0, [], "");
+                    if (tab === "requests") await loadRequests(0, [], "", null);
                     else await load(tab, offset);
                   });
                 }}
@@ -455,6 +501,19 @@ export function Administrator() {
               >
                 Продажи{createdCount > 0 ? ` (${createdCount})` : ""}
               </button>
+              {!viewer && (
+                <button
+                  disabled={busy}
+                  aria-pressed={tab === "finance"}
+                  onClick={() => {
+                    setError("");
+                    setNotice("");
+                    setTab("finance");
+                  }}
+                >
+                  Финансы
+                </button>
+              )}
               <button
                 aria-pressed={tab === "products"}
                 disabled={busy}
@@ -481,6 +540,25 @@ export function Administrator() {
                 </button>
               )}
             </nav>
+            {tab === "finance" && !viewer && (
+              <AdminFinance
+                session={session}
+                filters={finance}
+                change={setFinance}
+                expired={() => clearSession("Сессия завершена. Войдите снова.")}
+                openSales={(period, channel) =>
+                  void run(async () => {
+                    await loadRequests(0, ["delivered"], channel, {
+                      from: period.from,
+                      to: period.to,
+                    });
+                    setDetail(null);
+                    setProduct(null);
+                    window.scrollTo(0, 0);
+                  })
+                }
+              />
+            )}
             {tab === "materials" && <AdminMaterials role={session.role} />}
             {!viewer && tab === "exchange" && (
               <AdminExchange
@@ -493,7 +571,9 @@ export function Administrator() {
             )}
             <div
               className="admin-heading"
-              hidden={tab === "exchange" || tab === "materials"}
+              hidden={
+                tab === "finance" || tab === "exchange" || tab === "materials"
+              }
             >
               <div>
                 <h1>{tab === "requests" ? "Продажи" : "Каталог и остатки"}</h1>
@@ -518,7 +598,11 @@ export function Administrator() {
                   </button>
                 )}
                 <button
-                  hidden={tab === "exchange" || tab === "materials"}
+                  hidden={
+                    tab === "finance" ||
+                    tab === "exchange" ||
+                    tab === "materials"
+                  }
                   className="admin-refresh"
                   aria-label="Обновить данные"
                   disabled={busy}
@@ -609,6 +693,29 @@ export function Administrator() {
               <>
                 <fieldset>
                   <legend>Канал продажи</legend>
+                  {salesRange && (
+                    <div className="fin-active">
+                      {dateLabel(salesRange.from)} — {dateLabel(salesRange.to)}
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          void run(() =>
+                            loadRequests(0, requestStatuses, channel, null),
+                          )
+                        }
+                      >
+                        Все даты
+                      </button>
+                      {!viewer && (
+                        <button
+                          disabled={busy}
+                          onClick={() => setTab("finance")}
+                        >
+                          Вернуться к финансам
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <div className="admin-categories">
                     {Object.entries({ "": "Все каналы", ...channels }).map(
                       ([value, label]) => (
@@ -661,6 +768,7 @@ export function Administrator() {
               hidden={
                 !!detail ||
                 !!product ||
+                tab === "finance" ||
                 tab === "exchange" ||
                 tab === "materials"
               }
@@ -707,45 +815,55 @@ export function Administrator() {
                 </thead>
                 <tbody>
                   {tab === "requests"
-                    ? requests.map((r) => (
-                        <tr key={r.id}>
-                          <td>
-                            <strong>№ {r.id.slice(0, 8)}</strong>
-                            <small>
-                              <RequestTime value={r.created_at} />
-                            </small>
-                          </td>
-                          <td>
-                            <strong>
-                              {channels[r.channel] || "Сайт"}
-                              {r.channel === "other" &&
-                                r.marketplace &&
-                                " · " + r.marketplace}
-                            </strong>
-                            <small>{r.seller || r.customer_name}</small>
-                            {r.phone && (
-                              <small>
-                                <a href={`tel:${phoneNumber(r.phone)}`}>
-                                  {displayPhone(r.phone)}
-                                </a>
-                              </small>
+                    ? requests.map((r, index) => (
+                        <Fragment key={r.id}>
+                          {r.day !== requests[index - 1]?.day &&
+                            daily[r.day] && (
+                              <SalesDay day={r.day} total={daily[r.day]} />
                             )}
-                          </td>
-                          <td>
-                            <span className={`admin-status ${r.status}`}>
-                              {statusLabel(r, r.status)}
-                            </span>
-                          </td>
-                          <td>{money(r.total_rub)}</td>
-                          <td>
-                            <button
-                              disabled={busy}
-                              onClick={() => void run(() => openRequest(r.id))}
-                            >
-                              Открыть
-                            </button>
-                          </td>
-                        </tr>
+                          <tr>
+                            <td>
+                              <strong>№ {r.id.slice(0, 8)}</strong>
+                              <small>
+                                <RequestTime
+                                  value={r.sold_at ?? r.created_at}
+                                />
+                              </small>
+                            </td>
+                            <td>
+                              <strong>
+                                {channels[r.channel] || "Сайт"}
+                                {r.channel === "other" &&
+                                  r.marketplace &&
+                                  " · " + r.marketplace}
+                              </strong>
+                              <small>{r.seller || r.customer_name}</small>
+                              {r.phone && (
+                                <small>
+                                  <a href={`tel:${phoneNumber(r.phone)}`}>
+                                    {displayPhone(r.phone)}
+                                  </a>
+                                </small>
+                              )}
+                            </td>
+                            <td>
+                              <span className={`admin-status ${r.status}`}>
+                                {statusLabel(r, r.status)}
+                              </span>
+                            </td>
+                            <td>{money(r.total_rub)}</td>
+                            <td>
+                              <button
+                                disabled={busy}
+                                onClick={() =>
+                                  void run(() => openRequest(r.id))
+                                }
+                              >
+                                Открыть
+                              </button>
+                            </td>
+                          </tr>
+                        </Fragment>
                       ))
                     : products.map((p) => (
                         <tr
@@ -795,6 +913,7 @@ export function Administrator() {
               hidden={
                 !!detail ||
                 !!product ||
+                tab === "finance" ||
                 tab === "exchange" ||
                 tab === "materials"
               }

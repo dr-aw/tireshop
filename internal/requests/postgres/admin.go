@@ -24,6 +24,7 @@ type AdminItem struct {
 	UnitPriceRub int64  `json:"unit_price_rub"`
 }
 type AdminRequest struct {
+	Day          string          `json:"day,omitempty"`
 	Channel      string          `json:"channel"`
 	Marketplace  string          `json:"marketplace"`
 	Seller       string          `json:"seller"`
@@ -61,9 +62,13 @@ type AdminEdit struct {
 
 const adminColumns = `request_id::text,coalesce(customer_name,''),coalesce(phone,''),comment,status,version,total_rub,created_at,channel,marketplace,seller,sold_at`
 
-func scanRequest(row pgx.Row) (AdminRequest, error) {
+func scanRequest(row pgx.Row, list bool) (AdminRequest, error) {
 	var v AdminRequest
-	err := row.Scan(&v.ID, &v.CustomerName, &v.Phone, &v.Comment, &v.Status, &v.Version, &v.TotalRub, &v.CreatedAt, &v.Channel, &v.Marketplace, &v.Seller, &v.SoldAt)
+	fields := []any{&v.ID, &v.CustomerName, &v.Phone, &v.Comment, &v.Status, &v.Version, &v.TotalRub, &v.CreatedAt, &v.Channel, &v.Marketplace, &v.Seller, &v.SoldAt}
+	if list {
+		fields = append(fields, &v.Day)
+	}
+	err := row.Scan(fields...)
 	v.Items = []AdminItem{}
 	return v, err
 }
@@ -72,7 +77,7 @@ func loadAdmin(ctx context.Context, tx pgx.Tx, id string, lock bool) (AdminReque
 	if lock {
 		sql += ` FOR UPDATE`
 	}
-	v, err := scanRequest(tx.QueryRow(ctx, sql, id))
+	v, err := scanRequest(tx.QueryRow(ctx, sql, id), false)
 	if err != nil {
 		return v, err
 	}
@@ -91,42 +96,86 @@ func loadAdmin(ctx context.Context, tx pgx.Tx, id string, lock bool) (AdminReque
 	return v, rows.Err()
 }
 
-type AdminListResult struct {
-	Items        []AdminRequest `json:"items"`
-	CreatedCount int64          `json:"created_count"`
-	HasMore      bool           `json:"has_more"`
+// Daily sums can exceed JavaScript's safe integer range.
+type DayTotal struct {
+	Quantity string `json:"quantity"`
+	TotalRub string `json:"total_rub"`
 }
 
-func (s *Store) AdminList(ctx context.Context, offset int, statuses []string, channel string) (AdminListResult, error) {
+type AdminListResult struct {
+	Daily        map[string]DayTotal `json:"daily"`
+	Items        []AdminRequest      `json:"items"`
+	CreatedCount int64               `json:"created_count"`
+	HasMore      bool                `json:"has_more"`
+}
+
+func (s *Store) AdminList(ctx context.Context, offset int, statuses []string, channel string, period *Period) (AdminListResult, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return AdminListResult{}, err
 	}
 	defer tx.Rollback(ctx)
 
-	out := AdminListResult{Items: []AdminRequest{}}
+	out := AdminListResult{Items: []AdminRequest{}, Daily: map[string]DayTotal{}}
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM requests.requests WHERE status='created'`).Scan(&out.CreatedCount); err != nil {
 		return out, err
 	}
-	rows, err := tx.Query(ctx, `SELECT `+adminColumns+` FROM requests.requests
+	var start, end *time.Time
+	if period != nil {
+		start = &period.From
+		end = &period.To
+	}
+	rows, err := tx.Query(ctx, `SELECT `+adminColumns+`,
+ to_char(coalesce(sold_at,created_at) AT TIME ZONE 'Asia/Irkutsk','YYYY-MM-DD') FROM requests.requests
 		WHERE (COALESCE(cardinality($2::text[]), 0) = 0 OR status = ANY($2::text[])) AND ($3='' OR channel=$3)
-		ORDER BY created_at DESC,request_id DESC LIMIT 51 OFFSET $1`, offset, statuses, channel)
+        AND ($4::date IS NULL OR (coalesce(sold_at,created_at) >= ($4::date::timestamp AT TIME ZONE 'Asia/Irkutsk')
+        AND coalesce(sold_at,created_at) < (($5::date+1)::timestamp AT TIME ZONE 'Asia/Irkutsk')))
+		ORDER BY coalesce(sold_at,created_at) DESC,request_id DESC LIMIT 51 OFFSET $1`, offset, statuses, channel, start, end)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
+	var days []string
 	for rows.Next() {
 		if len(out.Items) == 50 {
 			out.HasMore = true
 			break
 		}
-		v, err := scanRequest(rows)
+		v, err := scanRequest(rows, true)
 		if err != nil {
 			return out, err
 		}
+		if len(days) == 0 || days[len(days)-1] != v.Day {
+			days = append(days, v.Day)
+		}
 		out.Items = append(out.Items, v)
 	}
-	return out, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil || len(days) == 0 {
+		return out, err
+	}
+
+	// Aggregate across page boundaries, using the same snapshot as the list.
+	totals, err := tx.Query(ctx, `SELECT to_char(r.sold_at AT TIME ZONE 'Asia/Irkutsk','YYYY-MM-DD') AS day,
+ sum(i.quantity)::text, sum(i.total_rub)::text
+ FROM requests.requests r JOIN requests.request_items i USING(request_id)
+ WHERE r.status='delivered' AND ($1='' OR r.channel=$1)
+ AND (coalesce(cardinality($2::text[]),0)=0 OR r.status=ANY($2::text[]))
+ AND to_char(r.sold_at AT TIME ZONE 'Asia/Irkutsk','YYYY-MM-DD')=ANY($3::text[])
+ GROUP BY day`, channel, statuses, days)
+	if err != nil {
+		return out, err
+	}
+	defer totals.Close()
+	for totals.Next() {
+		var day string
+		var total DayTotal
+		if err := totals.Scan(&day, &total.Quantity, &total.TotalRub); err != nil {
+			return out, err
+		}
+		out.Daily[day] = total
+	}
+	return out, totals.Err()
 }
 func (s *Store) AdminGet(ctx context.Context, id string) (AdminDetail, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})

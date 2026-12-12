@@ -234,7 +234,11 @@ export function SaleDialog({
                 >
                   Удалить
                 </button>
-                <strong>
+                <strong
+                  className={
+                    i.quantity > p.stock ? "admin-stock-shortage" : undefined
+                  }
+                >
                   {i.quantity > p.stock
                     ? "Недостаточно товара"
                     : money(i.price * i.quantity)}
