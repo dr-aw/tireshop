@@ -26,7 +26,7 @@ async function openProduct(page, handler, listedProduct = product) {
   await page.route("**/api/admin/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/session"))
-      return route.fulfill({ json: { username: "tester" } });
+      return route.fulfill({ json: { username: "tester", role: "admin" } });
     if (path.endsWith("/requests"))
       return route.fulfill({ json: { items: [] } });
     if (path.endsWith("/products"))
@@ -166,7 +166,7 @@ test("creates a product before uploading its selected photo", async ({
     const req = route.request();
     const path = new URL(req.url()).pathname;
     if (path.endsWith("/session"))
-      return route.fulfill({ json: { username: "tester" } });
+      return route.fulfill({ json: { username: "tester", role: "admin" } });
     if (path.endsWith("/products") && req.method() === "POST") {
       writes.push("product");
       saved = { ...req.postDataJSON(), version: 1 };

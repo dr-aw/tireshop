@@ -17,7 +17,7 @@ for (const width of [320, 390, 1280]) {
     await page.route("**/api/admin/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       const json = path.endsWith("/session")
-        ? { username: "tester" }
+        ? { username: "tester", role: "admin" }
         : path.endsWith("/requests")
           ? { items: [order] }
           : path.endsWith(order.id)
@@ -116,7 +116,7 @@ test("request badge counts all legacy pages and clears after refresh", async ({
     index % 50 === 0 ? "created" : "delivered",
   );
   await page.route("**/api/admin/session", (route) =>
-    route.fulfill({ json: { username: "tester" } }),
+    route.fulfill({ json: { username: "tester", role: "admin" } }),
   );
   await page.route("**/api/admin/requests?**", (route) => {
     const offset = Number(

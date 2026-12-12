@@ -66,6 +66,7 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 				return
 			}
 			check.AddCookie(cookie)
+			check.Header.Set("X-Admin-Request", "1")
 			resp, err := client.Do(check)
 			if err != nil {
 				httpcommon.Fail(w, 503, "unavailable", "Проверка сессии недоступна")
@@ -83,16 +84,29 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 			if r.Method != "GET" && !httpcommon.AllowedMutation(w, r, origins) {
 				return
 			}
-			if r.Method != "GET" && strings.HasPrefix(r.URL.Path, "/api/admin/materials") {
-				var session struct {
-					Username string `json:"username"`
-				}
-				raw, err := io.ReadAll(io.LimitReader(resp.Body, 4097))
-				if err != nil || len(raw) > 4096 || json.Unmarshal(raw, &session) != nil || session.Username == "" {
-					httpcommon.Fail(w, 503, "unavailable", "Проверка сессии недоступна")
+			var session httpcommon.Session
+			raw, err := io.ReadAll(io.LimitReader(resp.Body, 4097))
+			if err != nil || len(raw) > 4096 || json.Unmarshal(raw, &session) != nil || !session.Valid() {
+				httpcommon.Fail(w, 503, "unavailable", "Проверка сессии недоступна")
+				return
+			}
+			switch r.Pattern {
+			case "GET /internal/exchange/snapshot":
+				if session.Role == "viewer" {
+					httpcommon.Forbidden(w)
 					return
 				}
-				r = r.WithContext(context.WithValue(ctx, materialActorKey{}, session.Username))
+			case "POST /api/admin/materials", "PUT /api/admin/materials/{slug}":
+				if session.Role == "viewer" {
+					httpcommon.Forbidden(w)
+					return
+				}
+				r = r.WithContext(context.WithValue(ctx, materialActorKey{}, session))
+			default:
+				if r.Method != "GET" && r.Method != "HEAD" && session.Role != "admin" {
+					httpcommon.Forbidden(w)
+					return
+				}
 			}
 			next(w, r)
 		}

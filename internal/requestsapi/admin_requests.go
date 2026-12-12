@@ -24,7 +24,7 @@ func pageOffset(w http.ResponseWriter, r *http.Request) (int, bool) {
 }
 func (a adminGate) requestRoutes(mux *http.ServeMux) {
 	store := postgres.New(a.pool)
-	mux.HandleFunc("GET /api/admin/requests", a.protect(func(w http.ResponseWriter, r *http.Request, actor string) {
+	mux.HandleFunc("GET /api/admin/requests", a.protect(func(w http.ResponseWriter, r *http.Request, actor httpcommon.Session) {
 		offset, ok := pageOffset(w, r)
 		if !ok {
 			return
@@ -43,7 +43,7 @@ func (a adminGate) requestRoutes(mux *http.ServeMux) {
 		}
 		httpcommon.WriteJSON(w, 200, result)
 	}))
-	mux.HandleFunc("GET /api/admin/requests/{id}", a.protect(func(w http.ResponseWriter, r *http.Request, actor string) {
+	mux.HandleFunc("GET /api/admin/requests/{id}", a.protect(func(w http.ResponseWriter, r *http.Request, actor httpcommon.Session) {
 		id := r.PathValue("id")
 		if !httpcommon.ValidUUID(id) {
 			httpcommon.Fail(w, 400, "validation_error", "Некорректный номер заявки")
@@ -56,7 +56,11 @@ func (a adminGate) requestRoutes(mux *http.ServeMux) {
 		}
 		httpcommon.WriteJSON(w, 200, v)
 	}))
-	mux.HandleFunc("PUT /api/admin/requests/{id}", a.protect(func(w http.ResponseWriter, r *http.Request, actor string) {
+	mux.HandleFunc("PUT /api/admin/requests/{id}", a.protect(func(w http.ResponseWriter, r *http.Request, actor httpcommon.Session) {
+		if actor.Role == "viewer" {
+			httpcommon.Forbidden(w)
+			return
+		}
 		id := r.PathValue("id")
 		if !httpcommon.ValidUUID(id) {
 			httpcommon.Fail(w, 400, "validation_error", "Некорректный номер заявки")
@@ -66,7 +70,7 @@ func (a adminGate) requestRoutes(mux *http.ServeMux) {
 		if !httpcommon.AdminBody(w, r, &in) {
 			return
 		}
-		v, err := store.AdminEdit(r.Context(), id, actor, in)
+		v, err := store.AdminEdit(r.Context(), id, actor.Username, in)
 		if err != nil {
 			httpdberror.Write(w, err)
 			return

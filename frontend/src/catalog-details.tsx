@@ -411,17 +411,23 @@ export function ProductSpecifications({
   );
 }
 export function DetailsEditor({
+  readOnly = false,
   value,
   onChange,
   existing,
 }: {
+  readOnly?: boolean;
   value: CatalogDetails;
   onChange: (d: CatalogDetails) => void;
   existing: boolean;
 }) {
   return (
     <details open className="admin-characteristics">
-      <summary>Редактировать характеристики товара</summary>
+      <summary>
+        {readOnly
+          ? "Характеристики товара"
+          : "Редактировать характеристики товара"}
+      </summary>
       <label>
         Категория
         <select
@@ -509,12 +515,16 @@ export function DetailsEditor({
           }
         />
       </label>
-      <Suspense fallback={<p>Загрузка редактора…</p>}>
-        <MaterialEditor
-          value={value.description}
-          onChange={(description) => onChange({ ...value, description })}
-        />
-      </Suspense>
+      {readOnly ? (
+        <MaterialHTML value={value.description} />
+      ) : (
+        <Suspense fallback={<p>Загрузка редактора…</p>}>
+          <MaterialEditor
+            value={value.description}
+            onChange={(description) => onChange({ ...value, description })}
+          />
+        </Suspense>
+      )}
       <label>
         Замечания для проверки
         <textarea

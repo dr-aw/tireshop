@@ -32,7 +32,9 @@ func TestCatalogFiltering(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }))
+	session := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		httpcommon.WriteJSON(w, 200, httpcommon.Session{Username: "tester", Role: "admin"})
+	}))
 	defer session.Close()
 	t.Setenv("ADMIN_SESSION_URL", session.URL)
 	server := httptest.NewServer(Catalog(catalog))

@@ -22,7 +22,9 @@ func TestCatalogExchange(t *testing.T) {
 	session := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if cookie, err := r.Cookie(httpcommon.SessionCookie); err != nil || cookie.Value != "synthetic-session" {
 			w.WriteHeader(401)
+			return
 		}
+		httpcommon.WriteJSON(w, 200, httpcommon.Session{Username: "tester", Role: "admin"})
 	}))
 	defer session.Close()
 	tokenFile := filepath.Join(t.TempDir(), "exchange-token")

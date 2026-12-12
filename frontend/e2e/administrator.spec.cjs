@@ -20,7 +20,7 @@ test("page editor separates legacy content from settings and shows revision hist
   };
   const changedAt = "2026-01-02T09:30:00Z";
   await page.route("**/api/admin/session", (route) =>
-    route.fulfill({ json: { username: "browser-admin" } }),
+    route.fulfill({ json: { username: "browser-admin", role: "admin" } }),
   );
   await page.route("**/api/admin/requests?offset=0", (route) =>
     route.fulfill({ json: { items: [], created_count: 0 } }),
@@ -128,7 +128,7 @@ test("requests tab hides the counter when no requests are created", async ({
   page,
 }) => {
   await page.route("**/api/admin/session", (route) =>
-    route.fulfill({ json: { username: "browser-admin" } }),
+    route.fulfill({ json: { username: "browser-admin", role: "admin" } }),
   );
   await page.route("**/api/admin/requests?offset=0", (route) =>
     route.fulfill({ json: { items: [], created_count: 0 } }),
@@ -157,6 +157,38 @@ test("administrator edits stock and request, dispatches once and retains history
   await expect(
     page.getByRole("heading", { name: "Заявки покупателей" }),
   ).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  const action = (name) =>
+    dialog.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("button", { name: "Настройки", exact: true }).click();
+  await action("Управление ролями и пользователями");
+  const table = dialog.getByRole("table", { name: "Пользователи и роли" });
+  const adminRow = table.getByRole("row").filter({ hasText: "browser-admin" });
+  await expect(adminRow).toContainText("Администратор");
+  await expect(adminRow.getByRole("button")).toHaveCount(0);
+  await action("Добавить пользователя");
+  await dialog.getByLabel("Логин").fill("test-worker");
+  await action("Сгенерировать");
+  await action("Создать");
+  const worker = dialog.getByRole("row").filter({ hasText: "test-worker" });
+  await expect(worker).toContainText("Наблюдатель");
+  await worker.getByText("Изменить").click();
+  await dialog.getByRole("combobox", { name: "Роль" }).selectOption("operator");
+  await dialog.getByRole("checkbox").check();
+  await action("Сгенерировать");
+  await action("Сохранить");
+  await expect(worker).toContainText("Оператор");
+  await worker.getByText("Изменить").click();
+  await action("Отключить пользователя");
+  await action("Подтвердить отключение");
+  await expect(worker).toContainText("browser-admin");
+  await action("Добавить пользователя");
+  await dialog.getByLabel("Логин").fill("test-worker");
+  await expect(dialog.getByRole("status")).toContainText("уже использовался");
+  await action("Сгенерировать");
+  await action("Восстановить");
+  await expect(dialog.getByText(/снова активна/)).toBeVisible();
+  await action("Закрыть настройки");
   const requestsTab = page.getByRole("button", { name: /^Заявки(?: |$)/ });
   const initialList = await page.request.get("/api/admin/requests");
   expect(initialList.ok()).toBe(true);

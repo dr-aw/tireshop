@@ -79,6 +79,11 @@ func materialRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.Ha
 			}
 			in.Slug = slug
 		}
+		session := r.Context().Value(materialActorKey{}).(httpcommon.Session)
+		if session.Role != "admin" && (in.Action != "draft" || in.Slug == "about" || in.Slug == "contacts") {
+			httpcommon.Forbidden(w)
+			return
+		}
 		if !materialSlug.MatchString(in.Slug) || len(in.Slug) > 100 || strings.TrimSpace(in.Title) == "" || len(in.Title) > 500 || len(in.Summary) > 1600 || (in.Action != "draft" && in.Action != "publish" && in.Action != "withdraw") {
 			httpcommon.Fail(w, 400, "invalid", "Проверьте адрес, заголовок и действие")
 			return
@@ -95,7 +100,7 @@ func materialRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.Ha
 		if len(in.Settings) != 0 {
 			settings = in.Settings
 		}
-		actor, _ := r.Context().Value(materialActorKey{}).(string)
+		actor := session.Username
 		args := []any{in.Slug, in.Title, in.Body, in.Action, in.Summary, settings, actor}
 		const publication = "jsonb_build_object('slug',$1::text,'title',$2::text,'body',$3::text,'summary',$5::text)"
 		query := `INSERT INTO catalog.materials(slug,title,body,summary,settings,published,first_published)

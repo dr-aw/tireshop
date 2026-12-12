@@ -1,3 +1,5 @@
+import type { Session } from "./admin-settings";
+import { MaterialHTML } from "./material-html";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Plus, ChevronRight } from "lucide-react";
 import { api, APIError } from "./admin-api";
@@ -163,7 +165,7 @@ function errorText(error: unknown) {
     return "API материалов вернул HTTP 404. В локальном dev-контейнере перезапустите mise run dev. На сервере проверьте версию catalog API и маршрут /api/admin/materials.";
   return error instanceof Error ? error.message : "Ошибка запроса материалов";
 }
-export function AdminMaterials() {
+export function AdminMaterials({ role }: { role: Session["role"] }) {
   const [items, setItems] = useState<Material[]>([]),
     [section, setSection] = useState<Section>("blog"),
     [post, setPost] = useState<Material | null>(null);
@@ -193,6 +195,8 @@ export function AdminMaterials() {
         ? (items.find((m) => m.slug === post.slug) ?? post)
         : post
       : page && pageForEditing(page, section));
+  const readOnly =
+    role === "viewer" || (role === "operator" && section !== "blog");
   const tags = item?.settings?.tags ?? [];
   function editTags(tags: string[]) {
     if (item) setEdits({ ...item, settings: { tags } });
@@ -281,13 +285,15 @@ export function AdminMaterials() {
         <>
           <header className="materials-head">
             <h2>Статьи блога</h2>
-            <button
-              className="admin-primary"
-              onClick={() => navigate("blog", blank)}
-            >
-              <Plus size={16} />
-              Новая статья
-            </button>
+            {!readOnly && (
+              <button
+                className="admin-primary"
+                onClick={() => navigate("blog", blank)}
+              >
+                <Plus size={16} />
+                Новая статья
+              </button>
+            )}
           </header>
           {posts.length === 0 ? (
             <p>В блоге пока нет статей.</p>
@@ -326,121 +332,152 @@ export function AdminMaterials() {
         </>
       )}
       {loaded && item && (
-        <fieldset disabled={busy} className="materials-form">
+        <>
           {section === "blog" && (
-            <button className="material-back" onClick={() => navigate("blog")}>
+            <button
+              disabled={busy}
+              className="material-back"
+              onClick={() => navigate("blog")}
+            >
               <ArrowLeft size={16} />К статьям
             </button>
           )}
-          <h2>
-            {section === "blog"
-              ? item.version
-                ? "Редактирование статьи"
-                : "Новая статья"
-              : sections[section]}
-          </h2>
-          <label>
-            Заголовок
-            <input
-              value={item.title}
-              onChange={(e) => setEdits({ ...item, title: e.target.value })}
-            />
-          </label>
-          {section === "blog" && (
+          <fieldset disabled={busy || readOnly} className="materials-form">
+            <h2>
+              {section === "blog"
+                ? item.version
+                  ? readOnly
+                    ? "Просмотр статьи"
+                    : "Редактирование статьи"
+                  : "Новая статья"
+                : sections[section]}
+            </h2>
             <label>
-              Адрес материала
+              Заголовок
               <input
-                value={item.slug}
-                disabled={!!item.version}
-                placeholder="vybor-shin"
-                onChange={(e) => setEdits({ ...item, slug: e.target.value })}
+                value={item.title}
+                onChange={(e) => setEdits({ ...item, title: e.target.value })}
               />
             </label>
-          )}
-          <label>
-            Анонс
-            <textarea
-              rows={2}
-              value={item.summary}
-              onChange={(e) => setEdits({ ...item, summary: e.target.value })}
-            />
-          </label>
-          {section === "about" && (
-            <fieldset className="material-page-settings">
-              <legend>Теги</legend>
-              {tags.map((tag, index) => (
-                <div className="material-tag" key={index}>
-                  <input
-                    aria-label={`Тег ${index + 1}`}
-                    value={tag}
-                    onChange={(e) =>
-                      editTags(
-                        tags.map((value, i) =>
-                          i === index ? e.target.value : value,
-                        ),
-                      )
-                    }
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Удалить тег ${index + 1}`}
-                    onClick={() => editTags(tags.filter((_, i) => i !== index))}
-                  >
-                    Удалить
-                  </button>
-                </div>
-              ))}
-              <button type="button" onClick={() => editTags([...tags, ""])}>
-                <Plus size={16} /> Добавить тег
-              </button>
-            </fieldset>
-          )}
-          {section === "contacts" && (
-            <fieldset className="material-page-settings material-contact-fields">
-              <legend>Контактные данные</legend>
-              {contactKeys.map((key) => {
-                const Field = key.endsWith("_url") ? "input" : "textarea";
-                return (
-                  <label key={key}>
-                    {contactFields[key]}
-                    <Field
-                      type={Field === "input" ? "url" : undefined}
-                      rows={Field === "textarea" ? 2 : undefined}
-                      value={item.settings?.[key] ?? ""}
+            {section === "blog" && (
+              <label>
+                Адрес материала
+                <input
+                  value={item.slug}
+                  disabled={!!item.version}
+                  placeholder="vybor-shin"
+                  onChange={(e) => setEdits({ ...item, slug: e.target.value })}
+                />
+              </label>
+            )}
+            <label>
+              Анонс
+              <textarea
+                rows={2}
+                value={item.summary}
+                onChange={(e) => setEdits({ ...item, summary: e.target.value })}
+              />
+            </label>
+            {section === "about" && (
+              <fieldset className="material-page-settings">
+                <legend>Теги</legend>
+                {tags.map((tag, index) => (
+                  <div className="material-tag" key={index}>
+                    <input
+                      aria-label={`Тег ${index + 1}`}
+                      value={tag}
                       onChange={(e) =>
-                        setEdits({
-                          ...item,
-                          settings: { ...item.settings, [key]: e.target.value },
-                        })
+                        editTags(
+                          tags.map((value, i) =>
+                            i === index ? e.target.value : value,
+                          ),
+                        )
                       }
                     />
-                  </label>
-                );
-              })}
-            </fieldset>
-          )}
-          <MaterialEditor
-            page={section === "blog" ? undefined : item}
-            article={section === "blog" ? item : undefined}
-            title={item.title}
-            key={section + (item.version ? item.slug : "new")}
-            value={item.body}
-            onChange={(body) => setEdits({ ...item, body })}
-          />
-          <div className="material-actions">
-            <button onClick={() => save("draft")}>Сохранить черновик</button>
-            <button className="admin-primary" onClick={() => save("publish")}>
-              Опубликовать
-            </button>
-            {item.published && (
-              <button onClick={() => save("withdraw")}>
-                {section === "blog"
-                  ? "Снять с публикации"
-                  : "Вернуть исходную страницу"}
-              </button>
+                    <button
+                      type="button"
+                      hidden={readOnly}
+                      aria-label={`Удалить тег ${index + 1}`}
+                      onClick={() =>
+                        editTags(tags.filter((_, i) => i !== index))
+                      }
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                ))}
+                <button
+                  hidden={readOnly}
+                  type="button"
+                  onClick={() => editTags([...tags, ""])}
+                >
+                  <Plus size={16} /> Добавить тег
+                </button>
+              </fieldset>
             )}
-          </div>
-        </fieldset>
+            {section === "contacts" && (
+              <fieldset className="material-page-settings material-contact-fields">
+                <legend>Контактные данные</legend>
+                {contactKeys.map((key) => {
+                  const Field = key.endsWith("_url") ? "input" : "textarea";
+                  return (
+                    <label key={key}>
+                      {contactFields[key]}
+                      <Field
+                        type={Field === "input" ? "url" : undefined}
+                        rows={Field === "textarea" ? 2 : undefined}
+                        value={item.settings?.[key] ?? ""}
+                        onChange={(e) =>
+                          setEdits({
+                            ...item,
+                            settings: {
+                              ...item.settings,
+                              [key]: e.target.value,
+                            },
+                          })
+                        }
+                      />
+                    </label>
+                  );
+                })}
+              </fieldset>
+            )}
+            {readOnly ? (
+              <MaterialHTML value={item.body} />
+            ) : (
+              <MaterialEditor
+                page={section === "blog" ? undefined : item}
+                article={section === "blog" ? item : undefined}
+                title={item.title}
+                key={section + (item.version ? item.slug : "new")}
+                value={item.body}
+                onChange={(body) => setEdits({ ...item, body })}
+              />
+            )}
+            {!readOnly && (
+              <div className="material-actions">
+                <button onClick={() => save("draft")}>
+                  Сохранить черновик
+                </button>
+                {role === "admin" && (
+                  <button
+                    className="admin-primary"
+                    onClick={() => save("publish")}
+                  >
+                    Опубликовать
+                  </button>
+                )}
+                {role === "admin" && item.published && (
+                  <button onClick={() => save("withdraw")}>
+                    {section === "blog"
+                      ? "Снять с публикации"
+                      : "Вернуть исходную страницу"}
+                  </button>
+                )}
+              </div>
+            )}
+          </fieldset>
+        </>
       )}
       {page && (
         <PageHistory key={page.slug} slug={page.slug} version={page.version} />

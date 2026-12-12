@@ -1,3 +1,10 @@
+import { PasswordField } from "./password-field";
+import {
+  AdminSettings,
+  UserIcon,
+  roleLabels,
+  type Session,
+} from "./admin-settings";
 import { AdminQuickFilters, onSale } from "./admin-quick-filters";
 import { BasketPhoto } from "./basket-photo";
 import { RequestTime } from "./request-time";
@@ -121,7 +128,10 @@ async function countCreatedRequests(
 }
 
 export function Administrator() {
-  const [user, setUser] = useState<string | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const user = session?.username;
+  const admin = session?.role === "admin";
+  const viewer = session?.role === "viewer";
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -171,6 +181,18 @@ export function Administrator() {
     }
   }
 
+  function clearSession(message = "") {
+    setSession(null);
+    setTab("requests");
+    setDetail(null);
+    setProduct(null);
+    setRequests([]);
+    setCreatedCount(0);
+    setProducts([]);
+    setChoices([]);
+    setNotice(message);
+    setError("");
+  }
   async function run(fn: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -179,13 +201,7 @@ export function Administrator() {
       await fn();
     } catch (e) {
       if (e instanceof APIError && e.status === 401) {
-        setUser(null);
-        setDetail(null);
-        setProduct(null);
-        setRequests([]);
-        setCreatedCount(0);
-        setProducts([]);
-        setChoices([]);
+        clearSession();
       }
       setError(
         e instanceof Error
@@ -240,9 +256,9 @@ export function Administrator() {
   }
   useEffect(() => {
     let active = true;
-    api<{ username: string }>("session")
+    api<Session>("session")
       .then((s) => {
-        if (active) setUser(s.username);
+        if (active) setSession(s);
       })
       .catch((e) => {
         if (active && (!(e instanceof APIError) || e.status !== 401))
@@ -277,12 +293,12 @@ export function Administrator() {
     const form = e.currentTarget;
     const data = new FormData(form);
     void run(async () => {
-      const s = await api<{ username: string }>("login", "POST", {
+      const s = await api<Session>("login", "POST", {
         username: data.get("username"),
         password: data.get("password"),
       });
       form.reset();
-      setUser(s.username);
+      setSession(s);
     });
   }
   return (
@@ -301,25 +317,27 @@ export function Administrator() {
         <a href="/">
           tire<span>shop</span>
         </a>
-        <strong>Администратор</strong>
+        <strong>{session ? roleLabels[session.role] : "Администратор"}</strong>
         <div className="admin-header-actions">
           <ThemeToggle />
-          {user && (
+          {session && (
             <div>
-              <span className="admin-username">{user}</span>
+              <AdminSettings
+                session={session}
+                disabled={busy}
+                signOut={clearSession}
+              />
+              <span className="admin-username">
+                <UserIcon />
+                {user}
+              </span>
               <button
                 className="admin-logout"
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
                     await api("logout", "POST", {});
-                    setUser(null);
-                    setDetail(null);
-                    setProduct(null);
-                    setRequests([]);
-                    setCreatedCount(0);
-                    setProducts([]);
-                    setChoices([]);
+                    clearSession();
                   })
                 }
               >
@@ -371,16 +389,13 @@ export function Administrator() {
                 maxLength={80}
               />
             </label>
-            <label>
-              Пароль
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                maxLength={1024}
-              />
-            </label>
+            <PasswordField
+              label="Пароль"
+              name="password"
+              autoComplete="current-password"
+              required
+              maxLength={1024}
+            />
             <button className="admin-primary" disabled={busy}>
               Войти
             </button>
@@ -418,21 +433,29 @@ export function Administrator() {
               >
                 Каталог и остатки
               </button>
-              <button
-                aria-pressed={tab === "exchange"}
-                disabled={busy}
-                onClick={() => {
-                  setError("");
-                  setNotice("");
-                  setTab("exchange");
-                }}
-              >
-                Обмен XLSX
-              </button>
+              {!viewer && (
+                <button
+                  aria-pressed={tab === "exchange"}
+                  disabled={busy}
+                  onClick={() => {
+                    setError("");
+                    setNotice("");
+                    setTab("exchange");
+                  }}
+                >
+                  Обмен XLSX
+                </button>
+              )}
             </nav>
-            {tab === "materials" && <AdminMaterials />}
-            {tab === "exchange" && (
-              <AdminExchange key={user} user={user} busy={busy} run={run} />
+            {tab === "materials" && <AdminMaterials role={session.role} />}
+            {!viewer && tab === "exchange" && (
+              <AdminExchange
+                canImport={admin}
+                key={user}
+                user={user}
+                busy={busy}
+                run={run}
+              />
             )}
             <div
               className="admin-heading"
@@ -468,7 +491,7 @@ export function Administrator() {
                 >
                   Обновить<span> данные</span>
                 </button>
-                {tab === "products" && (
+                {admin && tab === "products" && (
                   <button
                     className="admin-primary"
                     disabled={busy}
@@ -665,7 +688,7 @@ export function Administrator() {
                               disabled={busy}
                               onClick={() => openProduct(p)}
                             >
-                              Изменить
+                              {admin ? "Изменить" : "Открыть"}
                             </button>
                           </td>
                         </tr>
@@ -710,6 +733,7 @@ export function Administrator() {
             </div>
             {tab === "requests" && detail && (
               <RequestEditor
+                readOnly={viewer}
                 key={`${detail.request.id}:${detail.request.version}`}
                 detail={detail}
                 products={choices}
@@ -746,7 +770,8 @@ export function Administrator() {
                 className="admin-card admin-editor"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (busy || (product.version > 0 && photoLocked)) return;
+                  if (!admin || busy || (product.version > 0 && photoLocked))
+                    return;
                   void run(async () => {
                     const payload = removedPhotoIds.length
                       ? {
@@ -778,7 +803,11 @@ export function Administrator() {
               >
                 <div className="admin-editor-heading">
                   <h2>
-                    {product.version ? "Редактирование товара" : "Новый товар"}
+                    {!admin
+                      ? "Просмотр товара"
+                      : product.version
+                        ? "Редактирование товара"
+                        : "Новый товар"}
                   </h2>
                   {product.version > 0 && (
                     <a
@@ -792,7 +821,9 @@ export function Administrator() {
                   )}
                 </div>
                 <fieldset
-                  disabled={busy || (product.version > 0 && photoLocked)}
+                  disabled={
+                    !admin || busy || (product.version > 0 && photoLocked)
+                  }
                 >
                   <label>
                     Название
@@ -849,57 +880,77 @@ export function Administrator() {
                     </label>
                   </div>
                 </fieldset>
-                <AdminPhotoUpload
-                  createUploadRef={createUpload}
-                  photoCount={product.photos?.length ?? 0}
-                  key={product.id}
-                  productId={product.id}
-                  version={product.version}
-                  dirty={product !== savedProduct || removedPhotoIds.length > 0}
-                  busy={busy}
-                  run={run}
-                  lock={setPhotoLocked}
-                  apply={({ photos, version }) => {
-                    const next = {
-                      ...product,
-                      photos,
-                      image_url: photos[0]?.url ?? product.image_url,
-                      version,
-                    };
-                    setProduct(next);
-                    setSavedProduct(next);
-                    setProducts((items) =>
-                      items.map((item) => (item.id === next.id ? next : item)),
-                    );
-                  }}
-                  reload={async () => {
-                    await load("products", offset);
-                    setProduct(null);
-                  }}
-                />
-                <fieldset
-                  disabled={busy || (product.version > 0 && photoLocked)}
-                >
-                  <AdminPhotos
-                    photos={product.photos ?? []}
-                    removedIds={removedPhotoIds}
-                    toggleRemoval={(id) =>
-                      setRemovedPhotoIds((ids) =>
-                        ids.includes(id)
-                          ? ids.filter((removed) => removed !== id)
-                          : [...ids, id],
-                      )
+                {admin && (
+                  <AdminPhotoUpload
+                    createUploadRef={createUpload}
+                    photoCount={product.photos?.length ?? 0}
+                    key={product.id}
+                    productId={product.id}
+                    version={product.version}
+                    dirty={
+                      product !== savedProduct || removedPhotoIds.length > 0
                     }
-                    move={(photos) =>
-                      setProduct({
+                    busy={busy}
+                    run={run}
+                    lock={setPhotoLocked}
+                    apply={({ photos, version }) => {
+                      const next = {
                         ...product,
                         photos,
-                        photo_order: photos.map((p) => p.id),
-                      })
-                    }
+                        image_url: photos[0]?.url ?? product.image_url,
+                        version,
+                      };
+                      setProduct(next);
+                      setSavedProduct(next);
+                      setProducts((items) =>
+                        items.map((item) =>
+                          item.id === next.id ? next : item,
+                        ),
+                      );
+                    }}
+                    reload={async () => {
+                      await load("products", offset);
+                      setProduct(null);
+                    }}
                   />
+                )}
+                <fieldset
+                  disabled={
+                    !admin || busy || (product.version > 0 && photoLocked)
+                  }
+                >
+                  {admin ? (
+                    <AdminPhotos
+                      photos={product.photos ?? []}
+                      removedIds={removedPhotoIds}
+                      toggleRemoval={(id) =>
+                        setRemovedPhotoIds((ids) =>
+                          ids.includes(id)
+                            ? ids.filter((removed) => removed !== id)
+                            : [...ids, id],
+                        )
+                      }
+                      move={(photos) =>
+                        setProduct({
+                          ...product,
+                          photos,
+                          photo_order: photos.map((p) => p.id),
+                        })
+                      }
+                    />
+                  ) : (
+                    product.photos?.map((p) => (
+                      <img
+                        key={p.id}
+                        width="96"
+                        src={p.url}
+                        alt={product.name}
+                      />
+                    ))
+                  )}
                   {product.details && (
                     <DetailsEditor
+                      readOnly={!admin}
                       value={product.details}
                       existing={product.version > 0}
                       onChange={(details) =>
@@ -926,12 +977,14 @@ export function Administrator() {
                   )}
                 </fieldset>
                 <div className="admin-actions">
-                  <button
-                    className="admin-primary"
-                    disabled={busy || (product.version > 0 && photoLocked)}
-                  >
-                    Сохранить товар
-                  </button>
+                  {admin && (
+                    <button
+                      className="admin-primary"
+                      disabled={busy || (product.version > 0 && photoLocked)}
+                    >
+                      Сохранить товар
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={busy || (product.version > 0 && photoLocked)}
@@ -950,12 +1003,14 @@ export function Administrator() {
 }
 
 function RequestEditor({
+  readOnly,
   detail,
   products,
   busy,
   close,
   save,
 }: {
+  readOnly: boolean;
   detail: Detail;
   products: Product[];
   busy: boolean;
@@ -967,7 +1022,7 @@ function RequestEditor({
   const [status, setStatus] = useState(r.status);
   const [comment, setComment] = useState("");
   const [add, setAdd] = useState("");
-  const editable = r.status === "created";
+  const editable = !readOnly && r.status === "created";
   const stockBlocked =
     editable &&
     status === "delivery" &&
@@ -1004,7 +1059,7 @@ function RequestEditor({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (stockBlocked) return;
+          if (readOnly || stockBlocked) return;
           save({
             version: r.version,
             status,
@@ -1020,7 +1075,7 @@ function RequestEditor({
           });
         }}
       >
-        <fieldset disabled={busy}>
+        <fieldset disabled={busy || readOnly}>
           <h3>Состав заявки</h3>
           {items.map((item) => {
             const product = products.find((p) => p.id === item.product_id);
@@ -1141,7 +1196,11 @@ function RequestEditor({
               </button>
             </div>
           ) : (
-            <p>После отправки состав зафиксирован.</p>
+            <p>
+              {readOnly
+                ? "Только просмотр"
+                : "После отправки состав зафиксирован."}
+            </p>
           )}
           <p className="admin-total">
             Итого:{" "}
@@ -1178,28 +1237,32 @@ function RequestEditor({
               Отмена не возвращает отправленный товар на склад автоматически.
             </p>
           )}
-          <label>
-            Комментарий сотрудника{" "}
-            {status === "cancelled" ? "(обязательно)" : "(в историю)"}
-            <textarea
-              value={comment}
-              maxLength={2000}
-              required={status === "cancelled"}
-              onChange={(e) => setComment(e.target.value)}
-            />
-          </label>
-          <div className="admin-actions">
-            <button
-              className="admin-primary"
-              disabled={items.length === 0 || stockBlocked}
-            >
-              Сохранить заявку
-            </button>
-            <button type="button" onClick={close}>
-              Закрыть
-            </button>
-          </div>
+          {!readOnly && (
+            <>
+              <label>
+                Комментарий сотрудника{" "}
+                {status === "cancelled" ? "(обязательно)" : "(в историю)"}
+                <textarea
+                  value={comment}
+                  maxLength={2000}
+                  required={status === "cancelled"}
+                  onChange={(e) => setComment(e.target.value)}
+                />
+              </label>
+              <div className="admin-actions">
+                <button
+                  className="admin-primary"
+                  disabled={items.length === 0 || stockBlocked}
+                >
+                  Сохранить заявку
+                </button>
+              </div>
+            </>
+          )}
         </fieldset>
+        <button type="button" onClick={close}>
+          Закрыть
+        </button>
       </form>
       <h3>История изменений</h3>
       {detail.history.length === 0 ? (

@@ -18,7 +18,7 @@ PostgreSQL bigint, Go int64; JSON-значения ограничены безо
 product_id (UUID), name (text), unit_price_rub (bigint), is_available (boolean).
 Сервис заявок имеет только SELECT на это представление и не читает внутренние
 таблицы каталога. Созданы requests, request_items, request_submissions в схеме requests.
-request_status_events, admin_users, admin_sessions появятся в следующих миграциях.
+Историю и вход обслуживают request_history, admin_users и admin_sessions.
 Runtime-роли разделены; DDL выполняет отдельная роль миграций.
 
 ## Публичное оформление
@@ -105,7 +105,9 @@ INSERT ждёт завершения первой транзакции, след
 Разные ключи обозначают самостоятельные заявки: совпадение телефона и состава
 само по себе не повод автоматически объединять или отклонять их.
 
-## Админка (ещё не реализована)
+## Админка
+
+Права сотрудников описаны в [контракте админки](administrator.md).
 
 POST /api/admin/login, POST /api/admin/logout — пароль и серверная cookie-сессия
 по [ADR](../decisions/0002-admin-auth.md), без MFA. Проверка сессии включает
@@ -114,13 +116,13 @@ POST /api/admin/login, POST /api/admin/logout — пароль и серверн
 без публичного API восстановления.
 
 GET /api/admin/requests — список с пагинацией; GET /api/admin/requests/{id} —
-состав и контакты. PATCH /api/admin/requests/{id}/status принимает status,
-expected_version и cancellation_comment (обязателен при status=cancelled).
+состав и контакты. PUT /api/admin/requests/{id} принимает status,
+version и comment (обязателен при status=cancelled).
 Отсутствующий, пустой или состоящий только из пробелов комментарий к отмене
 возвращает 422 без изменения заявки. Это отдельное поле от комментария покупателя.
 Версия предотвращает потерю изменений при работе в двух окнах:
 устаревшая версия получает 409, изменение и событие истории сохраняются атомарно.
-Нет сессии — 401, нет права admin — 403. Публичного чтения заявки по ID нет.
+Нет сессии — 401, нет права на операцию — 403. Публичного чтения заявки по ID нет.
 
 Согласованные переходы: created → delivery → delivered; из любого из этих трёх
 статусов можно перейти в cancelled, в том числе после доставки.

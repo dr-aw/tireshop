@@ -94,13 +94,13 @@ func (s *exchangeServer) remote(r *http.Request, method, target string, payload 
 		return nil, exchangeFault{401, "Войдите в админ-панель"}
 	}
 	req.AddCookie(cookie)
+	req.Header.Set("X-Admin-Request", "1")
 	if catalog {
 		req.Header.Set("X-Exchange-Token", s.token)
 	}
 	if method != "GET" {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Origin", r.Header.Get("Origin"))
-		req.Header.Set("X-Admin-Request", "1")
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
@@ -134,14 +134,19 @@ func (s *exchangeServer) protect(next func(http.ResponseWriter, *http.Request, s
 			return
 		}
 		body, err := s.remote(r, "GET", s.session, nil, false)
-		var actor struct {
-			Username string `json:"username"`
-		}
+		var actor httpcommon.Session
 		if err == nil {
 			err = json.Unmarshal(body, &actor)
 		}
-		if err == nil && actor.Username == "" {
+		if err == nil && !actor.Valid() {
 			err = errors.New("invalid session response")
+		}
+		if err == nil {
+			export := r.Pattern == "POST "+exchangePrefix+"/exports" || r.Pattern == "GET "+exchangePrefix+"/exports/{id}/{kind}"
+			if actor.Role != "admin" && !(actor.Role == "operator" && export) {
+				httpcommon.Forbidden(w)
+				return
+			}
 		}
 		if err == nil && r.PathValue("id") != "" && !httpcommon.ValidUUID(r.PathValue("id")) {
 			err = pgx.ErrNoRows

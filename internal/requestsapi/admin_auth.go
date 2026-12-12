@@ -24,18 +24,18 @@ type adminGate struct {
 	origins []string
 }
 
-func (a adminGate) actor(ctx context.Context, r *http.Request) (string, error) {
+func (a adminGate) actor(ctx context.Context, r *http.Request) (httpcommon.Session, error) {
 	cookie, err := r.Cookie(httpcommon.SessionCookie)
 	if err != nil || len(cookie.Value) != 64 {
-		return "", pgx.ErrNoRows
+		return httpcommon.Session{}, pgx.ErrNoRows
 	}
 	hash := sha256.Sum256([]byte(cookie.Value))
-	var actor string
-	err = a.pool.QueryRow(ctx, `SELECT u.username FROM requests.admin_sessions s JOIN requests.admin_users u USING(username)
- WHERE token_hash=$1 AND expires_at>now() AND active AND role='admin'`, hash[:]).Scan(&actor)
+	var actor httpcommon.Session
+	err = a.pool.QueryRow(ctx, `SELECT u.username,u.role FROM requests.admin_sessions s JOIN requests.admin_users u USING(username)
+ WHERE token_hash=$1 AND expires_at>now() AND active`, hash[:]).Scan(&actor.Username, &actor.Role)
 	return actor, err
 }
-func (a adminGate) protect(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+func (a adminGate) protect(next func(http.ResponseWriter, *http.Request, httpcommon.Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 		defer cancel()
@@ -45,7 +45,7 @@ func (a adminGate) protect(next func(http.ResponseWriter, *http.Request, string)
 			httpcommon.Fail(w, 401, "unauthorized", "Войдите в админ-панель")
 			return
 		}
-		if err != nil {
+		if err != nil || !actor.Valid() {
 			httpcommon.Fail(w, 503, "unavailable", "Проверка сессии временно недоступна")
 			return
 		}
@@ -66,10 +66,43 @@ type loginWindow struct {
 	count int
 }
 
-func (a adminGate) routes(mux *http.ServeMux) {
+func newAttemptLimit() func(string, string) bool {
 	var mu sync.Mutex
 	windows := map[string]loginWindow{}
+	return func(peer, username string) bool {
+		// Socket peer only; do not trust forwarded headers.
+		if i := strings.LastIndex(peer, ":"); i >= 0 {
+			peer = peer[:i]
+		}
+		mu.Lock()
+		now := time.Now()
+		for key, v := range windows {
+			if now.Sub(v.since) >= time.Minute {
+				delete(windows, key)
+			}
+		}
+		allowed := len(windows) < 2046
+		if allowed {
+			for _, key := range []string{"ip:" + peer, "user:" + username} {
+				v := windows[key]
+				if v.count == 0 {
+					v.since = now
+				}
+				v.count++
+				windows[key] = v
+				allowed = allowed && v.count <= 5
+			}
+		}
+		mu.Unlock()
+
+		return allowed
+	}
+}
+
+func (a adminGate) routes(mux *http.ServeMux) {
 	work := make(chan struct{}, 2)
+	allowLogin := newAttemptLimit()
+	a.accountRoutes(mux, work, newAttemptLimit())
 	dummy := adminauth.Hash("unused-account-timing-placeholder")
 	mux.HandleFunc("POST /api/admin/login", func(w http.ResponseWriter, r *http.Request) {
 		if !httpcommon.AllowedMutation(w, r, a.origins) {
@@ -87,32 +120,7 @@ func (a adminGate) routes(mux *http.ServeMux) {
 			httpcommon.Fail(w, 401, "invalid_login", "Неверный логин или пароль")
 			return
 		}
-		// Socket peer only; do not trust forwarded headers.
-		peer := r.RemoteAddr
-		if i := strings.LastIndex(peer, ":"); i >= 0 {
-			peer = peer[:i]
-		}
-		mu.Lock()
-		now := time.Now()
-		for key, v := range windows {
-			if now.Sub(v.since) >= time.Minute {
-				delete(windows, key)
-			}
-		}
-		allowed := len(windows) < 2046
-		if allowed {
-			for _, key := range []string{"ip:" + peer, "user:" + in.Username} {
-				v := windows[key]
-				if v.count == 0 {
-					v.since = now
-				}
-				v.count++
-				windows[key] = v
-				allowed = allowed && v.count <= 5
-			}
-		}
-		mu.Unlock()
-		if !allowed {
+		if !allowLogin(r.RemoteAddr, in.Username) {
 			w.Header().Set("Retry-After", "60")
 			httpcommon.Fail(w, 429, "rate_limited", "Слишком много попыток. Подождите минуту")
 			return
@@ -138,8 +146,8 @@ func (a adminGate) routes(mux *http.ServeMux) {
 			httpcommon.Fail(w, 503, "unavailable", "Вход временно недоступен")
 			return
 		}
-		var hash string
-		err = tx.QueryRow(ctx, `SELECT password_hash FROM requests.admin_users WHERE username=$1 AND active AND role='admin'`, in.Username).Scan(&hash)
+		var hash, role string
+		err = tx.QueryRow(ctx, `SELECT password_hash,role FROM requests.admin_users WHERE username=$1 AND active`, in.Username).Scan(&hash, &role)
 		missing := errors.Is(err, pgx.ErrNoRows)
 		if err != nil && !missing {
 			httpcommon.Fail(w, 503, "unavailable", "Вход временно недоступен")
@@ -168,12 +176,18 @@ func (a adminGate) routes(mux *http.ServeMux) {
 			return
 		}
 		http.SetCookie(w, cookieFor(token, 72*60*60))
-		httpcommon.WriteJSON(w, 200, map[string]string{"username": in.Username})
+		httpcommon.WriteJSON(w, 200, httpcommon.Session{Username: in.Username, Role: role})
 	})
-	mux.HandleFunc("GET /api/admin/session", a.protect(func(w http.ResponseWriter, r *http.Request, actor string) {
-		httpcommon.WriteJSON(w, 200, map[string]string{"username": actor})
+	mux.HandleFunc("GET /api/admin/session", a.protect(func(w http.ResponseWriter, r *http.Request, actor httpcommon.Session) {
+		// Older catalog and exchange builds trust any 200 and do not send
+		// this header on introspection. Never grant them a staff session.
+		if actor.Role != "admin" && r.Header.Get("X-Admin-Request") != "1" {
+			httpcommon.Forbidden(w)
+			return
+		}
+		httpcommon.WriteJSON(w, 200, actor)
 	}))
-	mux.HandleFunc("POST /api/admin/logout", a.protect(func(w http.ResponseWriter, r *http.Request, actor string) {
+	mux.HandleFunc("POST /api/admin/logout", a.protect(func(w http.ResponseWriter, r *http.Request, actor httpcommon.Session) {
 		cookie, _ := r.Cookie(httpcommon.SessionCookie)
 		digest := sha256.Sum256([]byte(cookie.Value))
 		if _, err := a.pool.Exec(r.Context(), `DELETE FROM requests.admin_sessions WHERE token_hash=$1`, digest[:]); err != nil {
