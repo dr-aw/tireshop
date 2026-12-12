@@ -1,0 +1,44 @@
+name: Promote reviewed changes
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+  statuses: read
+
+jobs:
+  promote:
+    if: >-
+      vars.AGENT_DELIVERY_ENABLED == 'true' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      ((github.event.workflow_run.event == 'pull_request' && startsWith(github.event.workflow_run.head_branch, 'feat/agent-')) ||
+       (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'dev'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: agent-publisher
+    concurrency: promote-${{ github.event.workflow_run.head_branch }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ vars.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Verify the CI attempt and promote its revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: bash .github/scripts/promote.sh

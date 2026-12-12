@@ -1,6 +1,10 @@
 name: Deploy storefront to Yandex Object Storage
 
 on:
+  workflow_run:
+    workflows: [Deploy Cloud Run]
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
@@ -14,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  statuses: read
 
 concurrency:
   group: yandex-static-publication
@@ -21,9 +26,14 @@ concurrency:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.YANDEX_STATIC_DEPLOY_ENABLED == 'true')
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.YANDEX_STATIC_DEPLOY_ENABLED == 'true') &&
+      (github.event_name != 'workflow_run' || (vars.GITOPS_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success')) &&
+      (github.event_name != 'push' || vars.GITOPS_ENABLED != 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    environment: storefront
     env:
       MISE_ENV: ""
       SSG_ALLOW_EMPTY: "true"
@@ -33,7 +43,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          ref: main
+          ref: ${{ vars.GITOPS_ENABLED == 'true' && github.sha || 'main' }}
+      - name: Check that the current main API release is ready
+        if: vars.GITOPS_ENABLED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/gitops-release.sh storefront
       - name: Identify checked out revision
         run: |
           echo "STOREFRONT_CODE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
@@ -90,6 +105,11 @@ jobs:
           path: ${{ runner.temp }}/storefront-release/
           if-no-files-found: error
           retention-days: 30
+      - name: Recheck main before publication
+        if: steps.check.outputs.build == 'true' && vars.GITOPS_ENABLED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/gitops-release.sh storefront
       - name: Publish storefront
         if: steps.check.outputs.build == 'true'
         env:

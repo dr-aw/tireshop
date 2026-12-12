@@ -4,6 +4,7 @@ bun = "1.4"
 node = "24"
 prek = "0.5.5"
 gitleaks = "8.30.0"
+actionlint = "1.7.9"
 rumdl = "0.1.22"
 terraform = "1.13.5"
 "aqua:pressly/goose" = "3.29.0"
@@ -102,6 +103,11 @@ run = "bash scripts/admin-user.sh"
 [tasks."test:browser"]
 description = "Test browser checkout against real APIs and a temporary test DB"
 run = "TIRESHOP_BROWSER_TEST=1 bash scripts/test-db.sh"
+
+[tasks."test:staging"]
+description = "Run three standalone APIs and the static storefront against a disposable local database"
+depends = ["backend:build", "frontend:install"]
+run = "bash scripts/test-staging.sh"
 
 [tasks."frontend:build"]
 description = "Typecheck and build static frontend without Go or database access"

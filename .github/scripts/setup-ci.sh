@@ -15,7 +15,7 @@ export PATH="$ci_bin_dir:$PATH"
 printf '%s\n' "$ci_bin_dir" >> "$GITHUB_PATH"
 mise trust "$PWD/mise.toml"
 # With no arguments install the full common profile; small jobs install only
-# their locked tools. Never enable the agent profile in CI.
+# their locked tools. The agent workflow installs Codex separately from main.
 export MISE_ENV=
 mise install --locked "$@"
 printf '%s\n' "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"

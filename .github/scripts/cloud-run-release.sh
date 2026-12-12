@@ -34,6 +34,11 @@ fetch_release() {
         | del(.exchange_image) | .schema_version = 2
       else . end' "$manifest" > "$manifest.normalized"
   mv "$manifest.normalized" "$manifest"
+  validate_release "$commit"
+}
+
+validate_release() {
+  local commit=$1
   jq -e --arg commit "$commit" --arg repo "ghcr.io/${GITHUB_REPOSITORY,,}" '
     .schema_version == 2 and .commit == $commit and
     (.images | type == "object" and length > 0) and
@@ -58,6 +63,12 @@ plan_release() {
   printf '%s\n' "$TF_PRODUCTION_TFVARS" > "$production_vars"
   terraform init -input=false -lockfile=readonly -backend-config="bucket=$TF_STATE_BUCKET"
   terraform output -json service_images | jq -e '{images: .}' > "$current_images"
+  if [[ "${GITOPS_RELEASE:-false}" == true ]]; then
+    jq -e --slurpfile release "$manifest" '(.images | keys) == ($release[0].images | keys)' "$current_images" >/dev/null || {
+      echo 'Provision the full set of Cloud Run services before enabling GitOps.' >&2
+      return 1
+    }
+  fi
 
   # The release should start from a configuration that matches production.
   local baseline_status=0
@@ -156,6 +167,7 @@ apply_release() {
 
 case "${1:-}" in
   fetch) fetch_release ;;
+  validate) validate_release "${GITHUB_SHA:?}" ;;
   plan|apply)
     cd deploy/terraform
     if [[ "$1" == plan ]]; then
@@ -164,5 +176,5 @@ case "${1:-}" in
       apply_release
     fi
     ;;
-  *) echo 'Usage: cloud-run-release.sh fetch|plan|apply' >&2; exit 2 ;;
+  *) echo 'Usage: cloud-run-release.sh fetch|validate|plan|apply' >&2; exit 2 ;;
 esac

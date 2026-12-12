@@ -71,18 +71,24 @@ mise run test
 mise run lint
 mise run build
 mise run test:browser
+mise run test:staging
 ```
 
-Последняя команда проверяет API, миграции и браузер на временной test DB.
+Браузерные проверки используют временную БД. Staging запускает три отдельных
+API, собирает витрину из снимка каталога и проверяет заявку и экспорт XLSX.
 [Создание администратора, импорт и обслуживание](docs/guides/development.md).
 
 ## Публикация
+
+После подключения [агентного выпуска](docs/guides/agent-delivery.md) задача
+из Actions → Agent task проходит независимое ревью, CI и staging.
+Владелец проверяет сводку и сливает релизный PR в `main`.
 
 Ветки задач создаются от `dev`. GitHub Actions проверяет PR в `dev`,
 затем релизный PR из `dev` в `main`. После слияния CI проверяет ветку.
 Из `main` CI публикует образы изменившегося backend в GHCR с манифестом digest.
 Workflow Yandex сохраняет архив сборки витрины.
-Порядок релиза — миграции Aiven, два API в Cloud Run, витрина в Yandex Object Storage за API Gateway.
+Порядок релиза — миграции Aiven, API в Cloud Run, витрина в Yandex Object Storage за API Gateway.
 
 - [Редактор материалов, публикация статей и страниц](docs/guides/deployment.md#выпуск-редактора-материалов)
 - [Формат HTML для XLSX и автогенерации](docs/contracts/catalog.md#материалы-и-html-для-автогенерации)

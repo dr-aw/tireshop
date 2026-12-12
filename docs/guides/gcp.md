@@ -335,6 +335,9 @@ terraform plan -lock-timeout=60s -var-file=production.tfvars
 
 ## Автоматизация деплоя из GitHub
 
+Для выпуска после merge и периодической сверки используйте
+[режим GitOps](agent-delivery.md#автоматический-выпуск). Далее описан ручной запуск.
+
 [Deploy Cloud Run](../../.github/workflows/deploy-cloud-run.yml) запускается
 вручную из `main`. Он принимает ID успешного запуска CI, сверяет SHA манифеста,
 проверяет Terraform-план с текущими образами, затем ищет digest каждого образа
@@ -549,12 +552,13 @@ Aiven administrator, с `sslmode=verify-full` и CA. Пароль админис
 
 Три разных случайных пароля сгенерировать в своём password manager. `\password`
 не пишет пароль в историю и хеширует перед отправкой серверу. Runtime-пароли
-впоследствии добавить в соответствующие GCP secrets; пароль мигратора оставить
-только в пользовательской admin-среде, в отдельном файле с правами 600 вне Git.
+впоследствии добавить в соответствующие GCP secrets. Для ручного запуска
+сохранить пароль мигратора в admin-среде в файле с правами 600 вне Git.
 Не использовать обычный ALTER ROLE ... PASSWORD с открытым паролем в DBeaver.
 
-Скрипт [aiven-migrate.sh](../../scripts/aiven-migrate.sh) — только для ручного
-запуска пользователем. Цель фиксирована: этот Aiven host, порт 22201, defaultdb,
+Скрипт [aiven-migrate.sh](../../scripts/aiven-migrate.sh) запускает владелец
+либо доверенный workflow [GitOps](agent-delivery.md#автоматический-выпуск)
+из окружения `production`. Цель фиксирована: этот Aiven host, порт 22201, defaultdb,
 LOGIN `defaultdb_migration_login`. CA и пароль берутся из файлов. Пример путей
 ниже заменить своими; никаких production файлов в dev/agent не монтировать:
 
