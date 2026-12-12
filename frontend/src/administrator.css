@@ -870,7 +870,7 @@ body:has(.administrator) {
 .materials-sections {
   margin: 16px 0 24px;
 }
-.administrator .materials-sections [aria-pressed="true"] {
+.administrator .materials-panel .materials-sections [aria-pressed="true"] {
   background: #c92332;
   border-color: #c92332;
   color: #fff;
@@ -1106,4 +1106,225 @@ body:has(.administrator) {
   height: 16px;
   background: currentColor;
   mask-size: contain;
+}
+
+.administrator .admin-settings {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  flex: 0 0 42px;
+  height: 42px;
+  border-radius: 50%;
+}
+.administrator .admin-username {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 6px 0;
+}
+.admin-username svg {
+  flex: none;
+}
+.account-dialog {
+  width: min(480px, calc(100vw - 24px));
+  max-height: 90dvh;
+  padding: clamp(14px, 4vw, 24px);
+  background: var(--theme-raised, white);
+  color: inherit;
+  border: 1px solid var(--line, #d9dce2);
+  border-radius: 16px;
+  box-shadow: 0 12px 48px #0003;
+  overflow-wrap: anywhere;
+}
+.account-dialog::backdrop {
+  background: #11182780;
+}
+.account-dialog .account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.account-dialog h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+}
+.administrator .account-dialog fieldset,
+.account-dialog form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.administrator .account-dialog fieldset {
+  margin-top: 18px;
+}
+.account-dialog small {
+  display: block;
+  font-size: 14px;
+  color: var(--muted, #596273);
+}
+.account-dialog p {
+  margin: 0;
+}
+.account-dialog [role="alert"] {
+  color: var(--theme-danger, #b31c29);
+}
+@media (max-width: 700px) {
+  .administrator .admin-header-actions,
+  .administrator .admin-header-actions > div {
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .administrator .admin-logout {
+    padding: 10px 8px;
+  }
+  .administrator .account-dialog button {
+    padding: 10px;
+  }
+}
+.administrator .account-dialog label {
+  margin: 0;
+}
+.admin-login .password-field {
+  margin: 14px 0;
+}
+.administrator .password-field label {
+  margin: 0 0 6px;
+}
+.password-field > div {
+  position: relative;
+}
+.administrator .password-field input {
+  padding-right: 48px;
+}
+.administrator .password-field button {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  bottom: 3px;
+  width: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  color: var(--muted, #526074);
+  background: transparent;
+}
+.administrator .password-field button:hover {
+  color: var(--theme-text, #20242c);
+}
+.account-dialog:is([data-screen="users"], [data-screen="roles"]) {
+  width: min(780px, calc(100vw - 24px));
+}
+.account-table {
+  table-layout: fixed;
+}
+.administrator .account-table :is(th, td) {
+  padding: 12px 8px;
+}
+.administrator .account-table :is(th, td):last-child {
+  text-align: right;
+}
+.administrator .account-table button {
+  padding: 7px 10px;
+}
+@media (max-width: 660px) {
+  .account-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .account-table,
+  .account-table tbody {
+    display: block;
+  }
+  .account-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    border-top: 1px solid var(--line, #ddd);
+    gap: 4px 8px;
+    padding: 12px 0;
+  }
+  .administrator .account-table td {
+    padding: 0;
+    border: none;
+  }
+  .account-table td:nth-child(2) {
+    text-align: right;
+  }
+  .account-table td:nth-child(3) {
+    grid-column: 1/-1;
+  }
+  .account-table td:last-child {
+    grid-column: 1/-1;
+  }
+}
+
+.account-active {
+  color: var(--theme-success, #13723a);
+}
+.account-disabled {
+  color: var(--theme-danger, #b31c29);
+}
+.account-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.administrator .account-dialog button.account-roles {
+  background: #ffcf44;
+  border-color: #edb526;
+  color: #362700;
+  font-weight: 600;
+}
+.administrator .account-dialog button.account-roles:hover {
+  background: #ffc329;
+}
+.administrator .role-table :is(th, td) {
+  padding: 9px 6px;
+  font-size: 14px;
+  text-transform: none;
+}
+.role-table :is(td, th[scope="col"]:not(:first-child)) {
+  text-align: center;
+}
+.administrator .role-table th[scope="row"] {
+  font-weight: 500;
+  color: var(--theme-text, #20242c);
+}
+.role-table td {
+  font-weight: 700;
+  border-inline-start: 2px solid var(--theme-raised, white);
+}
+.role-table .granted {
+  background: var(--theme-success-bg, #d8f5e1);
+  color: var(--theme-success, #135f34);
+}
+.role-table .denied {
+  background: var(--theme-danger-bg, #ffe1e3);
+  color: var(--theme-danger, #a51b2a);
+}
+@media (max-width: 620px) {
+  .role-table {
+    table-layout: fixed;
+  }
+  .role-table th[scope="col"]:not(:first-child) {
+    width: 17%;
+  }
+  .role-table th span {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+  .administrator .role-table :is(th, td) {
+    font-size: 13px;
+    padding: 7px 3px;
+  }
 }

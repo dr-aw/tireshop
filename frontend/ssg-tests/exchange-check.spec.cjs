@@ -46,7 +46,7 @@ for (const width of [360, 1280]) {
       const request = route.request();
       const path = new URL(request.url()).pathname;
       if (path.endsWith("/session"))
-        return route.fulfill({ json: { username: "tester" } });
+        return route.fulfill({ json: { username: "tester", role: "admin" } });
       if (path.endsWith("/requests"))
         return route.fulfill({ json: { items: [] } });
       expect(request.headers()["x-admin-request"]).toBe("1");

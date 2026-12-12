@@ -24,7 +24,7 @@ test("request items, status history and elapsed time on a phone", async ({
   await page.route("**/api/admin/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     const responses = {
-      "/api/admin/session": { username: "tester" },
+      "/api/admin/session": { username: "tester", role: "admin" },
       "/api/admin/requests": { items: [request], created_count: 0 },
       "/api/admin/requests/order": {
         request,
@@ -100,7 +100,7 @@ test("request status filters keep the global count when the API omits it", async
     total_rub: 100,
   }));
   await page.route("**/api/admin/session", (route) =>
-    route.fulfill({ json: { username: "tester" } }),
+    route.fulfill({ json: { username: "tester", role: "admin" } }),
   );
   await page.route("**/api/admin/requests?*", (route) => {
     const params = new URL(route.request().url()).searchParams;

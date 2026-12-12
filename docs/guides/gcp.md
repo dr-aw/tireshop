@@ -560,8 +560,8 @@ LOGIN `defaultdb_migration_login`. CA и пароль берутся из фай
 export PGSSLROOTCERT=/absolute/private/path/ca.pem
 export MIGRATION_PASSWORD_FILE=/absolute/private/path/migration-password
 bash scripts/aiven-migrate.sh status
-# Версии текущего набора: catalog 4, requests 3. Сверить SQL выбранного commit.
-bash scripts/aiven-migrate.sh up-to 4 3
+# Для новой пустой БД сверьте версии с выбранным коммитом.
+bash scripts/aiven-migrate.sh up-to 13 4
 bash scripts/aiven-migrate.sh status
 ```
 
@@ -642,11 +642,11 @@ gcloud storage rsync ~/tireshop-media-upload/media \
 
 ## Первый администратор магазина
 
-Миграция requests 2 уже создаёт admin_users/password_hash и admin_sessions.
-Новых миграций не нужно. Пароль магазина хранится только как Argon2id hash.
+Перед запуском обновите requests до миграции 00004.
+Пароль магазина хранится только как Argon2id hash.
 Утилита admin-user --production фиксирует Aiven/defaultdb, verify-full и LOGIN
 мигратора, устанавливает роль defaultdb_migrator. Повторный запуск меняет пароль,
-активирует аккаунт и отзывает его прежние сессии. Runtime прав создания
+активирует аккаунт, сохраняет его роль и отзывает прежние сессии. Runtime прав создания
 администраторов не получает.
 
 Собрать в Linux dev container (без production credentials):
@@ -658,7 +658,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -o build/admin-user 
 Загрузить бинарник build/admin-user в свою доверенную admin-среду Cloud Shell.
 Туда же предоставить CA, отдельный файл пароля defaultdb_migration_login и
 отдельный файл нового пароля магазина. Файлы с паролями — вне Git, права 600;
-пароль магазина 12–1024 байта. Не вводить пароли в аргументы команд или SQL.
+пароль магазина должен содержать от 12 символов и занимать до 1024 байт. Не вводить пароли в аргументы команд или SQL.
 Не загружать их в dev/agent container. Пример запуска в Cloud Shell:
 
 ```bash

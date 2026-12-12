@@ -104,3 +104,16 @@ func AllowedMutation(w http.ResponseWriter, r *http.Request, origins []string) b
 	Fail(w, 403, "csrf", "Источник запроса не разрешён")
 	return false
 }
+
+type Session struct {
+	Username string `json:"username"`
+	Role     string `json:"role"`
+}
+
+func (s Session) Valid() bool {
+	return s.Username != "" && (s.Role == "admin" || s.Role == "operator" || s.Role == "viewer")
+}
+
+func Forbidden(w http.ResponseWriter) {
+	Fail(w, http.StatusForbidden, "forbidden", "Недостаточно прав для этого действия")
+}

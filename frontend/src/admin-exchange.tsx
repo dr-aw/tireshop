@@ -111,10 +111,12 @@ function downloadLink(value: string) {
 }
 
 export function AdminExchange({
+  canImport,
   user,
   busy,
   run,
 }: {
+  canImport: boolean;
   user: string;
   busy: boolean;
   run: (fn: () => Promise<void>) => Promise<void>;
@@ -174,10 +176,10 @@ export function AdminExchange({
   }
 
   useEffect(() => {
-    if (resume.current || !review.id) return;
+    if (!canImport || resume.current || !review.id) return;
     resume.current = true;
     restore(review.id);
-  }, [review.id]);
+  }, [review.id, canImport]);
 
   useEffect(() => {
     if (revisit && preview) {
@@ -320,39 +322,41 @@ export function AdminExchange({
           </ul>
         )}
       </div>
-      <form
-        className="admin-card exchange-panel"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!file || busy) return;
-          operation(`Загружаем и проверяем ${file.name}…`, async () => {
-            const next = await api<Job>("exchange/imports", "POST", file);
-            resume.current = true;
-            setPreview(undefined);
-            setConfirming(false);
-            setUpdatedKeys([]);
-            remember({
-              id: next.id,
-              file: file.name,
-              filter: "all",
-              query: "",
+      {canImport && (
+        <form
+          className="admin-card exchange-panel"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!file || busy) return;
+            operation(`Загружаем и проверяем ${file.name}…`, async () => {
+              const next = await api<Job>("exchange/imports", "POST", file);
+              resume.current = true;
+              setPreview(undefined);
+              setConfirming(false);
+              setUpdatedKeys([]);
+              remember({
+                id: next.id,
+                file: file.name,
+                filter: "all",
+                query: "",
+              });
+              setPreview(await awaitPreview(next));
             });
-            setPreview(await awaitPreview(next));
-          });
-        }}
-      >
-        <label>
-          Полная книга одной категории
-          <input
-            type="file"
-            accept=".xlsx"
-            required
-            disabled={busy}
-            onChange={(event) => setFile(event.target.files?.[0])}
-          />
-        </label>
-        <button disabled={busy || !file}>Загрузить для проверки</button>
-      </form>
+          }}
+        >
+          <label>
+            Полная книга одной категории
+            <input
+              type="file"
+              accept=".xlsx"
+              required
+              disabled={busy}
+              onChange={(event) => setFile(event.target.files?.[0])}
+            />
+          </label>
+          <button disabled={busy || !file}>Загрузить для проверки</button>
+        </form>
+      )}
       <div role="status">{activity || message}</div>
       {preview?.missingColumns?.length ? (
         <p role="status">
@@ -360,7 +364,7 @@ export function AdminExchange({
           существующих товаров эти поля сохранят прежние значения.
         </p>
       ) : null}
-      {!review.id && (
+      {canImport && !review.id && (
         <button
           disabled={busy}
           onClick={() =>
@@ -379,7 +383,7 @@ export function AdminExchange({
           Продолжить последний разбор
         </button>
       )}
-      {review.id && (
+      {canImport && review.id && (
         <button disabled={busy} onClick={() => restore(review.id!)}>
           Обновить разбор
         </button>
