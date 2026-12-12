@@ -4,6 +4,8 @@ import {
   unitLabel,
   type CatalogDetails,
 } from "./catalog-details";
+import { ImageOff } from "lucide-react";
+import { rub } from "./finance-data";
 import { BasketPhoto } from "./basket-photo";
 export type TableSettings = {
   columns: string[];
@@ -90,10 +92,7 @@ export function ColumnPicker({
 }) {
   return (
     <details className="admin-column-picker">
-      <summary>
-        Столбцы таблицы ·{" "}
-        {kind === "tyre" ? "Шины" : kind === "wheel" ? "Диски" : "Все товары"}
-      </summary>
+      <summary>Столбцы таблицы</summary>
       <p>Настройки сохраняются для вашего логина в этом браузере.</p>
       <div>
         {categoryColumns(kind).map((c) => (
@@ -201,7 +200,7 @@ export function TableCells({
                   name={p.name}
                   url={p.image_url}
                   lookup={false}
-                  fallback={<span aria-hidden="true">◇</span>}
+                  fallback={<ImageOff aria-hidden="true" size={17} />}
                 />
               </a>
               <div>
@@ -220,13 +219,15 @@ export function TableCells({
               </div>
             </div>
           );
-        else if (key === "unit_price_rub")
-          content =
-            new Intl.NumberFormat("ru-RU").format(p.unit_price_rub) + " ₽";
+        else if (key === "unit_price_rub") content = rub(p.unit_price_rub);
         else if (key === "stock")
           content = (
             <>
-              {p.stock}
+              <span
+                className={p.stock === 0 ? "admin-stock empty" : "admin-stock"}
+              >
+                {p.stock}
+              </span>
               {(p.details?.units_per_sale || 1) > 1 && (
                 <small>{unitLabel(p.details)}</small>
               )}

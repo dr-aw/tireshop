@@ -5,6 +5,10 @@ for (const width of [320, 390, 1280]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 820 });
+    await page.emulateMedia({
+      colorScheme: width === 390 ? "dark" : "light",
+      reducedMotion: width === 320 ? "reduce" : "no-preference",
+    });
     const order = {
       id: "00000000-0000-4000-8000-000000000001",
       customer_name: "Тестовый покупатель",
@@ -46,6 +50,31 @@ for (const width of [320, 390, 1280]) {
     await page.goto("/administrator");
     await expect(page.getByText(order.customer_name)).toBeVisible();
     await fits();
+    const nav = page.getByRole("navigation", {
+      name: "Разделы администрирования",
+    });
+    const tabs = nav.getByRole("button");
+    await expect(tabs).toHaveCount(5);
+    expect(
+      await tabs.evaluateAll(
+        (buttons) => new Set(buttons.map((b) => b.offsetTop)).size,
+      ),
+    ).toBe(1);
+    const channel = page.getByRole("combobox", { name: "Канал продажи" });
+    const avito = page.waitForRequest(
+      (r) => new URL(r.url()).searchParams.get("channel") === "avito",
+    );
+    if (width < 700) {
+      await channel.selectOption("avito");
+      await expect(channel).toHaveValue("avito");
+    } else {
+      await page.getByRole("button", { name: "Авито" }).click();
+      await expect(page.getByRole("button", { name: "Авито" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    }
+    await avito;
     const open = page.getByRole("button", { name: "Открыть", exact: true });
     if (width === 390)
       await page.screenshot({
@@ -53,6 +82,7 @@ for (const width of [320, 390, 1280]) {
       });
     const box = await open.boundingBox();
     expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y + box.height).toBeLessThanOrEqual(820);
     await open.click();
     await expect(
       page.getByRole("heading", { name: "Состав заявки" }),
@@ -70,6 +100,14 @@ for (const width of [320, 390, 1280]) {
       });
     const editBox = await edit.boundingBox();
     expect(editBox.x + editBox.width).toBeLessThanOrEqual(width);
+    expect(editBox.y + editBox.height).toBeLessThanOrEqual(820);
+    await page.getByRole("button", { name: "Продать", exact: true }).click();
+    const sale = page.getByRole("dialog", { name: "Новая продажа" });
+    if (width === 320) await expect(sale).toHaveCSS("animation-name", "none");
+    await expect(
+      sale.getByRole("button", { name: "Продать и списать" }),
+    ).toBeInViewport({ ratio: 1 });
+    await sale.getByRole("button", { name: "Закрыть продажу" }).click();
     await edit.click();
     await expect(page.getByLabel("Название", { exact: true })).toHaveValue(
       "Тестовый товар",
@@ -139,11 +177,11 @@ test("request badge counts all legacy pages and clears after refresh", async ({
   const tab = page
     .getByRole("navigation")
     .getByRole("button", { name: /^Продажи/ });
-  await expect(tab).toHaveText("Продажи (2)");
+  await expect(tab).toHaveAccessibleName("Продажи (2)");
   statuses[50] = "delivery";
   await page.getByRole("button", { name: "Обновить данные" }).click();
-  await expect(tab).toHaveText("Продажи (1)");
+  await expect(tab).toHaveAccessibleName("Продажи (1)");
   statuses[0] = "delivery";
   await page.getByRole("button", { name: "Обновить данные" }).click();
-  await expect(tab).toHaveText("Продажи");
+  await expect(tab).toHaveAccessibleName("Продажи");
 });

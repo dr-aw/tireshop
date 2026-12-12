@@ -257,7 +257,6 @@ export function AdminMaterials({ role }: { role: Session["role"] }) {
   );
   return (
     <section className="materials-panel admin-card">
-      <h1>Материалы</h1>
       <nav className="materials-sections" aria-label="Разделы материалов">
         {(Object.keys(sections) as Section[]).map((key) => (
           <button

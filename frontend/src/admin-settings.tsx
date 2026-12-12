@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { PasswordField } from "./password-field";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, APIError } from "./admin-api";
@@ -301,7 +301,7 @@ export function AdminSettings({
             aria-label="Закрыть настройки"
             onClick={() => dialog.current?.close()}
           >
-            ×
+            <X size={18} />
           </button>
         </div>
         <fieldset disabled={busy} key={screen}>
