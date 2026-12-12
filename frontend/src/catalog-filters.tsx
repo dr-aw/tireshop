@@ -40,6 +40,7 @@ export const filterKeys = [
   ...ranges,
   "in_stock",
   "visibility",
+  "without_photo",
 ];
 function categoryFields(kind: string) {
   return kind === "tyre"
@@ -85,14 +86,6 @@ export function CatalogFilters({
   disabled?: boolean;
   storefront?: boolean;
 }) {
-  const [initiallyOpen, setInitiallyOpen] = useState(false);
-  useEffect(
-    () =>
-      setInitiallyOpen(
-        storefront || window.matchMedia("(min-width: 641px)").matches,
-      ),
-    [storefront],
-  );
   const [options, setOptions] = useState<Record<string, string[]>>({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -151,7 +144,6 @@ export function CatalogFilters({
       const value = data.get(key);
       if (typeof value === "string" && value.trim()) next[key] = value.trim();
     }
-    if (storefront && !data.has("in_stock")) next.in_stock = "false";
     apply(next);
   }
   function range(key: string, label: string, max: number, step = "1") {
@@ -199,11 +191,13 @@ export function CatalogFilters({
   return (
     <details
       className={`catalog-filter-panel ${admin ? "admin-filter-panel" : ""}`}
-      open={initiallyOpen}
+      open={storefront}
     >
       <summary>
-        Фильтры
-        {filterKeys.some((key) => values[key]) ? " · применены" : ""}
+        {admin ? "Расширенные фильтры" : "Фильтры"}
+        {filterKeys.some((key) => values[key] && (admin || key !== "in_stock"))
+          ? " · применены"
+          : ""}
       </summary>
       {error && (
         <p role="alert">
@@ -260,25 +254,38 @@ export function CatalogFilters({
             range("tread", "Протектор, %", 100, "any")}
           {admin && range("stock", "Запас, ед.", 1000000000)}
           {admin && (
-            <label className="filter-checkbox">
-              <input
-                type="checkbox"
-                name="visibility"
-                value="all"
-                defaultChecked={values.visibility === "all"}
-              />
-              Показать скрытые товары
-            </label>
+            <>
+              <label>
+                Видимость
+                <select
+                  name="visibility"
+                  defaultValue={values.visibility || ""}
+                >
+                  <option value="">Все</option>
+                  <option value="visible">Показ включён</option>
+                  <option value="hidden">Скрытые</option>
+                </select>
+              </label>
+              <label className="filter-checkbox">
+                <input
+                  type="checkbox"
+                  name="without_photo"
+                  value="true"
+                  defaultChecked={values.without_photo === "true"}
+                />
+                Без фото
+              </label>
+              <label className="filter-checkbox">
+                <input
+                  type="checkbox"
+                  name="in_stock"
+                  value="true"
+                  defaultChecked={values.in_stock === "true"}
+                />
+                Только в наличии
+              </label>
+            </>
           )}
-          <label className="filter-checkbox">
-            <input
-              type="checkbox"
-              name="in_stock"
-              value="true"
-              defaultChecked={values.in_stock === "true"}
-            />
-            Только в наличии
-          </label>
           <div className="filter-actions">
             <button type="submit" disabled={loading || !!error}>
               Применить

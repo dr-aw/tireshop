@@ -22,8 +22,10 @@ export function RequestTime({ value }: { value: string }) {
   if (!Number.isFinite(timestamp)) return <>—</>;
   return (
     <time dateTime={value}>
-      {new Date(timestamp).toLocaleString("ru-RU")} (
-      {relative.format(-Math.floor(elapsed / step), unit)})
+      {new Date(timestamp).toLocaleString("ru-RU", {
+        timeZone: "Asia/Irkutsk",
+      })}{" "}
+      ({relative.format(-Math.floor(elapsed / step), unit)})
     </time>
   );
 }

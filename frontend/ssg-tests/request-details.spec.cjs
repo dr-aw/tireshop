@@ -24,7 +24,7 @@ test("request items, status history and elapsed time on a phone", async ({
   await page.route("**/api/admin/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     const responses = {
-      "/api/admin/session": { username: "tester" },
+      "/api/admin/session": { username: "tester", role: "admin" },
       "/api/admin/requests": { items: [request], created_count: 0 },
       "/api/admin/requests/order": {
         request,
@@ -100,7 +100,7 @@ test("request status filters keep the global count when the API omits it", async
     total_rub: 100,
   }));
   await page.route("**/api/admin/session", (route) =>
-    route.fulfill({ json: { username: "tester" } }),
+    route.fulfill({ json: { username: "tester", role: "admin" } }),
   );
   await page.route("**/api/admin/requests?*", (route) => {
     const params = new URL(route.request().url()).searchParams;
@@ -119,11 +119,11 @@ test("request status filters keep the global count when the API omits it", async
 
   await page.goto("/administrator");
   const navigation = page.getByRole("button", {
-    name: "Заявки (1)",
+    name: "Продажи (1)",
     exact: true,
   });
   await expect(navigation).toBeEnabled();
-  const filters = page.getByRole("group", { name: "Статусы заявок" });
+  const filters = page.getByRole("group", { name: "Статус" });
   const delivery = filters.getByRole("button", { name: "Доставка" });
   const delivered = filters.getByRole("button", { name: "Доставлено" });
   const next = page.getByRole("button", { name: "Далее →" });
@@ -152,4 +152,53 @@ test("request status filters keep the global count when the API omits it", async
   await expect(delivered).toHaveAttribute("aria-pressed", "false");
   await expect(next).toBeEnabled();
   await expect(navigation).toBeEnabled();
+});
+
+test("daily sales headings skip empty days and fit a phone", async ({
+  page,
+}) => {
+  const items = ["12", "12", "11", "10"].map((day, index) => ({
+    id: "sale-" + index,
+    day: "2026-12-" + day,
+    created_at: "2026-12-" + day + "T02:00:00Z",
+    status: day === "11" ? "cancelled" : "delivered",
+    channel: "direct",
+    seller: "tester",
+    total_rub: 15000,
+  }));
+  await page.route("**/api/admin/session", (route) =>
+    route.fulfill({ json: { username: "tester", role: "operator" } }),
+  );
+  await page.route("**/api/admin/requests?*", (route) =>
+    route.fulfill({
+      json: {
+        items,
+        created_count: 0,
+        daily: {
+          "2026-12-12": { quantity: "4", total_rub: "30000" },
+          "2026-12-10": { quantity: "1", total_rub: "15000" },
+        },
+      },
+    }),
+  );
+  await page.goto("/administrator");
+  const headings = page.locator(".sales-day");
+  await expect(headings.locator("time")).toHaveText([
+    "12 декабря 2026",
+    "10 декабря 2026",
+  ]);
+  await expect(headings.first()).toContainText(
+    "Продано позиций 4 на сумму 30 000 руб.",
+  );
+  await expect(headings.first().locator("strong").first()).toHaveCSS(
+    "color",
+    "rgb(8, 116, 65)",
+  );
+  await page.setViewportSize({ width: 320, height: 740 });
+  await expect(headings.last()).toBeVisible();
+  expect(
+    await page
+      .locator(".admin-table-wrap")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
 });

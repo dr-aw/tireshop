@@ -52,6 +52,7 @@ func parseCatalogQuery(values url.Values, admin bool) (catalogQuery, error) {
 	}
 	if admin {
 		allowed["visibility"] = true
+		allowed["without_photo"] = true
 		allowed["stock_min"] = true
 		allowed["stock_max"] = true
 	}
@@ -108,7 +109,7 @@ func parseCatalogQuery(values url.Values, admin bool) (catalogQuery, error) {
 				return invalid()
 			}
 			q.Args = append(q.Args, size)
-			conditions = append(conditions, fmt.Sprintf("size_key=$%d", len(q.Args)))
+			conditions = append(conditions, fmt.Sprintf("size_key=catalog.tyre_size_key_v1($%d)", len(q.Args)))
 		}
 		q.Where += " AND p.product_id IN (SELECT product_id FROM " + table + " WHERE " + strings.Join(conditions, " AND ") + ")"
 	}
@@ -204,13 +205,20 @@ func parseCatalogQuery(values url.Values, admin bool) (catalogQuery, error) {
 			return invalid()
 		}
 	}
-	if stock := values.Get("in_stock"); stock != "" {
-		if stock != "true" {
-			return invalid()
-		}
+	stock := values.Get("in_stock")
+	if stock != "" && stock != "true" {
+		return invalid()
+	}
+	if !admin || stock == "true" {
 		q.Where += " AND p.stock>0"
 	}
 	if admin {
+		if photo := values.Get("without_photo"); photo != "" {
+			if photo != "true" {
+				return invalid()
+			}
+			q.Where += " AND NOT EXISTS (SELECT 1 FROM catalog.product_images i WHERE i.product_id=p.product_id)"
+		}
 		switch values.Get("visibility") {
 		case "":
 		case "visible":

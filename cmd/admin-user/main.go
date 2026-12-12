@@ -27,7 +27,7 @@ func run() error {
 		args = args[1:]
 	}
 	if len(args) != 2 || !regexp.MustCompile(`^[a-z0-9_.-]{1,80}$`).MatchString(args[0]) {
-		return fmt.Errorf("usage: admin-user [--production] USERNAME PASSWORD_FILE (12–1024 bytes, file mode 0600)")
+		return fmt.Errorf("usage: admin-user [--production] USERNAME PASSWORD_FILE (12 characters, up to 1024 bytes, file mode 0600)")
 	}
 	info, err := os.Stat(args[1])
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
@@ -38,8 +38,8 @@ func run() error {
 		return fmt.Errorf("cannot read password file")
 	}
 	password := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
-	if len(password) < 12 || len(password) > 1024 {
-		return fmt.Errorf("password must contain 12–1024 bytes")
+	if !adminauth.ValidPassword(password) {
+		return fmt.Errorf("password must contain at least 12 characters, up to 1024 bytes")
 	}
 	config, err := connectionConfig(production)
 	if err != nil {
@@ -62,7 +62,7 @@ func run() error {
 		return fmt.Errorf("account lock failed")
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO requests.admin_users(username,password_hash) VALUES($1,$2)
- ON CONFLICT(username) DO UPDATE SET password_hash=excluded.password_hash,active=true`, args[0], hash)
+ ON CONFLICT(username) DO UPDATE SET password_hash=excluded.password_hash,active=true,version=requests.admin_users.version+1`, args[0], hash)
 	if err != nil {
 		return fmt.Errorf("account update failed; apply migrations first")
 	}

@@ -366,3 +366,93 @@ func TestRoleAndMigrationOwnership(t *testing.T) {
 		t.Fatalf("runtime role is privileged: %v", err)
 	}
 }
+
+func TestSaleStockAndReplay(t *testing.T) {
+	ctx := testContext(t)
+	store := New(requestsPool)
+	input := fixture(t)
+	sale := Sale{Key: newUUID(), Channel: "drom"}
+	for _, line := range input.Items {
+		execSQL(t, catalogPool, `UPDATE catalog.products SET stock=2 WHERE product_id=$1`, line.ProductID)
+		sale.Items = append(sale.Items, SaleItem{line.ProductID, line.Quantity, 750})
+	}
+	stock := func(i int) int {
+		return count(t, `SELECT stock FROM catalog.products WHERE product_id=$1`, input.Items[i].ProductID)
+	}
+	if _, err := store.Sell(ctx, "staff", sale); !errors.Is(err, ErrStock) || stock(0) != 2 || stock(1) != 2 {
+		t.Fatalf("partial sale: %v", err)
+	}
+	sale.Items[1].Quantity = 1
+	first, err := store.Sell(ctx, "staff", sale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := store.Sell(ctx, "staff", sale)
+	if err != nil || second.RequestID != first.RequestID || stock(0) != 0 || stock(1) != 1 {
+		t.Fatalf("replay: %v", err)
+	}
+	sale.Items[1].UnitPriceRub++
+	if _, err := store.Sell(ctx, "staff", sale); !errors.Is(err, ErrIdempotencyConflict) {
+		t.Fatalf("different body: %v", err)
+	}
+	detail, err := store.AdminGet(ctx, first.RequestID)
+	r := detail.Request
+	if err != nil || r.SoldAt == nil || r.Channel != "drom" || r.Seller != "staff" || r.TotalRub != 2250 || r.Status != requests.Delivered || len(r.Items) != 2 {
+		t.Fatalf("sale: %+v %v", r, err)
+	}
+	if count(t, `SELECT unit_price_rub FROM catalog.products WHERE product_id=$1`, input.Items[0].ProductID) != 1000 {
+		t.Fatal("catalog price changed")
+	}
+	cancelled, err := store.AdminEdit(ctx, r.ID, "staff", AdminEdit{Version: r.Version, Status: requests.Cancelled, Comment: "Correction"})
+	if err != nil || cancelled.SoldAt == nil || !cancelled.SoldAt.Equal(*r.SoldAt) || stock(0) != 0 || stock(1) != 1 {
+		t.Fatalf("cancellation: %v", err)
+	}
+}
+
+func TestDailySales(t *testing.T) {
+	ctx := testContext(t)
+	product := newUUID()
+	defer execSQL(t, adminPool, `WITH removed AS (DELETE FROM requests.request_items WHERE product_id=$1 RETURNING request_id) DELETE FROM requests.requests WHERE request_id IN (SELECT request_id FROM removed)`, product)
+	execSQL(t, adminPool, `WITH inserted AS (
+ INSERT INTO requests.requests (channel,seller,created_at,sold_at,status,total_rub)
+ SELECT 'other','tester','2026-12-01', '2026-12-11 16:00:00+00'::timestamptz - CASE WHEN n=53 THEN interval '1 second' ELSE interval '0' END,
+ CASE WHEN n=52 THEN 'cancelled' ELSE 'delivered' END,300
+ FROM generate_series(1,53) n RETURNING request_id)
+ INSERT INTO requests.request_items(request_id,product_id,name,quantity,unit_price_rub,total_rub)
+ SELECT request_id,$1,'Example',3,100,300 FROM inserted`, product)
+	store := New(requestsPool)
+	for _, offset := range []int{0, 50} {
+		page, err := store.AdminList(ctx, offset, nil, "other", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page.Items[0].Day != "2026-12-12" || page.Daily["2026-12-12"] != (DayTotal{"153", "15300"}) {
+			t.Fatalf("offset %d: %v", offset, page.Daily)
+		}
+		if offset == 50 && page.Daily["2026-12-11"] != (DayTotal{"3", "300"}) {
+			t.Fatal(page.Daily)
+		}
+	}
+	p, _ := ParsePeriod("2026-12-12", "2026-12-12")
+	groups, err := store.Finance(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, g := range groups {
+		if g.Channel == "other" && g.Amount == "15300" && g.Sales == 51 && g.Quantity == 153 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal(groups)
+	}
+	filtered, err := store.AdminList(ctx, 50, []string{"delivered"}, "other", &p)
+	if err != nil || len(filtered.Items) != 1 {
+		t.Fatal("period", filtered, err)
+	}
+	page, err := store.AdminList(ctx, 0, []string{"cancelled"}, "other", nil)
+	if err != nil || len(page.Daily) != 0 || len(page.Items) != 1 {
+		t.Fatalf("cancelled: %v %v", page.Daily, err)
+	}
+}

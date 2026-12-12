@@ -91,7 +91,11 @@ func saveExchangeRow(ctx context.Context, tx pgx.Tx, kind string, previous excha
 	} else {
 		// The SKU identifies the reviewed row. Preserve its stored spelling.
 		productValues[0] = previous.Values["Артикул"]
-		_, err = tx.Exec(ctx, "UPDATE catalog.products SET is_available=true,version=version+1,"+strings.Join(assignments, ",")+
+		visibility := ""
+		if exchangecontract.HasStock(kind, action.Values) {
+			visibility = "is_available=true,"
+		}
+		_, err = tx.Exec(ctx, "UPDATE catalog.products SET "+visibility+"version=version+1,"+strings.Join(assignments, ",")+
 			" WHERE product_id=$1", append([]any{id}, productValues...)...)
 	}
 	if err != nil {

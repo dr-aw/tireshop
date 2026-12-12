@@ -72,7 +72,7 @@ func Exchange(ctx context.Context, pool *pgxpool.Pool, origins []string) (http.H
 		s.session = "http://127.0.0.1:8082/api/admin/session"
 	}
 	mux := http.NewServeMux()
-	httpcommon.Health(mux, pool)
+	httpcommon.Health(mux, pool, exchangePrefix+"/ready")
 	mux.HandleFunc("POST "+exchangePrefix+"/imports", s.protect(s.upload))
 	mux.HandleFunc("GET "+exchangePrefix+"/imports", s.protect(s.latest))
 	mux.HandleFunc("GET "+exchangePrefix+"/imports/{id}", s.protect(s.preview))
@@ -94,13 +94,13 @@ func (s *exchangeServer) remote(r *http.Request, method, target string, payload 
 		return nil, exchangeFault{401, "Войдите в админ-панель"}
 	}
 	req.AddCookie(cookie)
+	req.Header.Set("X-Admin-Request", "1")
 	if catalog {
 		req.Header.Set("X-Exchange-Token", s.token)
 	}
 	if method != "GET" {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Origin", r.Header.Get("Origin"))
-		req.Header.Set("X-Admin-Request", "1")
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
@@ -134,14 +134,19 @@ func (s *exchangeServer) protect(next func(http.ResponseWriter, *http.Request, s
 			return
 		}
 		body, err := s.remote(r, "GET", s.session, nil, false)
-		var actor struct {
-			Username string `json:"username"`
-		}
+		var actor httpcommon.Session
 		if err == nil {
 			err = json.Unmarshal(body, &actor)
 		}
-		if err == nil && actor.Username == "" {
+		if err == nil && !actor.Valid() {
 			err = errors.New("invalid session response")
+		}
+		if err == nil {
+			export := r.Pattern == "POST "+exchangePrefix+"/exports" || r.Pattern == "GET "+exchangePrefix+"/exports/{id}/{kind}"
+			if actor.Role != "admin" && !(actor.Role == "operator" && export) {
+				httpcommon.Forbidden(w)
+				return
+			}
 		}
 		if err == nil && r.PathValue("id") != "" && !httpcommon.ValidUUID(r.PathValue("id")) {
 			err = pgx.ErrNoRows
@@ -389,6 +394,9 @@ func (s *exchangeServer) snapshotExport(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return err
 	}
+	products = slices.DeleteFunc(products, func(p exchangecontract.Product) bool {
+		return !p.Available || !exchangecontract.HasStock(p.Kind, p.Values)
+	})
 	raw, err := json.Marshal(products)
 	if err != nil {
 		return err

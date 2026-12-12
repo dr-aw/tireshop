@@ -17,7 +17,7 @@ for (const width of [320, 390, 1280]) {
     await page.route("**/api/admin/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       const json = path.endsWith("/session")
-        ? { username: "tester" }
+        ? { username: "tester", role: "admin" }
         : path.endsWith("/requests")
           ? { items: [order] }
           : path.endsWith(order.id)
@@ -76,8 +76,27 @@ for (const width of [320, 390, 1280]) {
     );
     await page.getByRole("button", { name: "Закрыть", exact: true }).click();
     const filters = page.locator(".admin-filter-panel");
-    await expect(filters).toHaveJSProperty("open", width > 640);
-    if (width <= 640) await filters.locator("summary").click();
+    await expect(filters).toHaveJSProperty("open", false);
+    const quick = page.getByRole("group", { name: "Быстрые фильтры" });
+    await expect(quick.getByRole("button")).toHaveCount(5);
+    await expect(
+      quick.getByRole("button", { name: "В продаже" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    for (const [name, key, value] of [
+      ["Архив", "stock_max", "0"],
+      ["Без фото", "without_photo", "true"],
+      ["Скрытые", "visibility", "hidden"],
+    ]) {
+      const button = quick.getByRole("button", { name });
+      const sent = page.waitForRequest(
+        (r) => new URL(r.url()).searchParams.get(key) === value,
+      );
+      await button.click();
+      await sent;
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      await expect(filters).toHaveJSProperty("open", false);
+    }
+    await filters.locator("summary").click();
     await expect(
       filters.getByRole("button", { name: "Применить" }),
     ).toBeVisible();
@@ -97,7 +116,7 @@ test("request badge counts all legacy pages and clears after refresh", async ({
     index % 50 === 0 ? "created" : "delivered",
   );
   await page.route("**/api/admin/session", (route) =>
-    route.fulfill({ json: { username: "tester" } }),
+    route.fulfill({ json: { username: "tester", role: "admin" } }),
   );
   await page.route("**/api/admin/requests?**", (route) => {
     const offset = Number(
@@ -119,12 +138,12 @@ test("request badge counts all legacy pages and clears after refresh", async ({
   await page.goto("/administrator");
   const tab = page
     .getByRole("navigation")
-    .getByRole("button", { name: /^Заявки/ });
-  await expect(tab).toHaveText("Заявки (2)");
+    .getByRole("button", { name: /^Продажи/ });
+  await expect(tab).toHaveText("Продажи (2)");
   statuses[50] = "delivery";
   await page.getByRole("button", { name: "Обновить данные" }).click();
-  await expect(tab).toHaveText("Заявки (1)");
+  await expect(tab).toHaveText("Продажи (1)");
   statuses[0] = "delivery";
   await page.getByRole("button", { name: "Обновить данные" }).click();
-  await expect(tab).toHaveText("Заявки");
+  await expect(tab).toHaveText("Продажи");
 });

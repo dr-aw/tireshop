@@ -14,7 +14,7 @@ func TestPublicPhotoOrderBeforePagination(t *testing.T) {
 	db := adminDB(t)
 	const plain = "11111111-0000-4000-8000-000000000001"
 	const photo = "eeeeeeee-0000-4000-8000-000000000003"
-	_, err := db.Exec(t.Context(), `INSERT INTO catalog.products(product_id,name,unit_price_rub) VALUES ($1,'Photo order fixture plain',1),($2,'Photo order fixture image',2)`, plain, photo)
+	_, err := db.Exec(t.Context(), `INSERT INTO catalog.products(product_id,name,unit_price_rub,stock) VALUES ($1,'Photo order fixture plain',1,1),($2,'Photo order fixture image',2,1)`, plain, photo)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,7 +22,7 @@ test("publishes a selected workbook row and downloads both snapshots", async ({
   await expect(
     page.getByRole("heading", { name: "Изменения применены" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Скачать весь каталог" }).click();
+  await page.getByRole("button", { name: "Скачать товары в продаже" }).click();
   for (const category of ["шины", "диски"]) {
     const link = page.getByRole("link", {
       name: new RegExp("Скачать " + category),

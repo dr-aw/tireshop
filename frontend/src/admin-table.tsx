@@ -232,7 +232,8 @@ export function TableCells({
               )}
             </>
           );
-        else if (key === "is_available") content = p.available ? "Да" : "Скрыт";
+        else if (key === "is_available")
+          content = !p.available ? "Скрыт" : p.stock === 0 ? "Продано" : "Да";
         else if (key === "kind")
           content = p.details?.kind === "wheel" ? "Диск" : "Шина";
         else

@@ -92,7 +92,14 @@ func compareBook(kind string, rows []exchangexlsx.Row, products []exchangecontra
 					values[field] = before
 				}
 			}
-			if exists && !p.Available {
+			positive := exchangecontract.HasStock(kind, values)
+			if exists && positive && !exchangecontract.HasStock(kind, p.Values) {
+				line.Message = "Восстановить из архива и опубликовать"
+			}
+			if exists && !positive && len(line.Changes) > 0 {
+				line.Message = "Нулевой остаток — товар будет в архиве"
+			}
+			if exists && positive && !p.Available {
 				line.Changes = append(line.Changes, Change{"Доступность", "Отключён", "Доступен"})
 			}
 			switch {
@@ -116,7 +123,7 @@ func compareBook(kind string, rows []exchangexlsx.Row, products []exchangecontra
 	}
 	for _, p := range products {
 		sku := strings.TrimSpace(p.Values["Артикул"])
-		if p.Kind != kind || !p.Available || (sku != "" && seen[sku] > 0) {
+		if p.Kind != kind || !p.Available || !exchangecontract.HasStock(kind, p.Values) || (sku != "" && seen[sku] > 0) {
 			continue
 		}
 		line := Row{Key: p.ID, SKU: sku, Name: p.Values["Название"], Changes: []Change{}}

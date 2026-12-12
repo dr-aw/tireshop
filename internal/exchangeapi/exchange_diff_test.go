@@ -13,7 +13,7 @@ func TestCompareBookRestoresHiddenProductInWorkbook(t *testing.T) {
 	products := []exchangecontract.Product{
 		{ID: "hidden", Kind: "tyre", Values: values},
 		{ID: "hidden-absent", Kind: "tyre", Values: map[string]string{"Артикул": "02"}},
-		{ID: "visible-absent", Kind: "tyre", Available: true, Values: map[string]string{"Артикул": "03"}},
+		{ID: "visible-absent", Kind: "tyre", Available: true, Values: map[string]string{"Артикул": "03", "Количество": "1"}},
 		{ID: "wheel", Kind: "wheel", Available: true, Values: map[string]string{"Артикул": "04"}},
 	}
 	rows := []exchangexlsx.Row{{Number: 2, Values: values}}
@@ -69,5 +69,38 @@ func TestPriceOnlyWorkbook(t *testing.T) {
 	update := draft.Rows[0]
 	if update.Status != "update" || update.Name != "Шина" || len(update.Changes) != 1 || update.Changes[0].Field != "Цена" || draft.Actions[update.Key].Values["Описание"] != "Сохранить" || draft.Rows[1].Status != "error" {
 		t.Fatal(draft.Rows)
+	}
+}
+
+func TestArchivedProductsInPartialBooks(t *testing.T) {
+	for _, kind := range []string{"tyre", "wheel"} {
+		cols, specs := exchangecontract.Columns(kind)
+		values := map[string]string{}
+		var quantity string
+		for _, col := range append(cols, specs...) {
+			values[col.Header] = ""
+			if col.Required {
+				values[col.Header] = "1"
+			}
+			if col.Column == "stock" {
+				quantity = col.Header
+				values[quantity] = "0"
+			}
+		}
+		products := []exchangecontract.Product{{ID: "original", Kind: kind, Available: true, Values: values}}
+		if draft := compareBook(kind, nil, products); len(draft.Rows) != 0 {
+			t.Fatal("missing archived SKU proposed for disable", kind)
+		}
+		products[0].Available = false
+		row := exchangexlsx.Row{Number: 2, Values: map[string]string{"Артикул": "1", "Название": "Изменено"}}
+		draft := compareBook(kind, []exchangexlsx.Row{row}, products)
+		if line := draft.Rows[0]; line.Status != "update" || len(line.Changes) != 1 || draft.Actions[line.Key].Values[quantity] != "0" {
+			t.Fatal(kind, line)
+		}
+		row.Values[quantity] = "3"
+		draft = compareBook(kind, []exchangexlsx.Row{row}, products)
+		if line := draft.Rows[0]; line.Message != "Восстановить из архива и опубликовать" || len(line.Changes) != 3 || draft.Actions[line.Key].ID != "original" {
+			t.Fatal(kind, line)
+		}
 	}
 }

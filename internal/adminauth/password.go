@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -34,4 +35,12 @@ func Verify(hash, password string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(hash), []byte(encode(salt, password))) == 1
+}
+
+// ValidPassword applies to new credentials only, including operator resets.
+func ValidPassword(password string) bool {
+	if len(password) > 1024 || !utf8.ValidString(password) || strings.ContainsAny(password, "\r\n\x00") {
+		return false
+	}
+	return utf8.RuneCountInString(password) >= 12
 }

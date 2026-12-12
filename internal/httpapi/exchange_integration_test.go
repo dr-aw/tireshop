@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,6 +118,7 @@ func TestWorkbookExchange(t *testing.T) {
 	for _, code := range []string{sku, sku + "-new"} {
 		rows = append(rows, exchangexlsx.Row{Values: map[string]string{"Артикул": code, "Название": "Тестовая шина", "Цена": "1750", "Количество": "0"}})
 	}
+	rows[1].Values["Количество"] = "2"
 	book, err := exchangexlsx.Export("tyre", rows)
 	if err != nil {
 		t.Fatal(err)
@@ -260,20 +262,11 @@ func TestWorkbookExchange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]bool{}
 	for _, row := range current {
 		code := row.Values["Артикул"]
-		switch code {
-		case sku:
-			got[code] = row.Values["Описание"] == "Исходное описание" && row.Values["Цена"] == "1750" && row.Values["Количество"] == "0"
-		case sku + "-new":
-			got[code] = row.Values["Цена"] == "1750" && row.Values["Количество"] == "0"
-		case sku + "-removed":
-			got[code] = row.Values["Количество"] == "3"
+		if code == sku || code == sku+"-new" || code == sku+"-removed" {
+			t.Fatal("archived or hidden product exported", code)
 		}
-	}
-	if !got[sku] || !got[sku+"-new"] || !got[sku+"-removed"] {
-		t.Fatal("fresh export missing current, hidden or disabled product")
 	}
 	upload()
 	target = base + "/imports/" + j.ID
@@ -306,5 +299,27 @@ func TestWorkbookExchange(t *testing.T) {
 	apply(200)
 	if err = catalog.QueryRow(t.Context(), "SELECT product_id::text,is_available FROM catalog.products WHERE sku=$1", sku+"-new").Scan(&restoredID, &available); err != nil || !available || restoredID != hiddenID {
 		t.Fatal(restoredID, hiddenID, available, err)
+	}
+	rows[0].Values["Количество"] = "4"
+	book, err = exchangexlsx.Export("tyre", rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upload()
+	target = base + "/imports/" + j.ID
+	restoreKey = ""
+	for _, row := range j.Rows {
+		if row.SKU == sku && row.Status == "update" && strings.Contains(row.Message, "Восстановить") {
+			restoreKey = row.Key
+		}
+	}
+	if restoreKey == "" {
+		t.Fatal("missing archive restoration")
+	}
+	data, _ = json.Marshal(map[string]any{"revision": j.Revision, "selected": []string{restoreKey}})
+	decode(call("PUT", target+"/decisions", "application/json", data, 200))
+	decode(apply(200))
+	if err = catalog.QueryRow(t.Context(), "SELECT stock,is_available FROM catalog.products WHERE product_id=$1", existing).Scan(&stock, &available); err != nil || stock != 4 || !available {
+		t.Fatal(stock, available, err)
 	}
 }

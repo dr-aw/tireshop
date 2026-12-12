@@ -2,7 +2,8 @@ import { MaterialHTML } from "./material-html";
 import {
   ProductPhotos,
   labelsFor,
-  detailValue,
+  publicDetailValue,
+  similarProducts,
   type CatalogDetails,
 } from "./catalog-details";
 type Product = {
@@ -15,6 +16,7 @@ type Product = {
   details?: CatalogDetails;
   images?: { url: string }[];
 };
+
 export function ProductPage({
   product,
   quantity,
@@ -31,6 +33,7 @@ export function ProductPage({
   fallback: React.ReactNode;
 }) {
   const p = product;
+  const similar = similarProducts(p.details);
   return (
     <section className="product-page">
       <nav className="breadcrumbs">
@@ -57,40 +60,53 @@ export function ProductPage({
             {new Intl.NumberFormat("ru-RU").format(p.unit_price_rub)} ₽{" "}
             <small>/ {p.unit_label || "шт."}</small>
           </p>
-          <p>
-            {p.available
-              ? `В наличии: ${p.stock ?? "уточняйте"} ${p.unit_label || "шт."}`
-              : "Товар снят с продажи"}
-          </p>
-          <label>
-            Количество
-            <input
-              type="number"
-              aria-label={`Количество: ${p.name}`}
-              min={1}
-              max={p.stock ?? 0}
-              step={1}
-              value={quantity}
-              disabled={locked || !p.available || !p.stock}
-              onChange={(e) => {
-                const n = e.target.valueAsNumber;
-                if (Number.isInteger(n) && n >= 1 && n <= (p.stock ?? 0))
-                  setQuantity(n);
-              }}
-            />
-          </label>
-          <div className="product-page-actions">
-            <button
-              className="add-button"
-              disabled={locked || !p.available}
-              onClick={add}
-            >
-              В корзину
-            </button>
-          </div>
-          <p className="muted">
-            Оставьте заявку — сотрудник свяжется с вами для согласования.
-          </p>
+          {p.available && p.stock === 0 ? (
+            <>
+              <p>Продано</p>
+              <div className="product-page-actions">
+                <a className="similar-products" href={similar}>
+                  Подобрать похожие
+                </a>
+              </div>
+            </>
+          ) : (
+            <>
+              <p>
+                {p.available
+                  ? `В наличии: ${p.stock ?? "уточняйте"} ${p.unit_label || "шт."}`
+                  : "Товар снят с продажи"}
+              </p>
+              <label>
+                Количество
+                <input
+                  type="number"
+                  aria-label={`Количество: ${p.name}`}
+                  min={1}
+                  max={p.stock ?? 0}
+                  step={1}
+                  value={quantity}
+                  disabled={locked || !p.available || !p.stock}
+                  onChange={(e) => {
+                    const n = e.target.valueAsNumber;
+                    if (Number.isInteger(n) && n >= 1 && n <= (p.stock ?? 0))
+                      setQuantity(n);
+                  }}
+                />
+              </label>
+              <div className="product-page-actions">
+                <button
+                  className="add-button"
+                  disabled={locked || !p.available}
+                  onClick={add}
+                >
+                  В корзину
+                </button>
+              </div>
+              <p className="muted">
+                Оставьте заявку — сотрудник свяжется с вами для согласования.
+              </p>
+            </>
+          )}
         </div>
       </div>
       <div className="product-page-specifications">
@@ -112,7 +128,7 @@ export function ProductPage({
                   .map(([key, label]) => (
                     <tr key={key}>
                       <th scope="row">{label}</th>
-                      <td>{detailValue(p.details!, key)}</td>
+                      <td>{publicDetailValue(p.details!, key)}</td>
                     </tr>
                   ))}
             </tbody>

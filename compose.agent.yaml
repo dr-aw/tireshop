@@ -11,11 +11,11 @@ services:
       MISE_ENV: agent
       CLAUDE_CONFIG_DIR: /home/vscode/.claude
       DISABLE_AUTOUPDATER: "1"
+      TOKSCALE_CONFIG_DIR: /home/vscode/.config/tokscale
 
     secrets:
       - tokscale_token
       - MY_CLI_LLM_PROXY_API_KEY
-      - MY_CLI_LLM_PROXY_HOST
       - MY_CLI_LLM_PROXY_URL
 
     entrypoint: ["/usr/local/bin/tireshop-bootstrap"]
@@ -50,23 +50,25 @@ services:
         read_only: true
       - agent_tools:/home/vscode/.local/share/mise
       - agent_codex:/home/vscode/.codex
+      - agent_codex_proxy:/home/vscode/.codex_proxy
       - agent_t3:/home/vscode/.t3
       - agent_gemini:/home/vscode/.gemini
       - agent_claude:/home/vscode/.claude
+      - agent_tokscale:/home/vscode/.config/tokscale
 
 volumes:
   agent_tools:
   agent_codex:
+  agent_codex_proxy:
   agent_t3:
   agent_gemini:
   agent_claude:
+  agent_tokscale:
 
 secrets:
   tokscale_token:
     file: ${TOKSCALE_TOKEN_PATH:-../tireshop-secrets/tokscale_token}
   MY_CLI_LLM_PROXY_API_KEY:
     file: ${MY_CLI_LLM_PROXY_API_KEY_PATH:-../tireshop-secrets/proxy_api_key}
-  MY_CLI_LLM_PROXY_HOST:
-    file: ${MY_CLI_LLM_PROXY_HOST_PATH:-../tireshop-secrets/proxy_host}
   MY_CLI_LLM_PROXY_URL:
     file: ${MY_CLI_LLM_PROXY_URL_PATH:-../tireshop-secrets/proxy_url}

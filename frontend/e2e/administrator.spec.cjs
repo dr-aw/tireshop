@@ -20,7 +20,7 @@ test("page editor separates legacy content from settings and shows revision hist
   };
   const changedAt = "2026-01-02T09:30:00Z";
   await page.route("**/api/admin/session", (route) =>
-    route.fulfill({ json: { username: "browser-admin" } }),
+    route.fulfill({ json: { username: "browser-admin", role: "admin" } }),
   );
   await page.route("**/api/admin/requests?offset=0", (route) =>
     route.fulfill({ json: { items: [], created_count: 0 } }),
@@ -128,7 +128,7 @@ test("requests tab hides the counter when no requests are created", async ({
   page,
 }) => {
   await page.route("**/api/admin/session", (route) =>
-    route.fulfill({ json: { username: "browser-admin" } }),
+    route.fulfill({ json: { username: "browser-admin", role: "admin" } }),
   );
   await page.route("**/api/admin/requests?offset=0", (route) =>
     route.fulfill({ json: { items: [], created_count: 0 } }),
@@ -136,10 +136,10 @@ test("requests tab hides the counter when no requests are created", async ({
   const loaded = page.waitForResponse("**/api/admin/requests?offset=0");
   await page.goto("/administrator");
   await loaded;
-  await expect(page.getByRole("button", { name: /^Заявки/ })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /^Продажи/ })).toBeEnabled();
   await expect(
-    page.getByRole("button", { name: /^Заявки/ }),
-  ).toHaveAccessibleName("Заявки");
+    page.getByRole("button", { name: /^Продажи/ }),
+  ).toHaveAccessibleName("Продажи");
 });
 
 test("administrator edits stock and request, dispatches once and retains history", async ({
@@ -154,14 +154,47 @@ test("administrator edits stock and request, dispatches once and retains history
     .getByLabel("Пароль", { exact: true })
     .fill("synthetic-test-password");
   await page.getByRole("button", { name: "Войти", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Заявки покупателей" }),
-  ).toBeVisible();
-  const requestsTab = page.getByRole("button", { name: /^Заявки(?: |$)/ });
+  await expect(page.getByRole("heading", { name: "Продажи" })).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  const action = (name) =>
+    dialog.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("button", { name: "Настройки", exact: true }).click();
+  const services = dialog.getByRole("list", { name: "Доступность сервисов" });
+  await expect(services.getByRole("img", { name: "Доступен" })).toHaveCount(3);
+  await expect(services.getByText(/^\d+ мс$/)).toHaveCount(3);
+  await action("Управление ролями и пользователями");
+  const table = dialog.getByRole("table", { name: "Пользователи и роли" });
+  const adminRow = table.getByRole("row").filter({ hasText: "browser-admin" });
+  await expect(adminRow).toContainText("Администратор");
+  await expect(adminRow.getByRole("button")).toHaveCount(0);
+  await action("Добавить пользователя");
+  await dialog.getByLabel("Логин").fill("test-worker");
+  await action("Сгенерировать");
+  await action("Создать");
+  const worker = dialog.getByRole("row").filter({ hasText: "test-worker" });
+  await expect(worker).toContainText("Наблюдатель");
+  await worker.getByText("Изменить").click();
+  await dialog.getByRole("combobox", { name: "Роль" }).selectOption("operator");
+  await dialog.getByRole("checkbox").check();
+  await action("Сгенерировать");
+  await action("Сохранить");
+  await expect(worker).toContainText("Оператор");
+  await worker.getByText("Изменить").click();
+  await action("Отключить пользователя");
+  await action("Подтвердить отключение");
+  await expect(worker).toContainText("browser-admin");
+  await action("Добавить пользователя");
+  await dialog.getByLabel("Логин").fill("test-worker");
+  await expect(dialog.getByRole("status")).toContainText("уже использовался");
+  await action("Сгенерировать");
+  await action("Восстановить");
+  await expect(dialog.getByText(/снова активна/)).toBeVisible();
+  await action("Закрыть настройки");
+  const requestsTab = page.getByRole("button", { name: /^Продажи(?: |$)/ });
   const initialList = await page.request.get("/api/admin/requests");
   expect(initialList.ok()).toBe(true);
   const { created_count: initialCount } = await initialList.json();
-  const tabName = (count) => (count > 0 ? `Заявки (${count})` : "Заявки");
+  const tabName = (count) => (count > 0 ? `Продажи (${count})` : "Продажи");
   await expect(requestsTab).toHaveAccessibleName(tabName(initialCount));
   await page
     .getByRole("button", { name: "Каталог и остатки", exact: true })
@@ -170,7 +203,7 @@ test("administrator edits stock and request, dispatches once and retains history
     .getByRole("row")
     .filter({ hasText: "Browser synthetic tyre" });
   await row.getByRole("button", { name: "Изменить" }).click();
-  await page.getByLabel("Текущий остаток, шт.").fill("8");
+  await page.getByLabel("Текущий остаток, шт.").fill("11");
   await page.getByRole("button", { name: "Сохранить товар" }).click();
   await expect(page.locator(".admin-notice")).toHaveText("Товар сохранён");
 
@@ -212,7 +245,7 @@ test("administrator edits stock and request, dispatches once and retains history
   await page
     .getByRole("combobox", { name: "Статус", exact: true })
     .selectOption("delivery");
-  await expect(editor).toContainText("На складе: 8");
+  await expect(editor).toContainText("На складе: 11");
   const quantity = page.getByRole("spinbutton", {
     name: "Количество: Browser synthetic tyre",
   });
@@ -228,7 +261,7 @@ test("administrator edits stock and request, dispatches once and retains history
   expect(addWidths).toBeCloseTo(7 / 3, 1);
   await page
     .getByRole("spinbutton", { name: "Количество: Browser synthetic tyre" })
-    .fill("9");
+    .fill("12");
   await expect(
     page.getByRole("button", { name: "Сохранить заявку" }),
   ).toBeDisabled();
@@ -289,13 +322,57 @@ test("administrator edits stock and request, dispatches once and retains history
     fullPage: true,
   });
   await page.reload();
+  await expect(page.getByRole("heading", { name: "Продажи" })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Каталог и остатки", exact: true })
+    .click();
+  await expect(row.getByRole("cell").nth(2)).toHaveText("8");
+  await row.getByRole("button", { name: "Продать", exact: true }).click();
+  await dialog.getByLabel("Количество").fill("9");
+  await expect(dialog.getByText("Недостаточно товара")).toHaveCSS(
+    "color",
+    "rgb(180, 35, 24)",
+  );
+  await expect(dialog.getByText("Продать и списать")).toBeDisabled();
+  await dialog.getByLabel("Количество").fill("2");
+  await dialog.getByLabel("Цена за ед.").fill("17000");
+  const channel = dialog.getByLabel("Канал продажи");
+  await expect(channel.locator("option")).toHaveText([
+    "Свободная продажа (с/п)",
+    "Дром",
+    "Авито",
+    "Другое",
+  ]);
+  await channel.selectOption("avito");
+  await action("Продать и списать");
+  await expect(row.getByRole("cell").nth(2)).toHaveText("6");
+  await requestsTab.click();
+  await page.getByRole("button", { name: "Авито", exact: true }).click();
+  const saleRow = page.getByRole("row").filter({ hasText: "Авито" });
+  await expect(saleRow).toContainText("Продано");
+  await expect(saleRow).toContainText(/34\s000/);
+  await expect(page.locator(".sales-day").first()).toContainText(
+    /Продано позиций 2 на сумму 34\s000 руб/,
+  );
+  await page.getByRole("button", { name: "Новая продажа" }).click();
+  await dialog.getByLabel("Поиск товара").fill("Browser synthetic tyre");
+  await dialog.getByRole("button", { name: /Browser synthetic tyre/ }).click();
+  await expect(dialog.getByLabel("Цена за ед.")).toHaveValue("18000");
+  await action("Продать и списать");
   await expect(
-    page.getByRole("heading", { name: "Заявки покупателей" }),
-  ).toBeVisible();
+    page
+      .getByRole("row")
+      .filter({ hasText: "Свободная продажа (с/п)" })
+      .first(),
+  ).toContainText("Продано");
   await page
     .getByRole("button", { name: "Каталог и остатки", exact: true })
     .click();
   await expect(row.getByRole("cell").nth(2)).toHaveText("5");
+  await test.step("Record and reverse an expense", () => checkFinance(page));
+  await page
+    .getByRole("button", { name: "Каталог и остатки", exact: true })
+    .click();
   await page.getByRole("button", { name: "Добавить товар" }).click();
   await page
     .getByLabel("Название", { exact: true })
@@ -304,6 +381,7 @@ test("administrator edits stock and request, dispatches once and retains history
   await page.getByLabel("Текущий остаток, шт.").fill("4");
   await page.getByRole("button", { name: "Сохранить товар" }).click();
   await page.getByRole("button", { name: "Шины", exact: true }).click();
+  await page.locator(".admin-filter-panel summary").click();
   await page
     .locator(".admin-filter-panel")
     .getByLabel("Поиск", { exact: true })
@@ -320,7 +398,8 @@ test("administrator edits stock and request, dispatches once and retains history
   await page.getByRole("button", { name: "Сохранить товар" }).click();
   await expect(added).toHaveCount(0);
   const filters = page.locator(".admin-filter-panel");
-  await filters.getByLabel("Показать скрытые товары").check();
+  await filters.locator("summary").click();
+  await filters.getByLabel("Видимость").selectOption("");
   await filters.getByRole("button", { name: "Применить", exact: true }).click();
   await expect(added).toHaveClass(/admin-hidden-product/);
   await expect(added.locator("td").first()).toHaveCSS(
@@ -368,6 +447,7 @@ test("administrator edits stock and request, dispatches once and retains history
   await expect(
     page.getByRole("columnheader").filter({ hasText: "Цена за единицу" }),
   ).toHaveAttribute("aria-sort", "ascending");
+  await page.getByRole("button", { name: "Архив", exact: true }).click();
   const zero = page.locator("tr.admin-zero-stock").first();
   await expect(zero.locator('td[data-column="stock"]')).toHaveText("0");
   await expect(zero.locator("td").first()).toHaveCSS(
@@ -550,4 +630,41 @@ async function checkPublishedPageSettings(page) {
     page.getByRole("link", { name: "Написать в Telegram" }),
   ).toHaveAttribute("href", "https://t.me/test_store");
   await expect(page.locator(".contact-card")).toHaveCount(3);
+}
+
+async function checkFinance(page) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Финансы").click();
+  await button("Сегодня").click();
+  await expect(button("XLSX")).toBeDisabled();
+  await button("Добавить расход").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Сумма, руб.").fill("13500");
+  await dialog.getByLabel("Категория").selectOption("fees");
+  await dialog.getByLabel("Комментарий").fill("Синтетическая комиссия");
+  await button("Записать расход").click();
+  await expect(page.locator(".fin-metrics .fin-red").first()).toContainText(
+    "13 500 руб.",
+  );
+  await page
+    .locator(".fin-breakdown.out button")
+    .filter({ hasText: "Комиссии площадок" })
+    .click();
+  await expect(page.locator(".fin-list")).toContainText(
+    "Синтетическая комиссия",
+  );
+  await button("Отменить расход").click();
+  await dialog.getByLabel("Причина отмены").fill("Повторный ввод");
+  await button("Подтвердить отмену").click();
+  await expect(page.locator(".fin-list")).toContainText(
+    "Расходов по выбранным условиям нет",
+  );
+  await button("Фильтры").click();
+  await dialog.getByLabel("Статус расхода").selectOption("cancelled");
+  await button("Применить фильтры").click();
+  await expect(page.locator(".fin-list")).toContainText("Повторный ввод");
+  await button("Обзор").click();
+  await expect(page.locator(".fin-metrics .fin-red").first()).toHaveText(
+    "0 руб.",
+  );
 }
