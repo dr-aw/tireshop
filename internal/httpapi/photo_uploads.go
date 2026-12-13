@@ -12,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -116,6 +117,28 @@ func uploadRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.Hand
 			return
 		}
 		body, e := photoStatus(r.Context(), pool, r.PathValue("id"), r.PathValue("job"))
+		if e == nil && body["status"] == "pending" {
+			if worker == nil {
+				httpcommon.Fail(w, 503, "uploads_disabled", "Обработчик фотографий отключён")
+				return
+			}
+			// Request-based Cloud Run only guarantees CPU while a request is active.
+			// Wake the local worker even if another instance accepted the upload.
+			worker.Wake()
+			tick := time.NewTicker(250 * time.Millisecond)
+			defer tick.Stop()
+			for range 8 {
+				select {
+				case <-r.Context().Done():
+					return
+				case <-tick.C:
+				}
+				body, e = photoStatus(r.Context(), pool, r.PathValue("id"), r.PathValue("job"))
+				if e != nil || body["status"] != "pending" {
+					break
+				}
+			}
+		}
 		if e != nil {
 			httpdberror.Write(w, e)
 			return
