@@ -1,0 +1,111 @@
+name: Agent task
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: ['feat/agent-*']
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Task and acceptance criteria for the coding agent
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+  statuses: read
+
+jobs:
+  propose:
+    if: >-
+      github.ref == 'refs/heads/main' && vars.AGENT_DELIVERY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    environment: agent-model
+    timeout-minutes: 45
+    outputs:
+      base: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        id: source
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || 'dev' }}
+          path: candidate
+          persist-credentials: false
+      - name: Check the failed agent PR and collect CI feedback
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_SLUG: ${{ vars.AGENT_APP_SLUG }}
+        run: bash .github/scripts/agent-repair.sh
+      - name: Prepare the isolated agent image from main
+        run: |
+          bash .github/scripts/setup-ci.sh bun gitleaks
+          mkdir "$RUNNER_TEMP/image"
+          git archive HEAD .devcontainer | tar -x -C "$RUNNER_TEMP/image"
+          docker build --target agent -t tireshop-agent -f .devcontainer/Dockerfile "$RUNNER_TEMP/image"
+      - name: Install the locked agent CLI outside the candidate checkout
+        run: |
+          mise trust "$PWD/mise.agent.toml"
+          mise -E agent install --locked codex
+          mkdir "$RUNNER_TEMP/tools"
+          cp -L "$(mise which bun)" .github/scripts/model-relay.mjs "$RUNNER_TEMP/tools/"
+          cp -L "$(dirname "$(mise -E agent which codex)")"/codex* "$RUNNER_TEMP/tools/"
+      - name: Implement and independently review the task
+        env:
+          TASK: ${{ inputs.task }}
+          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+          AGENT_MODEL: ${{ vars.AGENT_MODEL }}
+        run: bash .github/scripts/agent-task.sh
+      - name: Scan the patch and summary before upload
+        run: gitleaks dir --redact "$RUNNER_TEMP/proposal"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: proposal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/proposal/
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: propose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: agent-publisher
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.propose.outputs.base }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: proposal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/proposal
+      - name: Install locked secret scanner
+        run: bash .github/scripts/setup-ci.sh gitleaks
+      - name: Check changed paths and scan the proposal
+        run: bash .github/scripts/agent-publish.sh check
+      - id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ vars.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-statuses: write
+      - name: Publish reviewed revision and open PR to dev
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: bash .github/scripts/agent-publish.sh publish

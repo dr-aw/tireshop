@@ -22,6 +22,7 @@ check() {
 }
 none=$'backend=false\nfrontend=false\ninfra=false\nmarkdown=false'
 front=$'backend=false\nfrontend=true\ninfra=false\nmarkdown=false'
+back=$'backend=true\nfrontend=false\ninfra=false\nmarkdown=false'
 app=$'backend=true\nfrontend=true\ninfra=false\nmarkdown=false'
 all=$'backend=true\nfrontend=true\ninfra=true\nmarkdown=true'
 check unchanged "$initial" "$none"
@@ -31,9 +32,11 @@ paths=(frontend/src/style.css frontend/bun.lock frontend/e2e/test.cjs
   scripts/render-static-build.sh scripts/catalog-media.mjs internal/httpapi/api.go
   go.mod migrations/catalog/001.sql deploy/aiven/bootstrap.sql scripts/test-db.sh
   deploy/api.Dockerfile .devcontainer/Dockerfile compose.yaml compose.agent.yaml
-  .dockerignore mise.lock mise.agent.toml .github/workflows/ci.yml unknown/new.txt)
-expected=("$front" "$front" "$front" "$front" "$front" "$app" "$app" "$app"
-  "$app" "$app" "$all" "$all" "$all" "$all" "$all" "$all" "$all" "$all" "$all")
+  .dockerignore mise.lock mise.agent.toml .github/workflows/ci.yml unknown/new.txt
+  scripts/timeweb-static-build.sh scripts/storefront-preflight.sh scripts/storefront-upload.sh)
+expected=("$front" "$front" "$front" "$front" "$front" "$back" "$back" "$back"
+  "$back" "$app" "$all" "$all" "$all" "$all" "$all" "$all" "$all" "$all" "$all"
+  "$front" "$front" "$front")
 for i in "${!paths[@]}"; do
   path=${paths[$i]}
   mkdir -p "$(dirname "$path")"

@@ -87,7 +87,7 @@ variable "images" {
       toset(keys(var.images)) == local.deployed_services &&
       alltrue([for image in values(var.images) : can(regex("^[a-z0-9-]+-docker.pkg.dev/.+@sha256:[a-f0-9]{64}$", image))])
     )
-    error_message = "Provide one Artifact Registry digest for each enabled service."
+    error_message = "Provide a separate images map for all enabled services. Use the Cloud Run settings workflow for existing services."
   }
 }
 variable "secret_versions" {

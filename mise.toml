@@ -5,6 +5,7 @@ bun = "1.4"
 node = "24"
 prek = "0.5.5"
 gitleaks = "8.30.0"
+actionlint = "1.7.9"
 rumdl = "0.1.22"
 terraform = "1.13.5"
 "aqua:pressly/goose" = "3.29.0"
@@ -116,6 +117,11 @@ run = "bash scripts/admin-user.sh"
 description = "Test browser checkout against real APIs and a temporary test DB"
 run = "TIRESHOP_BROWSER_TEST=1 bash scripts/test-db.sh"
 
+[tasks."test:staging"]
+description = "Run three standalone APIs and the static storefront against a disposable local database"
+depends = ["backend:build", "frontend:install", "security:frontend"]
+run = "bash scripts/test-staging.sh"
+
 [tasks."frontend:build"]
 depends = ["security:frontend"]
 description = "Typecheck and build static frontend without Go or database access"
@@ -134,6 +140,7 @@ done
 bash -n deploy/monitoring/bootstrap.sh
 bash -n deploy/monitoring/release.sh
 bash deploy/monitoring/tests/release.sh
+bash deploy/terraform/tests/settings.sh
 '''
 
 [tasks."test:bootstrap"]
@@ -149,15 +156,17 @@ playwright test --config frontend/ssg-tests/playwright.config.cjs
 
 [tasks."test:ssg-build"]
 description = "Reject incomplete snapshots and verify safe HTML serialization"
-run = "node frontend/scripts/check-build.mjs"
+run = "bun frontend/scripts/check-build.mjs"
 
 [tasks."test:media"]
 description = "Verify direct image requests with a configured public media base"
 run = '''
 set -e
-trap 'VITE_MEDIA_BASE_URL= mise run frontend:build' EXIT
+SSG_BUILD_ROOT=$(mktemp -d)
+export SSG_BUILD_ROOT
+trap 'rm -rf "$SSG_BUILD_ROOT"' EXIT
 export VITE_MEDIA_BASE_URL=https://storage.googleapis.com/tireshop-test
-mise run frontend:build
+bun frontend/scripts/build.tsx
 export PLAYWRIGHT_TEST_MODULE="$(mise where npm:@playwright/test)/node_modules/@playwright/test"
 playwright test --config frontend/ssg-tests/playwright.config.cjs --grep 'direct media'
 '''

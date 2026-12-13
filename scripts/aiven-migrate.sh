@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Operator-only runner; never source local-db-env.sh or run from CI/dev/agent.
+# Trusted release runner or operator only. Uses the dedicated Aiven migration login.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command=${1:-status}

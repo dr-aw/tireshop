@@ -2,6 +2,21 @@
 
 lockfile_version = 2
 
+[[tools.actionlint]]
+version = "1.7.9"
+backend = "aqua:rhysd/actionlint"
+specifiers = ["1.7.9"]
+
+[tools.actionlint."platforms.linux-arm64"]
+checksum = "sha256:6b82a3b8c808bf1bcd39a95aced22fc1a026eef08ede410f81e274af8deadbbc"
+url = "https://github.com/rhysd/actionlint/releases/download/v1.7.9/actionlint_1.7.9_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/rhysd/actionlint/releases/assets/319089680"
+
+[tools.actionlint."platforms.linux-x64"]
+checksum = "sha256:233b280d05e100837f4af1433c7b40a5dcb306e3aa68fb4f17f8a7f45a7df7b4"
+url = "https://github.com/rhysd/actionlint/releases/download/v1.7.9/actionlint_1.7.9_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/rhysd/actionlint/releases/assets/319089678"
+
 [[tools."aqua:pressly/goose"]]
 version = "3.29.0"
 backend = "aqua:pressly/goose"
