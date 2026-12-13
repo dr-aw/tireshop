@@ -1,5 +1,8 @@
 # API в Google Cloud Run: первый запуск
 
+[Мониторинг Cloud Run, Grafana Cloud и почтовые алерты](monitoring.md)
+выпускаются через отдельный проект Terraform и окружение GitHub.
+
 Цель: два Go API в проекте `tireshop-513806`. Рабочие сервисы находятся в
 `europe-west4`, Artifact Registry и бакет фотографий — в `asia-southeast1`.
 frontend в Yandex Object Storage, PostgreSQL 18.6 в Aiven Singapore. Миграции ручные.
@@ -132,6 +135,12 @@ Terraform. Права этого credential не нужны Cloud Run после
 ```hcl
 deploy_services = true
 cloud_run_region = "europe-west4"
+```
+
+Только для первого выпуска создай рядом отдельный `initial-images.tfvars`
+с проверенными digest. После успешного выпуска удали этот временный файл.
+
+```hcl
 images = {
   catalog  = "asia-southeast1-docker.pkg.dev/tireshop-513806/tireshop/catalog@sha256:REPLACE_WITH_DIGEST"
   requests = "asia-southeast1-docker.pkg.dev/tireshop-513806/tireshop/requests@sha256:REPLACE_WITH_DIGEST"
@@ -139,7 +148,7 @@ images = {
 ```
 
 ```bash
-mise exec -- terraform -chdir=deploy/terraform plan -var-file=production.tfvars -out=release.tfplan
+mise exec -- terraform -chdir=deploy/terraform plan -var-file=production.tfvars -var-file=initial-images.tfvars -out=release.tfplan
 mise exec -- terraform -chdir=deploy/terraform apply release.tfplan
 mise exec -- terraform -chdir=deploy/terraform output service_urls
 mise exec -- terraform -chdir=deploy/terraform output -json service_images
@@ -225,8 +234,9 @@ gcloud storage ls "gs://$state_bucket/tireshop/production/"
 ### 2. Привязать Terraform к существующим сервисам в Европе
 
 В существующем `production.tfvars` добавь `cloud_run_region = "europe-west4"`.
-Сохрани действующие значения остальных параметров и сверь `images` с digest
-ревизий, принимающих трафик. Для первого плана открой активную ревизию
+Сохрани остальные параметры. Для импорта запиши `images` отдельно в
+`import-images.tfvars` по примеру первого выпуска. Возьми digest ревизий,
+принимающих трафик. Для первого плана открой активную ревизию
 европейского `catalog` в Cloud Run и сверь переменную `ADMIN_SESSION_URL`.
 Укажи в `requests_service_url` её базовый URL без `/api/admin/session`.
 Если переменная в ревизии отсутствует, оставь `requests_service_url = ""`.
@@ -292,7 +302,7 @@ terraform state rm -dry-run "${asian_addresses[@]}"
 terraform state rm -lock-timeout=60s "${asian_addresses[@]}" &&
 for service in catalog requests; do
   cloud_run_id="projects/tireshop-513806/locations/europe-west4/services/tireshop-$service"
-  terraform import -lock-timeout=60s -var-file=production.tfvars \
+  terraform import -lock-timeout=60s -var-file=production.tfvars -var-file=import-images.tfvars \
     "google_cloud_run_v2_service.api[\"$service\"]" "$cloud_run_id" || break
 done
 ```
@@ -305,7 +315,7 @@ done
 # Оставь в списке только сервисы с подтверждённой привязкой.
 for service in catalog requests; do
   cloud_run_id="projects/tireshop-513806/locations/europe-west4/services/tireshop-$service"
-  terraform import -lock-timeout=60s -var-file=production.tfvars \
+  terraform import -lock-timeout=60s -var-file=production.tfvars -var-file=import-images.tfvars \
     "google_cloud_run_v2_service_iam_member.public[\"$service\"]" \
     "$cloud_run_id roles/run.invoker allUsers" || break
 done
@@ -314,7 +324,7 @@ done
 ### 3. Сверить план
 
 ```bash
-terraform plan -lock-timeout=60s -var-file=production.tfvars
+terraform plan -lock-timeout=60s -var-file=production.tfvars -var-file=import-images.tfvars
 ```
 
 Цель первого плана — совпадение конфигурации с действующим окружением.
@@ -339,13 +349,47 @@ terraform plan -lock-timeout=60s -var-file=production.tfvars
 [режим GitOps](agent-delivery.md#автоматический-выпуск). Далее описан ручной запуск.
 
 [Deploy Cloud Run](../../.github/workflows/deploy-cloud-run.yml) запускается
-вручную из `main`. Он принимает ID успешного запуска CI, сверяет SHA манифеста,
+вручную из `main`. Для выпуска образов (`plan` и `apply`) он принимает ID
+успешного запуска CI, сверяет SHA манифеста,
 проверяет Terraform-план с текущими образами, затем ищет digest каждого образа
 в целевом репозитории Artifact Registry. При наличии манифеста workflow
 сразу использует этот digest, иначе переносит образ и читает digest результата.
 Далее Terraform строит план выпуска. Режим `plan` тоже может копировать
 образы в реестр. Режим `apply` применяет сохранённый в том же запуске план и
 проверяет `/ready` у каждого включённого API. Job summary содержит прежние и новые digest.
+
+### Настройки Cloud Run без смены образов
+
+Оба режима настройки работают при включённом GitOps и используют общую
+очередь с релизами. Они не запускают миграции и публикацию витрины.
+
+В **Settings → Environments → production → GCP_TF_PRODUCTION_TFVARS** убери
+только блок `images`. Сохрани актуальные настройки всех сервисов. Удали блок
+и из рабочих копий `production.tfvars`. Обновлять SHA вручную больше не нужно.
+
+1. В **Actions → Deploy Cloud Run** выбери `main`, оставь `ci_run_id` пустым
+   и запусти `settings-plan`. Проверь все изменения, включая переменные и масштабирование.
+2. Если план ожидаемый, запусти `settings-apply`. Он заново строит и проверяет
+   план с текущим состоянием и применяет его в том же запуске. При изменении
+   main или настроек между запусками повтори проверку. Проверь /ready и админку.
+
+Workflow берёт `service_images` из GCS state и передаёт последним файлом переменных.
+Разрешены только обновления существующих сервисов на месте. Изменение настроек
+может создать ревизию с тем же образом. При недоступном state, расхождении
+образов с шаблоном Cloud Run или замене ресурса применение блокируется.
+Сверь backend, последние успешные релизы и ревизии с трафиком. Если старый
+образ уже применён, восстанови нужную версию обычным выпуском из проверенного CI.
+Проверка настроек сохраняет текущую версию, даже если она ошибочная.
+
+Для ручных операций с другими ресурсами из каталога Terraform перед каждым
+планом получи свежую карту образов. Прекрати работу при ошибке команды или
+при неожиданном изменении образа в плане. Применяй только проверенный файл плана.
+
+```bash
+set -o pipefail
+terraform output -json service_images |
+  jq -e 'select(type == "object" and length > 0) | {images: .}' > current-images.tfvars.json
+```
 
 ### Один раз подключить GitHub к GCP
 
@@ -477,7 +521,7 @@ gcloud storage buckets add-iam-policy-binding "gs://$project-product-media" \
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | Полное имя провайдера из команды `describe` |
 | `GCP_DEPLOY_SERVICE_ACCOUNT` | `tireshop-deploy@tireshop-513806.iam.gserviceaccount.com` |
 | `GCP_TF_STATE_BUCKET` | Имя существующего бакета state без `gs://` |
-| `GCP_TF_PRODUCTION_TFVARS` | Содержимое действующего `production.tfvars` без паролей и ключей |
+| `GCP_TF_PRODUCTION_TFVARS` | Содержимое действующего `production.tfvars` без `images`, паролей и ключей |
 
 Workflow сам подставляет `images` из state и выбранного релиза. Остальные
 переменные должны совпадать с рабочим окружением. Для приватных GHCR packages
@@ -601,7 +645,7 @@ Bootstrap и миграции проверены только на локаль�
 не отключать политику организации, а отдельно выбрать способ выдачи фото.
 
 В Cloud Shell рядом с действующим main.tf/state загрузить `media.tf`.
-Добавить в существующий `production.tfvars`, сохранив images и secret_versions:
+Добавить в существующий `production.tfvars`, сохранив secret_versions:
 
 ```hcl
 enable_public_media = true
@@ -610,7 +654,11 @@ enable_public_media = true
 ```bash
 terraform fmt -check
 terraform validate
-terraform plan -var-file=production.tfvars -out=media.tfplan
+set -o pipefail
+terraform output -json service_images |
+  jq -e 'select(type == "object" and length > 0) | {images: .}' > current-images.tfvars.json &&
+terraform plan -var-file=production.tfvars -var-file=current-images.tfvars.json -out=media.tfplan
+# Только после успешного plan и проверки изменений
 terraform apply media.tfplan
 terraform output media_bucket
 ```
@@ -664,7 +712,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -o build/admin-user 
 Загрузить бинарник build/admin-user в свою доверенную admin-среду Cloud Shell.
 Туда же предоставить CA, отдельный файл пароля defaultdb_migration_login и
 отдельный файл нового пароля магазина. Файлы с паролями — вне Git, права 600;
-пароль магазина должен содержать от 12 символов и занимать до 1024 байт. Не вводить пароли в аргументы команд или SQL.
+пароль магазина должен содержать от 15 символов и занимать до 1024 байт. Не вводить пароли в аргументы команд или SQL.
 Не загружать их в dev/agent container. Пример запуска в Cloud Shell:
 
 ```bash
@@ -679,14 +727,18 @@ export MIGRATION_PASSWORD_FILE="$HOME/migration-password"
 не содержат DSN/паролей. Агент не выполняет эту команду на Aiven.
 
 Для catalog добавить в существующий production.tfvars и применить с актуальным
-main.tf, сохранив enable_public_media/images/secret_versions:
+main.tf, сохранив enable_public_media и secret_versions:
 
 ```hcl
 requests_service_url = "https://tireshop-requests-284114255668.europe-west4.run.app"
 ```
 
 ```bash
-terraform plan -var-file=production.tfvars -out=admin.tfplan
+set -o pipefail
+terraform output -json service_images |
+  jq -e 'select(type == "object" and length > 0) | {images: .}' > current-images.tfvars.json &&
+terraform plan -var-file=production.tfvars -var-file=current-images.tfvars.json -out=admin.tfplan
+# Только после успешного plan и проверки изменений
 terraform apply admin.tfplan
 ```
 

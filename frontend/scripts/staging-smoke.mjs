@@ -48,7 +48,19 @@ const login = await call("/api/admin/login", 200, {
     password: (await Bun.file(passwordFile).text()).trim(),
   }),
 });
-admin.Cookie = login.headers.get("set-cookie").split(";")[0];
+const cookies = login.headers.getSetCookie();
+assert.deepEqual(cookies.map((cookie) => cookie.split("=")[0]).sort(), [
+  "tireshop_admin",
+  "tireshop_browser",
+]);
+admin.Cookie = cookies
+  .find((cookie) => cookie.startsWith("tireshop_admin="))
+  .split(";")[0];
+const sessions = await (
+  await call("/api/admin/sessions", 200, { headers: admin })
+).json();
+assert.equal(sessions.length, 1);
+assert.equal(sessions[0].current, true);
 const { request } = await (
   await call("/api/admin/requests/" + first.request_id, 200, { headers: admin })
 ).json();

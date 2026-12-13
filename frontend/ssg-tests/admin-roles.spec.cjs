@@ -121,9 +121,9 @@ for (const role of ["operator", "viewer"]) {
       await page.getByLabel("Текущий пароль").fill("synthetic-test-password");
       const password = page.getByLabel("Новый пароль", { exact: true });
       await expect(password).toHaveAttribute("autocomplete", "new-password");
-      await password.fill("😀".repeat(11));
+      await password.fill("😀".repeat(14));
       await button("Сменить пароль").click();
-      await expect(page.getByRole("alert")).toContainText("12 символов");
+      await expect(page.getByRole("alert")).toContainText("15 символов");
       await button("Сгенерировать").click();
       await button("Показать пароль").last().click();
       await expect(password).toHaveAttribute("type", "text");
@@ -169,7 +169,7 @@ test("staff table fits a phone and allows repeated characters in a new password"
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/users") && route.request().method() === "POST") {
       const data = route.request().postDataJSON();
-      if (data.password !== "a".repeat(12))
+      if (data.password !== "a".repeat(15))
         return route.fulfill({ status: 422, json: {} });
       staff.active = true;
       return route.fulfill({ json: { restored: true } });
@@ -251,7 +251,7 @@ test("staff table fits a phone and allows repeated characters in a new password"
   }
   await page.setViewportSize({ width: 320, height: 720 });
   await button("Восстановить").click();
-  await page.getByLabel("Новый пароль", { exact: true }).fill("a".repeat(12));
+  await page.getByLabel("Новый пароль", { exact: true }).fill("a".repeat(15));
   await button("Восстановить").click();
   await expect(dialog.getByText(/снова активна/)).toBeVisible();
 });

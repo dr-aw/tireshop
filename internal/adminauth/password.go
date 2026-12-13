@@ -42,5 +42,5 @@ func ValidPassword(password string) bool {
 	if len(password) > 1024 || !utf8.ValidString(password) || strings.ContainsAny(password, "\r\n\x00") {
 		return false
 	}
-	return utf8.RuneCountInString(password) >= 12
+	return utf8.RuneCountInString(password) >= 15
 }

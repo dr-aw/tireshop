@@ -10,16 +10,18 @@ on:
   workflow_dispatch:
     inputs:
       ci_run_id:
-        description: Successful CI run ID from main
-        required: true
+        description: Successful CI run ID from main (leave empty for settings)
+        required: false
         type: string
       mode:
-        description: Plan or apply the selected API release
+        description: Release API images or update settings with existing images
         type: choice
         default: plan
         options:
           - plan
           - apply
+          - settings-plan
+          - settings-apply
 
 permissions: {}
 
@@ -65,7 +67,7 @@ jobs:
     needs: record
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && (vars.GITOPS_ENABLED != 'true' || inputs.mode == 'plan')) ||
+      ((github.event_name == 'workflow_dispatch' && (vars.GITOPS_ENABLED != 'true' || inputs.mode != 'apply')) ||
        (vars.GITOPS_ENABLED == 'true' && (github.event_name == 'schedule' || needs.record.result == 'success')))
     concurrency:
       group: cloud-run-production
@@ -91,7 +93,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Download the release from successful CI
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'plan' || inputs.mode == 'apply')
         env:
           GH_TOKEN: ${{ github.token }}
           CI_RUN_ID: ${{ inputs.ci_run_id }}
@@ -115,6 +117,7 @@ jobs:
           service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
           token_format: access_token
       - name: Prepare and check the deployment plan
+        if: github.event_name != 'workflow_dispatch' || inputs.mode == 'plan' || inputs.mode == 'apply'
         env:
           GITOPS_RELEASE: ${{ github.event_name != 'workflow_dispatch' }}
           GHCR_TOKEN: ${{ github.token }}
@@ -145,3 +148,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/gitops-release.sh failed
+      - name: Check Cloud Run settings and keep current images
+        if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'settings-plan' || inputs.mode == 'settings-apply')
+        env:
+          MODE: ${{ inputs.mode }}
+          TF_STATE_BUCKET: ${{ vars.GCP_TF_STATE_BUCKET }}
+          TF_PRODUCTION_TFVARS: ${{ vars.GCP_TF_PRODUCTION_TFVARS }}
+        run: bash deploy/terraform/settings.sh

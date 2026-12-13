@@ -54,8 +54,13 @@ printf 'infra\n' > deploy/terraform/main.tf
 git add .
 git commit -qm infra
 check infra HEAD^ $'backend=false\nfrontend=false\ninfra=true\nmarkdown=false'
+mkdir -p deploy/monitoring
+printf "alerts\n" > deploy/monitoring/alerts.tf
+git add .
+git commit -qm monitoring
+check monitoring HEAD^ $'backend=false\nfrontend=false\ninfra=true\nmarkdown=false'
 # Changes from multiple pushes since the last success must all be covered.
-check multiple-commits HEAD~2 $'backend=false\nfrontend=false\ninfra=true\nmarkdown=true'
+check multiple-commits HEAD~3 $'backend=false\nfrontend=false\ninfra=true\nmarkdown=true'
 git mv frontend/src/style.css docs/removed-css.md
 git commit -qm rename
 check rename HEAD^ $'backend=false\nfrontend=true\ninfra=false\nmarkdown=true'

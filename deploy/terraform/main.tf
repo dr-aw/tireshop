@@ -87,7 +87,7 @@ variable "images" {
       toset(keys(var.images)) == local.deployed_services &&
       alltrue([for image in values(var.images) : can(regex("^[a-z0-9-]+-docker.pkg.dev/.+@sha256:[a-f0-9]{64}$", image))])
     )
-    error_message = "Provide one Artifact Registry digest for each enabled service."
+    error_message = "Provide a separate images map for all enabled services. Use the Cloud Run settings workflow for existing services."
   }
 }
 variable "secret_versions" {
@@ -157,7 +157,7 @@ resource "google_cloud_run_v2_service" "api" {
   ingress              = "INGRESS_TRAFFIC_ALL"
   invoker_iam_disabled = contains(var.public_without_invoker_iam, each.key)
   scaling {
-    min_instance_count = each.key == "catalog" && var.photo_uploads != null ? 1 : 0
+    min_instance_count = 0
     max_instance_count = each.key == "exchange" ? 1 : 3
   }
   template {
@@ -174,7 +174,7 @@ resource "google_cloud_run_v2_service" "api" {
       ports { container_port = 10000 }
       resources {
         limits            = { cpu = "1", memory = each.key == "catalog" && var.photo_uploads != null ? "2Gi" : "512Mi" }
-        cpu_idle          = each.key != "exchange" && (each.key != "catalog" || var.photo_uploads == null)
+        cpu_idle          = each.key != "exchange"
         startup_cpu_boost = true
       }
       dynamic "env" {

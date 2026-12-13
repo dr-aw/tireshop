@@ -2,6 +2,7 @@ import {
   Boxes,
   ChartNoAxesCombined,
   FileSpreadsheet,
+  LogOut,
   Newspaper,
   Plus,
   ReceiptText,
@@ -419,22 +420,7 @@ export function Administrator() {
                   })
                 }
               >
-                {/* SVG Repo, CC0: https://www.svgrepo.com/svg/470849/logout */}
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M20 12h-9.5m7.5 3l3-3-3-3m-5-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2h5a2 2 0 002-2v-1"
-                  />
-                </svg>
+                <LogOut size={20} aria-hidden="true" />
                 <span>Выйти</span>
               </button>
             </div>

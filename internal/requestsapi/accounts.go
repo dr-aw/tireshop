@@ -74,7 +74,7 @@ func (a adminGate) accountRoutes(mux *http.ServeMux, work chan struct{}, allowAt
 				return
 			}
 			if (self || operation == "create") && in.Password == nil || in.Password != nil && !adminauth.ValidPassword(*in.Password) {
-				httpcommon.Fail(w, 422, "invalid_password", "Используйте не менее 12 символов, максимум 1024 байта")
+				httpcommon.Fail(w, 422, "invalid_password", "Используйте не менее 15 символов, максимум 1024 байта")
 				return
 			}
 			var previous, hash *string

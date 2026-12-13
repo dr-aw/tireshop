@@ -108,8 +108,11 @@ func AllowedMutation(w http.ResponseWriter, r *http.Request, origins []string) b
 }
 
 type Session struct {
-	Username string `json:"username"`
-	Role     string `json:"role"`
+	ID        string `json:"session_id"`
+	Remaining int    `json:"remaining_seconds"`
+	Unread    bool   `json:"unread"`
+	Username  string `json:"username"`
+	Role      string `json:"role"`
 }
 
 func (s Session) Valid() bool {

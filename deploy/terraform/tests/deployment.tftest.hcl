@@ -148,7 +148,7 @@ run "exchange_uses_isolated_runtime_and_keeps_cpu" {
   }
 }
 
-run "photo_worker_only_uses_catalog_resources" {
+run "photo_uploads_keep_request_based_billing" {
   command = plan
   variables {
     deploy_services = true
@@ -167,10 +167,18 @@ run "photo_worker_only_uses_catalog_resources" {
   assert {
     condition = (
       length(google_secret_manager_secret_iam_member.photo_upload) == 2 &&
-      google_cloud_run_v2_service.api["catalog"].scaling[0].min_instance_count == 1 &&
-      !google_cloud_run_v2_service.api["catalog"].template[0].containers[0].resources[0].cpu_idle &&
+      google_cloud_run_v2_service.api["catalog"].scaling[0].min_instance_count == 0 &&
+      google_cloud_run_v2_service.api["catalog"].template[0].containers[0].resources[0].cpu_idle &&
       google_cloud_run_v2_service.api["requests"].template[0].containers[0].resources[0].cpu_idle
     )
-    error_message = "Only the photo worker needs continuously allocated CPU."
+    error_message = "Photo uploads must keep request-based billing and allow catalog to scale to zero."
   }
+}
+
+run "refuse_enabled_services_without_images" {
+  command = plan
+  variables {
+    deploy_services = true
+  }
+  expect_failures = [var.images]
 }

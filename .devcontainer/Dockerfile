@@ -1,6 +1,6 @@
 FROM mcr.microsoft.com/devcontainers/base:ubuntu24.04 AS development
 
-ARG MISE_VERSION=2026.9.11
+ARG MISE_VERSION=2026.12.6
 
 USER root
 

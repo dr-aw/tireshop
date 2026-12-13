@@ -28,7 +28,7 @@ else
         backend=true ;;
       scripts/*)
         backend=true frontend=true ;;
-      deploy/terraform/*)
+      deploy/terraform/*|deploy/monitoring/*)
         infra=true ;;
       .pre-commit-config.yaml|.vscode/*)
         # Repository checks below still run; these do not affect runtime builds.

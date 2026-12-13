@@ -214,3 +214,48 @@ func TestOriginals(t *testing.T) {
 		})
 	}
 }
+
+func TestTextNeverBecomesFormula(t *testing.T) {
+	for _, kind := range []string{"tyre", "wheel"} {
+		values := []string{"=1+2", "+123", "-42", "@SUM(A1)", "\t=1+1", `<f>1+2</f> & "кавычки"`, "_x003D_1+2"}
+		rows := make([]Row, len(values))
+		for i, v := range values {
+			rows[i].Values = map[string]string{"Артикул": string(rune('A' + i)), "Название": v, "Описание": v}
+		}
+		data, err := Export(kind, rows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		book, err := excelize.OpenReader(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { book.Close() })
+		sheet := profiles[kind].sheet
+		for i, v := range values {
+			for _, col := range []int{2, 13} {
+				ref, _ := excelize.CoordinatesToCellName(col, i+2)
+				if formula, err := book.GetCellFormula(sheet, ref); err != nil || formula != "" {
+					t.Fatalf("%s %s: expected plain text", kind, ref)
+				}
+				if got, err := book.GetCellValue(sheet, ref); err != nil || got != v {
+					t.Fatalf("%s %s: text changed: %q", kind, ref, got)
+				}
+			}
+		}
+		if err := book.SetCellFormula(sheet, "B2", "1+2"); err != nil {
+			t.Fatal(err)
+		}
+		buf, err := book.WriteToBuffer()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, parsed, err := Parse(buf.Bytes())
+		if err != nil || len(parsed) == 0 || !strings.Contains(parsed[0].Error, "формул") {
+			t.Fatalf("%s: unexpected formula accepted: %v", kind, err)
+		}
+		if _, err := Export(kind, []Row{{Values: map[string]string{profiles[kind].headers[profiles[kind].numeric[0]-'A']: "=1+2"}}}); err == nil {
+			t.Fatal("invalid number accepted")
+		}
+	}
+}
