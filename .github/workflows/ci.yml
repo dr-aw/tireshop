@@ -65,11 +65,11 @@ jobs:
           MODE: ${{ steps.changes.outputs.mode }}
         run: |
           tools=(gitleaks)
-          if [[ "$MODE" != verify ]]; then tools+=(rumdl actionlint); fi
+          if [[ "$MODE" != verify ]]; then tools+=(rumdl actionlint shellcheck); fi
           bash .github/scripts/setup-ci.sh "${tools[@]}"
       - name: Check workflow syntax and GitHub expressions
         if: steps.changes.outputs.mode != 'verify'
-        run: mise exec -- actionlint
+        run: mise run workflows:lint
       - name: Scan repository history for secrets
         run: mise exec -- gitleaks git --redact --no-banner
       - name: Check Markdown
@@ -226,7 +226,7 @@ jobs:
           STAGING_BIN_DIR: build/api
         run: |
           bash scripts/test-staging.sh
-          printf 'Staging passed for `%s`\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Staging passed for %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: matrix.suite == 'integration' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')
         with:
@@ -278,10 +278,12 @@ jobs:
           EXPECTED_INTEGRATION: ${{ needs.repository.outputs.staging == 'true' && 'success' || 'skipped' }}
           EXPECTED_INFRA: ${{ needs.repository.outputs.infra == 'true' && 'success' || 'skipped' }}
         run: |
-          printf 'frontend %s (expected %s)\n' "$FRONTEND" "$EXPECTED_FRONTEND" >> "$GITHUB_STEP_SUMMARY"
-          printf 'backend %s (expected %s)\n' "$BACKEND" "$EXPECTED_BACKEND" >> "$GITHUB_STEP_SUMMARY"
-          printf 'repository %s, integration %s (expected %s), infrastructure %s (expected %s)\n' \
-            "$REPOSITORY" "$INTEGRATION" "$EXPECTED_INTEGRATION" "$INFRA" "$EXPECTED_INFRA" >> "$GITHUB_STEP_SUMMARY"
+          {
+            printf 'frontend %s (expected %s)\n' "$FRONTEND" "$EXPECTED_FRONTEND"
+            printf 'backend %s (expected %s)\n' "$BACKEND" "$EXPECTED_BACKEND"
+            printf 'repository %s, integration %s (expected %s), infrastructure %s (expected %s)\n' \
+              "$REPOSITORY" "$INTEGRATION" "$EXPECTED_INTEGRATION" "$INFRA" "$EXPECTED_INFRA"
+          } >> "$GITHUB_STEP_SUMMARY"
           [[ "$REPOSITORY" == success && "$BACKEND" == "$EXPECTED_BACKEND" &&
              "$FRONTEND" == "$EXPECTED_FRONTEND" && "$INTEGRATION" == "$EXPECTED_INTEGRATION" &&
              "$INFRA" == "$EXPECTED_INFRA" ]]
