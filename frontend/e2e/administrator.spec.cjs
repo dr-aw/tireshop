@@ -162,6 +162,9 @@ test("administrator edits stock and request, dispatches once and retains history
   const services = dialog.getByRole("list", { name: "Доступность сервисов" });
   await expect(services.getByRole("img", { name: "Доступен" })).toHaveCount(3);
   await expect(services.getByText(/^\d+ мс$/)).toHaveCount(3);
+  await action("Активные сеансы");
+  await expect(dialog.getByText("Текущий сеанс")).toBeVisible();
+  await action("Назад");
   await action("Управление ролями и пользователями");
   const table = dialog.getByRole("table", { name: "Пользователи и роли" });
   const adminRow = table.getByRole("row").filter({ hasText: "browser-admin" });

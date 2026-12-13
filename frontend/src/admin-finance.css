@@ -38,9 +38,6 @@
   font-size: 14px;
   font-weight: 600;
 }
-.finance button:enabled:hover {
-  filter: brightness(0.95);
-}
 .finance .admin-heading-actions button {
   min-height: 44px;
 }
@@ -505,9 +502,6 @@
     font-size: 12px;
     line-height: 1.2;
   }
-  .administrator .finance .admin-heading {
-    margin: 16px 0 10px;
-  }
   .finance .fin-filters {
     margin: 10px 0;
   }
@@ -516,8 +510,5 @@
   }
   .fin-readout button {
     width: 100%;
-  }
-  .administrator .admin-nav > button:last-child:nth-child(odd) {
-    grid-column: 1/-1;
   }
 }

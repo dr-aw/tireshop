@@ -4,7 +4,8 @@ import type { AdminPhoto } from "./admin-photos";
 
 const formats = ["image/jpeg", "image/png", "image/webp"];
 const pollInterval = 1000;
-const pollAttempts = 60;
+const slowAfter = 10_000;
+const pollTimeout = 60_000;
 
 type PhotoJob = {
   id: string;
@@ -82,16 +83,26 @@ export function AdminPhotoUpload({
           lock(true);
         }
         let result: PhotoJob | undefined;
-        for (let attempt = 0; attempt < pollAttempts; attempt++) {
+        const started = performance.now();
+        while (performance.now() - started < pollTimeout) {
           result = await api<PhotoJob>(
             `${path}/${encodeURIComponent(activeJob)}`,
+            "GET",
+            undefined,
+            undefined,
+            AbortSignal.timeout(10_000),
           );
           if (result.status !== "pending") break;
-          if (attempt + 1 < pollAttempts)
-            await new Promise((resolve) => setTimeout(resolve, pollInterval));
+          if (performance.now() - started >= slowAfter)
+            setMessage(
+              `${file.name} · Обработка задерживается. ${result.error || "Проверяем статус…"}`,
+            );
+          await new Promise((resolve) => setTimeout(resolve, pollInterval));
         }
         if (!result || result.status === "pending") {
-          throw new Error("Обработка продолжается. Проверьте статус повторно.");
+          throw new Error(
+            "За минуту обработка не завершилась. Возможно, обработчик приостановлен. Нажмите «Проверить обработку» без повторной загрузки файла.",
+          );
         }
         if (result.status === "failed") {
           setJobId(undefined);
@@ -121,6 +132,7 @@ export function AdminPhotoUpload({
         activeJob = undefined;
         lock(false);
       } catch (e) {
+        setMessage(file.name);
         if (e instanceof APIError) {
           if (e.status === 401) throw e;
           if (e.status === 409) {
@@ -128,7 +140,20 @@ export function AdminPhotoUpload({
             return;
           }
         }
-        setError(e instanceof Error ? e.message : "Не удалось загрузить фото.");
+        const reason =
+          e instanceof Error ? e.message : "Не удалось загрузить фото.";
+        if (
+          activeJob &&
+          (e instanceof APIError ||
+            e instanceof TypeError ||
+            e instanceof DOMException)
+        ) {
+          setError(
+            `Не удалось получить статус от catalog. ${e instanceof APIError ? reason : "Проверьте соединение."} Нажмите «Проверить обработку».`,
+          );
+        } else {
+          setError(reason);
+        }
         return;
       }
     }

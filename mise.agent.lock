@@ -53,7 +53,7 @@ backend = "npm:@google/gemini-cli"
 specifiers = ["0.71.1"]
 
 [[tools."npm:t3"]]
-version = "0.1.15"
-aube = { path = ".mise/locks/mise.agent/npm-t3/0.1.15", digest = "sha256:5457b2ca742b446d62dd3f2917900f0d1ee95fdb892893e12b9fbb482ddce5f5" }
+version = "0.1.16"
+aube = { path = ".mise/locks/mise.agent/npm-t3/0.1.16", digest = "sha256:0ed1101dacea9893c5f0beebb2c7a62460836875a0b63b29c4c11de47a816272" }
 backend = "npm:t3"
-specifiers = ["0.1.15"]
+specifiers = ["0.1.16"]

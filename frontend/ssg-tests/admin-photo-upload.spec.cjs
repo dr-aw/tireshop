@@ -101,7 +101,7 @@ test("uploads in selection order and resumes polling without posting again", asy
   await page.locator("input[type=file]").setInputFiles(files);
   await page.getByRole("button", { name: "Загрузить фотографии" }).click();
   await expect(page.getByRole("alert")).toHaveText(
-    "Запрос не выполнен (HTTP 503)",
+    "Не удалось получить статус от catalog. Запрос не выполнен (HTTP 503) Нажмите «Проверить обработку».",
   );
   await expect(
     page.getByRole("button", { name: "Сохранить товар" }),
@@ -269,4 +269,49 @@ test("marks and restores photos in a draft and submits the remaining order", asy
   await expect.poll(() => writes.length).toBe(2);
   expect(writes[1].removed_photo_ids).toEqual(["1", "2", "3"]);
   expect(writes[1].photo_order).toEqual([]);
+});
+
+test("warns on stalled processing and rechecks the same job", async ({
+  page,
+}) => {
+  let posts = 0;
+  let failed = false;
+  await page.clock.install();
+  await openProduct(page, (route, path) => {
+    if (path.endsWith("/photos")) {
+      posts++;
+      return route.fulfill({
+        status: 202,
+        json: { id: "job", status: "pending" },
+      });
+    }
+    expect(path).toMatch(/\/photos\/job$/);
+    return route.fulfill({
+      json: failed
+        ? { status: "failed", error: "Не удалось обработать фотографию." }
+        : { status: "pending", error: "Хранилище временно недоступно" },
+    });
+  });
+  await page.locator("input[type=file]").setInputFiles(files[0]);
+  await page.getByRole("button", { name: "Загрузить фотографии" }).click();
+  await expect(
+    page.getByRole("button", { name: "Проверить обработку" }),
+  ).toBeDisabled();
+  await page.clock.fastForward(11000);
+  await expect(
+    page.getByText(/Обработка задерживается.*Хранилище/),
+  ).toBeVisible();
+  await page.clock.fastForward(60000);
+  await expect(page.getByRole("alert")).toContainText(
+    "Возможно, обработчик приостановлен",
+  );
+  failed = true;
+  await page.getByRole("button", { name: "Проверить обработку" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Не удалось обработать фотографию.",
+  );
+  await expect(
+    page.getByRole("button", { name: "Повторить загрузку" }),
+  ).toBeEnabled();
+  expect(posts).toBe(1);
 });

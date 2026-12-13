@@ -53,6 +53,7 @@ jobs:
         if: steps.check.outputs.build == 'true'
         run: |
           mise run --skip-tools frontend:install
+          mise run --skip-tools security:frontend
           bun frontend/scripts/build.tsx
           echo "full=$(jq '.incremental | not' frontend/dist/publication.json)" >> "$GITHUB_OUTPUT"
         id: render

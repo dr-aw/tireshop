@@ -75,15 +75,15 @@ func TestStaffRoles(t *testing.T) {
 	}
 	call("POST", "login", `{"username":"roles-admin","password":"synthetic-test-password"}`, 200)
 	admin := cookie
-	call("POST", "users", `{"username":"staff","role":"admin","password":"abcdefghijkl"}`, 403)
-	call("POST", "users", `{"username":"staff","role":"operator","password":"aaaaaaaaaaa"}`, 422)
-	call("PUT", "users", `{"username":"roles-other-admin","role":"viewer","password":"abcdefghijkl","version":1}`, 403)
+	call("POST", "users", `{"username":"staff","role":"admin","password":"abcdefghijklmno"}`, 403)
+	call("POST", "users", `{"username":"staff","role":"operator","password":"aaaaaaaaaaaaaa"}`, 422)
+	call("PUT", "users", `{"username":"roles-other-admin","role":"viewer","password":"abcdefghijklmno","version":1}`, 403)
 	call("POST", "users/disable", `{"username":"roles-other-admin","version":1}`, 403)
 	call("POST", "users/disable", `{"username":"roles-admin","version":1}`, 403)
-	const create = `{"username":"Staff","role":"operator","password":"abcdefghijkl"}`
+	const create = `{"username":"Staff","role":"operator","password":"abcdefghijklmno"}`
 	call("POST", "users", create, 200)
 	call("POST", "users", create, 409)
-	call("POST", "login", `{"username":"staff","password":"abcdefghijkl"}`, 200)
+	call("POST", "login", `{"username":"staff","password":"abcdefghijklmno"}`, 200)
 	operator := cookie
 	const report = "finance?from=2025-03-01&to=2025-03-31"
 	const ledger = "expenses?from=2025-03-01&to=2025-03-31"
@@ -158,12 +158,12 @@ func TestStaffRoles(t *testing.T) {
 	call("PUT", order, `{"version":1,"status":"created","comment":"Staff"}`, 200)
 	cookie = admin
 	call("PUT", "users", `{"username":"staff","version":1,"role":"admin"}`, 403)
-	call("PUT", "users", `{"username":"staff","version":1,"role":"viewer","password":"111111111111"}`, 200)
+	call("PUT", "users", `{"username":"staff","version":1,"role":"viewer","password":"111111111111111"}`, 200)
 	call("POST", "users/disable", `{"username":"staff","version":1}`, 409)
 	cookie = operator
 	call("GET", "session", "", 401)
-	call("POST", "login", `{"username":"staff","password":"abcdefghijkl"}`, 401)
-	call("POST", "login", `{"username":"staff","password":"111111111111"}`, 200)
+	call("POST", "login", `{"username":"staff","password":"abcdefghijklmno"}`, 401)
+	call("POST", "login", `{"username":"staff","password":"111111111111111"}`, 200)
 	viewer := cookie
 	call("GET", report, "", 403)
 	call("GET", ledger, "", 403)
@@ -190,8 +190,8 @@ func TestStaffRoles(t *testing.T) {
 	if !strings.Contains(call("POST", "users", create, 200), `"restored":true`) {
 		t.Fatal("missing restoration warning")
 	}
-	call("POST", "password", `{"current_password":"wrong","password":"abcdefghijkl"}`, 422)
-	call("POST", "password", `{"current_password":"synthetic-test-password","password":"abcdefghijkl"}`, 200)
+	call("POST", "password", `{"current_password":"wrong","password":"abcdefghijklmno"}`, 422)
+	call("POST", "password", `{"current_password":"synthetic-test-password","password":"abcdefghijklmno"}`, 200)
 	call("GET", "session", "", 401)
-	call("POST", "login", `{"username":"roles-admin","password":"abcdefghijkl"}`, 200)
+	call("POST", "login", `{"username":"roles-admin","password":"abcdefghijklmno"}`, 200)
 }

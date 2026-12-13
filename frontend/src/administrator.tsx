@@ -1,5 +1,15 @@
+import {
+  Boxes,
+  ChartNoAxesCombined,
+  FileSpreadsheet,
+  LogOut,
+  Newspaper,
+  Plus,
+  ReceiptText,
+  RefreshCw,
+} from "lucide-react";
 import { AdminFinance, initialFinance } from "./admin-finance";
-import { dateLabel, type Period } from "./finance-data";
+import { dateLabel, rub, type Period } from "./finance-data";
 import { PasswordField } from "./password-field";
 import {
   AdminSettings,
@@ -40,7 +50,7 @@ import {
 import { AdminPhotoUpload } from "./admin-photo-upload";
 import { AdminPhotos, type AdminPhoto } from "./admin-photos";
 
-import { SaleDialog, channels, money } from "./admin-sale";
+import { SaleDialog, channels } from "./admin-sale";
 export type Product = {
   photos?: AdminPhoto[];
   photo_order?: string[];
@@ -86,6 +96,7 @@ type Detail = {
     after: Request;
   }[];
 };
+const channelFilters = Object.entries({ "": "Все каналы", ...channels });
 const statuses: Record<string, string> = {
   created: "Создано",
   delivery: "Доставка",
@@ -113,10 +124,7 @@ function SalesDay({ day, total }: { day: string; total: Daily[string] }) {
           <span>
             Продано позиций{" "}
             <strong>{BigInt(total.quantity).toLocaleString("ru-RU")}</strong> на
-            сумму{" "}
-            <strong>
-              {BigInt(total.total_rub).toLocaleString("ru-RU")} руб.
-            </strong>
+            сумму <strong>{rub(BigInt(total.total_rub))}</strong>
           </span>
         </div>
       </th>
@@ -268,6 +276,9 @@ export function Administrator() {
       setProductFilters(next);
     });
   }
+  function filterByChannel(value: string) {
+    void run(() => loadRequests(0, requestStatuses, value));
+  }
   async function loadRequests(
     start: number,
     filters = requestStatuses,
@@ -379,7 +390,15 @@ export function Administrator() {
         <a href="/">
           tire<span>shop</span>
         </a>
-        <strong>{session ? roleLabels[session.role] : "Администратор"}</strong>
+        {session ? (
+          <span className="admin-username" title={user}>
+            <UserIcon />
+            <span>{user}</span>
+            <small>{roleLabels[session.role]}</small>
+          </span>
+        ) : (
+          <strong>Администратор</strong>
+        )}
         <div className="admin-header-actions">
           <ThemeToggle />
           {session && (
@@ -389,12 +408,10 @@ export function Administrator() {
                 disabled={busy}
                 signOut={clearSession}
               />
-              <span className="admin-username">
-                <UserIcon />
-                {user}
-              </span>
               <button
                 className="admin-logout"
+                aria-label="Выйти"
+                title="Выйти"
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
@@ -403,23 +420,8 @@ export function Administrator() {
                   })
                 }
               >
-                {/* SVG Repo, CC0: https://www.svgrepo.com/svg/470849/logout */}
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M20 12h-9.5m7.5 3l3-3-3-3m-5-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2h5a2 2 0 002-2v-1"
-                  />
-                </svg>
-                Выйти
+                <LogOut size={20} aria-hidden="true" />
+                <span>Выйти</span>
               </button>
             </div>
           )}
@@ -484,12 +486,9 @@ export function Administrator() {
             )}
             <nav className="admin-nav" aria-label="Разделы администрирования">
               <button
-                aria-pressed={tab === "materials"}
-                onClick={() => setTab("materials")}
-              >
-                Материалы
-              </button>
-              <button
+                aria-label={
+                  createdCount > 0 ? `Продажи (${createdCount})` : "Продажи"
+                }
                 aria-pressed={tab === "requests"}
                 disabled={busy}
                 onClick={() =>
@@ -499,7 +498,29 @@ export function Administrator() {
                   })
                 }
               >
-                Продажи{createdCount > 0 ? ` (${createdCount})` : ""}
+                <ReceiptText aria-hidden="true" />
+                Продажи
+                {createdCount > 0 && (
+                  <span className="admin-count" aria-hidden="true">
+                    {createdCount > 99 ? "99+" : createdCount}
+                  </span>
+                )}
+              </button>
+              <button
+                aria-label="Каталог и остатки"
+                aria-pressed={tab === "products"}
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    await load("products", 0);
+                    setDetail(null);
+                  })
+                }
+              >
+                <Boxes aria-hidden="true" />
+                <span>
+                  Каталог<span className="nav-long"> и остатки</span>
+                </span>
               </button>
               {!viewer && (
                 <button
@@ -511,23 +532,20 @@ export function Administrator() {
                     setTab("finance");
                   }}
                 >
+                  <ChartNoAxesCombined aria-hidden="true" />
                   Финансы
                 </button>
               )}
               <button
-                aria-pressed={tab === "products"}
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await load("products", 0);
-                    setDetail(null);
-                  })
-                }
+                aria-pressed={tab === "materials"}
+                onClick={() => setTab("materials")}
               >
-                Каталог и остатки
+                <Newspaper aria-hidden="true" />
+                Материалы
               </button>
               {!viewer && (
                 <button
+                  aria-label="Обмен XLSX"
                   aria-pressed={tab === "exchange"}
                   disabled={busy}
                   onClick={() => {
@@ -536,7 +554,10 @@ export function Administrator() {
                     setTab("exchange");
                   }}
                 >
-                  Обмен XLSX
+                  <FileSpreadsheet aria-hidden="true" />
+                  <span>
+                    Обмен<span className="nav-long"> XLSX</span>
+                  </span>
                 </button>
               )}
             </nav>
@@ -559,7 +580,14 @@ export function Administrator() {
                 }
               />
             )}
-            {tab === "materials" && <AdminMaterials role={session.role} />}
+            {tab === "materials" && (
+              <>
+                <div className="admin-heading">
+                  <h1>Материалы</h1>
+                </div>
+                <AdminMaterials role={session.role} />
+              </>
+            )}
             {!viewer && tab === "exchange" && (
               <AdminExchange
                 canImport={admin}
@@ -571,6 +599,7 @@ export function Administrator() {
             )}
             <div
               className="admin-heading"
+              data-section={tab}
               hidden={
                 tab === "finance" || tab === "exchange" || tab === "materials"
               }
@@ -588,15 +617,6 @@ export function Administrator() {
                 )}
               </div>
               <div className="admin-heading-actions">
-                {!viewer && tab === "requests" && !detail && (
-                  <button
-                    className="sell"
-                    disabled={busy}
-                    onClick={() => setSale(null)}
-                  >
-                    Новая продажа
-                  </button>
-                )}
                 <button
                   hidden={
                     tab === "finance" ||
@@ -605,6 +625,7 @@ export function Administrator() {
                   }
                   className="admin-refresh"
                   aria-label="Обновить данные"
+                  title="Обновить данные"
                   disabled={busy}
                   onClick={() =>
                     void run(async () => {
@@ -614,8 +635,18 @@ export function Administrator() {
                     })
                   }
                 >
-                  Обновить<span> данные</span>
+                  <RefreshCw aria-hidden="true" size={18} />
                 </button>
+                {!viewer && tab === "requests" && !detail && (
+                  <button
+                    className="sell"
+                    disabled={busy}
+                    onClick={() => setSale(null)}
+                  >
+                    <Plus size={18} aria-hidden="true" />
+                    Новая продажа
+                  </button>
+                )}
                 {admin && tab === "products" && (
                   <button
                     className="admin-primary"
@@ -632,135 +663,154 @@ export function Administrator() {
                       })
                     }
                   >
+                    <Plus size={18} aria-hidden="true" />
                     Добавить товар
                   </button>
                 )}
               </div>
             </div>
             {tab === "products" && !product && (
-              <div className="admin-categories" aria-label="Категория каталога">
-                {[
-                  ["", "Все товары"],
-                  ["tyre", "Шины"],
-                  ["wheel", "Диски"],
-                ].map(([value, label]) => (
-                  <button
-                    key={value}
-                    aria-pressed={kind === value}
-                    disabled={busy}
-                    onClick={() =>
-                      void run(async () => {
-                        const next = changeKind(productFilters, value);
-                        await load(
-                          "products",
-                          0,
-                          value,
-                          settingsFor(value),
-                          next,
-                        );
-                        setProductFilters(next);
-                        setKind(value);
-                      })
-                    }
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-            {tab === "products" && !product && (
               <>
-                <AdminQuickFilters
-                  values={productFilters}
-                  disabled={busy}
-                  apply={applyProductFilters}
-                />
-                <CatalogFilters
-                  admin
-                  disabled={busy}
-                  values={{ ...productFilters, kind }}
-                  apply={applyProductFilters}
-                />
-                <p className="admin-result-count">Найдено: {productTotal}</p>
-                <ColumnPicker
-                  kind={kind}
-                  settings={settings}
-                  change={changeSettings}
-                />
+                <div className="admin-filter-group admin-card">
+                  <div
+                    role="group"
+                    className="admin-categories"
+                    aria-label="Категория каталога"
+                  >
+                    {[
+                      ["", "Все товары"],
+                      ["tyre", "Шины"],
+                      ["wheel", "Диски"],
+                    ].map(([value, label]) => (
+                      <button
+                        key={value}
+                        aria-pressed={kind === value}
+                        disabled={busy}
+                        onClick={() =>
+                          void run(async () => {
+                            const next = changeKind(productFilters, value);
+                            await load(
+                              "products",
+                              0,
+                              value,
+                              settingsFor(value),
+                              next,
+                            );
+                            setProductFilters(next);
+                            setKind(value);
+                          })
+                        }
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <AdminQuickFilters
+                    values={productFilters}
+                    disabled={busy}
+                    apply={applyProductFilters}
+                  />
+                </div>
+                <div className="admin-tools">
+                  <CatalogFilters
+                    admin
+                    disabled={busy}
+                    values={{ ...productFilters, kind }}
+                    apply={applyProductFilters}
+                  />
+
+                  <ColumnPicker
+                    kind={kind}
+                    settings={settings}
+                    change={changeSettings}
+                  />
+                  <p className="admin-result-count">
+                    Найдено: <strong>{productTotal}</strong>
+                  </p>
+                </div>
               </>
             )}
             {tab === "requests" && !detail && (
               <>
-                <fieldset>
-                  <legend>Канал продажи</legend>
-                  {salesRange && (
-                    <div className="fin-active">
-                      {dateLabel(salesRange.from)} — {dateLabel(salesRange.to)}
-                      <button
-                        disabled={busy}
-                        onClick={() =>
-                          void run(() =>
-                            loadRequests(0, requestStatuses, channel, null),
-                          )
-                        }
-                      >
-                        Все даты
+                {salesRange && (
+                  <div className="fin-active">
+                    {dateLabel(salesRange.from)} — {dateLabel(salesRange.to)}
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        void run(() =>
+                          loadRequests(0, requestStatuses, channel, null),
+                        )
+                      }
+                    >
+                      Все даты
+                    </button>
+                    {!viewer && (
+                      <button disabled={busy} onClick={() => setTab("finance")}>
+                        Вернуться к финансам
                       </button>
-                      {!viewer && (
-                        <button
-                          disabled={busy}
-                          onClick={() => setTab("finance")}
-                        >
-                          Вернуться к финансам
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  <div className="admin-categories">
-                    {Object.entries({ "": "Все каналы", ...channels }).map(
-                      ([value, label]) => (
+                    )}
+                  </div>
+                )}
+                <div className="admin-filter-group admin-card sales-filters">
+                  <fieldset>
+                    <legend>Канал продажи</legend>
+                    <select
+                      aria-label="Канал продажи"
+                      disabled={busy}
+                      value={channel}
+                      onChange={(event) =>
+                        filterByChannel(event.currentTarget.value)
+                      }
+                    >
+                      {channelFilters.map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="admin-categories">
+                      {channelFilters.map(([value, label]) => (
                         <button
                           key={value}
                           disabled={busy}
                           aria-pressed={channel === value}
-                          onClick={() =>
-                            void run(() =>
-                              loadRequests(0, requestStatuses, value),
-                            )
-                          }
+                          onClick={() => filterByChannel(value)}
                         >
                           {label}
                         </button>
-                      ),
-                    )}
-                  </div>
-                </fieldset>
-                <fieldset>
-                  <legend>Статус</legend>
-                  <div className="admin-categories">
-                    {Object.entries(statuses).map(([status, label]) => (
-                      <button
-                        key={status}
-                        type="button"
-                        aria-disabled={busy}
-                        aria-pressed={requestStatuses.includes(status)}
-                        onClick={() => {
-                          if (busy) return;
-                          const next = requestStatuses.includes(status)
-                            ? requestStatuses.filter(
-                                (value) => value !== status,
-                              )
-                            : [...requestStatuses, status];
-                          void run(() => loadRequests(0, next));
-                        }}
-                      >
-                        {status === "delivered"
-                          ? "Доставлено / продано"
-                          : label}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <fieldset>
+                    <legend>Статус</legend>
+                    <div className="admin-categories">
+                      {Object.entries(statuses).map(([status, label]) => (
+                        <button
+                          key={status}
+                          type="button"
+                          data-status={status}
+                          aria-disabled={busy}
+                          aria-pressed={requestStatuses.includes(status)}
+                          onClick={() => {
+                            if (busy) return;
+                            const next = requestStatuses.includes(status)
+                              ? requestStatuses.filter(
+                                  (value) => value !== status,
+                                )
+                              : [...requestStatuses, status];
+                            void run(() => loadRequests(0, next));
+                          }}
+                        >
+                          {status === "delivered"
+                            ? "Доставлено / продано"
+                            : label}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                </div>{" "}
               </>
             )}
             <div
@@ -851,7 +901,7 @@ export function Administrator() {
                                 {statusLabel(r, r.status)}
                               </span>
                             </td>
-                            <td>{money(r.total_rub)}</td>
+                            <td>{rub(r.total_rub)}</td>
                             <td>
                               <button
                                 disabled={busy}
@@ -1325,7 +1375,7 @@ function RequestEditor({
                       {item.name}
                     </a>
                     <small>
-                      {money(item.unit_price_rub)} / {item.unit_label || "шт."}
+                      {rub(item.unit_price_rub)} / {item.unit_label || "шт."}
                       <br />
                       На складе: {product?.stock ?? "неизвестно"}{" "}
                       {item.unit_label || "шт."}
@@ -1360,7 +1410,7 @@ function RequestEditor({
                     }
                   />
                 </label>
-                <strong>{money(item.quantity * item.unit_price_rub)}</strong>
+                <strong>{rub(item.quantity * item.unit_price_rub)}</strong>
                 {editable && (
                   <button
                     type="button"
@@ -1390,7 +1440,7 @@ function RequestEditor({
                     )
                     .map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} · {money(p.unit_price_rub)} · {p.stock}{" "}
+                        {p.name} · {rub(p.unit_price_rub)} · {p.stock}{" "}
                         {unitLabel(p.details)}
                       </option>
                     ))}
@@ -1429,7 +1479,7 @@ function RequestEditor({
           )}
           <p className="admin-total">
             Итого:{" "}
-            {money(
+            {rub(
               items.reduce((sum, i) => sum + i.quantity * i.unit_price_rub, 0),
             )}
           </p>
@@ -1513,7 +1563,7 @@ function RequestEditor({
               {[event.before, event.after].map((snapshot, i) => (
                 <div key={i}>
                   <strong>
-                    {i === 0 ? "До" : "После"}: {money(snapshot.total_rub)}
+                    {i === 0 ? "До" : "После"}: {rub(snapshot.total_rub)}
                   </strong>
                   <ul>
                     {snapshot.items.map((item) => (
@@ -1527,7 +1577,7 @@ function RequestEditor({
                           {item.name}
                         </a>{" "}
                         — {item.quantity} {item.unit_label || "шт."} ×{" "}
-                        {money(item.unit_price_rub)}
+                        {rub(item.unit_price_rub)}
                       </li>
                     ))}
                   </ul>

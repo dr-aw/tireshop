@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { rub } from "./finance-data";
 import { api, APIError } from "./admin-api";
 import { unitLabel } from "./catalog-details";
 import { onSale } from "./admin-quick-filters";
@@ -11,13 +13,6 @@ export const channels: Record<string, string> = {
   avito: "Авито",
   other: "Другое",
 };
-export const money = (n: number) =>
-  new Intl.NumberFormat("ru-RU", {
-    style: "currency",
-    currency: "RUB",
-    maximumFractionDigits: 0,
-  }).format(n);
-
 function line(product: Product) {
   return { product, quantity: 1, price: product.unit_price_rub };
 }
@@ -78,7 +73,7 @@ function Picker({ add }: { add: (p: Product) => void }) {
                     <strong>{p.name}</strong>
                     <br />
                     {p.details?.sku && p.details.sku + " · "}
-                    {money(p.unit_price_rub)} · Остаток {p.stock}{" "}
+                    {rub(p.unit_price_rub)} · Остаток {p.stock}{" "}
                     {unitLabel(p.details)}
                   </button>
                 ))}
@@ -160,13 +155,23 @@ export function SaleDialog({
     <dialog
       ref={dialog}
       aria-labelledby="sale-title"
-      className="admin-card sale-dialog"
+      className="account-dialog sale-dialog"
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) close();
       }}
     >
-      <h2 id="sale-title">Новая продажа</h2>
+      <div className="account-row">
+        <h2 id="sale-title">Новая продажа</h2>
+        <button
+          type="button"
+          aria-label="Закрыть продажу"
+          disabled={busy}
+          onClick={close}
+        >
+          <X size={18} />
+        </button>
+      </div>
       <fieldset disabled={busy}>
         <div className="sale-fields">
           <label>
@@ -192,7 +197,7 @@ export function SaleDialog({
           return (
             <div key={p.id} className="sale-line">
               <strong>{p.name}</strong>
-              <div>
+              <div className="sale-stock">
                 {p.details?.sku && p.details.sku + " · "}Остаток {p.stock}{" "}
                 {unitLabel(p.details)}
                 {i.quantity > 0 &&
@@ -214,7 +219,7 @@ export function SaleDialog({
                   />
                 </label>
                 <label>
-                  Цена за ед., ₽
+                  Цена за ед., руб.
                   <input
                     type="number"
                     min={1}
@@ -241,7 +246,7 @@ export function SaleDialog({
                 >
                   {i.quantity > p.stock
                     ? "Недостаточно товара"
-                    : money(i.price * i.quantity)}
+                    : rub(i.price * i.quantity)}
                 </strong>
               </div>
             </div>
@@ -275,16 +280,18 @@ export function SaleDialog({
           Комментарий
           <input
             maxLength={2000}
-            placeholder="Например, номер заказа на площадке"
+            placeholder="Например, номер заказа"
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
         </label>
-        <strong>
-          Итого ·{" "}
-          {Number.isSafeInteger(total) ? money(total) : "Проверьте сумму"}
-        </strong>
-        <div>При подтверждении товары сразу спишутся со склада.</div>
+        <div className="sale-total">
+          <strong>
+            Итого ·{" "}
+            {Number.isSafeInteger(total) ? rub(total) : "Проверьте сумму"}
+          </strong>
+          <small>При подтверждении товары сразу спишутся со склада.</small>
+        </div>
         {error && (
           <div className="admin-error" role="alert">
             {error}

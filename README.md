@@ -76,7 +76,17 @@ mise run test:browser
 Последняя команда проверяет API, миграции и браузер на временной test DB.
 [Создание администратора, импорт и обслуживание](docs/guides/development.md).
 
+Перед сборкой запускаются `govulncheck` и `bun audit`. Отдельный запуск
+после установки инструментов и пакетов — `mise run security`. Нужна сеть.
+При обновлении существующей установки примените миграцию requests 00008
+через `mise run db:migrate` и перезапустите `mise run dev`.
+[Безопасность, сеансы и рекомендации по OWASP Top 10](OWASP.md).
+
 ## Публикация
+
+[Подключение Grafana Cloud и почтовых алертов](docs/guides/monitoring.md).
+Конфигурация хранится в `deploy/monitoring`. Проверка без облачных ключей —
+`mise run infra:check`. Для публикации предусмотрен отдельный Deploy monitoring.
 
 Ветки задач создаются от `dev`. GitHub Actions проверяет PR в `dev`,
 затем релизный PR из `dev` в `main`. После слияния CI проверяет ветку.

@@ -418,6 +418,8 @@ export function AdminFinance({
         <div className="admin-heading-actions">
           <button
             aria-label="Обновить финансы"
+            className="admin-refresh"
+            title="Обновить финансы"
             onClick={() => {
               if (preset) range(ranges[preset as keyof typeof ranges], preset);
               refresh((n) => n + 1);

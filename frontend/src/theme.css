@@ -41,24 +41,6 @@
 .header-inner > .cart-link {
   margin-left: 0;
 }
-.admin-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-left: auto;
-  flex-wrap: wrap;
-}
-.admin-header-actions > div {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.admin-username {
-  display: inline-block;
-  padding: 12px 18px;
-  font-weight: 600;
-}
-
 :root[data-theme="dark"] .topline,
 :root[data-theme="dark"] .category-link:hover,
 :root[data-theme="dark"] .category-link.selected,
@@ -75,13 +57,7 @@
 :root[data-theme="dark"] .order-step:hover .order-step-icon,
 :root[data-theme="dark"] footer,
 :root[data-theme="dark"] .administrator,
-:root[data-theme="dark"] .admin-categories [aria-pressed="true"],
-:root[data-theme="dark"] .admin-nav [aria-pressed="true"],
 :root[data-theme="dark"] .admin-status,
-:root[data-theme="dark"] .admin-status.delivered,
-:root[data-theme="dark"] .admin-status.cancelled,
-:root[data-theme="dark"] .admin-error,
-:root[data-theme="dark"] .admin-notice,
 :root[data-theme="dark"] .administrator tr.admin-zero-stock td,
 :root[data-theme="dark"] .admin-thumbnail,
 :root[data-theme="dark"] .admin-card-link:hover,
@@ -142,14 +118,11 @@
 :root[data-theme="dark"] .product-page-gallery .catalog-photos,
 :root[data-theme="dark"] .filter-fields input,
 :root[data-theme="dark"] .filter-fields select,
-:root[data-theme="dark"] .administrator button,
 :root[data-theme="dark"] .admin-header,
 :root[data-theme="dark"] .admin-card,
 :root[data-theme="dark"] .administrator input,
 :root[data-theme="dark"] .administrator select,
-:root[data-theme="dark"] .administrator textarea,
-:root[data-theme="dark"] .administrator th,
-:root[data-theme="dark"] .admin-filter-panel {
+:root[data-theme="dark"] .administrator textarea {
   background: var(--theme-surface);
 }
 
@@ -167,12 +140,10 @@
 :root[data-theme="dark"] .filter-fields select,
 :root[data-theme="dark"] .filter-range legend,
 :root[data-theme="dark"] .administrator,
-:root[data-theme="dark"] .administrator button,
 :root[data-theme="dark"] .admin-header > a,
 :root[data-theme="dark"] .administrator input,
 :root[data-theme="dark"] .administrator select,
 :root[data-theme="dark"] .administrator textarea,
-:root[data-theme="dark"] .admin-notice,
 :root[data-theme="dark"] .admin-card-link {
   color: var(--theme-text);
 }
@@ -188,13 +159,10 @@
 :root[data-theme="dark"] .product-page-info input,
 :root[data-theme="dark"] .filter-fields input,
 :root[data-theme="dark"] .filter-fields select,
-:root[data-theme="dark"] .administrator button,
 :root[data-theme="dark"] .admin-card,
 :root[data-theme="dark"] .administrator input,
 :root[data-theme="dark"] .administrator select,
 :root[data-theme="dark"] .administrator textarea,
-:root[data-theme="dark"] .admin-error,
-:root[data-theme="dark"] .admin-notice,
 :root[data-theme="dark"] .admin-card-link {
   border: 1px solid var(--line);
 }
@@ -204,17 +172,12 @@
 :root[data-theme="dark"] textarea:focus,
 :root[data-theme="dark"] .order-step:hover,
 :root[data-theme="dark"] .order-step:hover .order-step-icon,
-:root[data-theme="dark"] .category-link.selected,
-:root[data-theme="dark"] .administrator .admin-primary,
-:root[data-theme="dark"] .admin-categories [aria-pressed="true"],
-:root[data-theme="dark"] .admin-nav [aria-pressed="true"],
-:root[data-theme="dark"] .admin-notice {
+:root[data-theme="dark"] .category-link.selected {
   border-color: var(--line);
 }
 
 :root[data-theme="dark"] .notice,
-:root[data-theme="dark"] .quote,
-:root[data-theme="dark"] .admin-status.delivery {
+:root[data-theme="dark"] .quote {
   background: var(--theme-warning-bg);
 }
 
@@ -222,8 +185,7 @@
   border: 1px dashed var(--line);
 }
 
-:root[data-theme="dark"] .check,
-:root[data-theme="dark"] .admin-status.delivered {
+:root[data-theme="dark"] .check {
   color: var(--theme-success);
 }
 
@@ -237,12 +199,6 @@
 
 :root[data-theme="dark"] .catalog-specs summary,
 :root[data-theme="dark"] .admin-header > a span,
-:root[data-theme="dark"] .admin-categories [aria-pressed="true"],
-:root[data-theme="dark"] .admin-nav [aria-pressed="true"],
-:root[data-theme="dark"] .admin-status.delivery,
-:root[data-theme="dark"] .admin-status.cancelled,
-:root[data-theme="dark"] .admin-error,
-:root[data-theme="dark"] .admin-notice,
 :root[data-theme="dark"] .admin-product-link:hover,
 :root[data-theme="dark"] .administrator .admin-stock-shortage {
   color: var(--theme-danger);
@@ -250,27 +206,12 @@
 
 :root[data-theme="dark"] .catalog-specs dl > div,
 :root[data-theme="dark"] .admin-header,
-:root[data-theme="dark"] .administrator td,
-:root[data-theme="dark"] .administrator th,
 :root[data-theme="dark"] .admin-line {
   border-bottom: 1px solid var(--line);
 }
 
 :root[data-theme="dark"] .product h3 a:hover {
   color: var(--red, var(--theme-danger));
-}
-
-:root[data-theme="dark"] .administrator details {
-  border-top: 1px solid var(--line);
-}
-
-:root[data-theme="dark"] .administrator .admin-primary {
-  background: #c92332;
-  border-color: #c92332;
-  color: white;
-}
-:root[data-theme="dark"] .administrator .admin-primary:hover {
-  background: #b51f2c;
 }
 
 :root[data-theme="dark"] .selection-categories .category-link {

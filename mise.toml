@@ -1,5 +1,6 @@
 [tools]
-go = "1.27"
+go = "1.27.5"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 bun = "1.4"
 node = "24"
 prek = "0.5.5"
@@ -59,11 +60,23 @@ tsc -p frontend
 prettier --check frontend/src frontend/scripts frontend/*.html frontend/tsconfig.json frontend/vite.config.js frontend/e2e frontend/ssg-tests
 '''
 
+[tasks."security:go"]
+description = "Check reachable Go dependency and standard library vulnerabilities"
+run = "govulncheck ./..."
+
+[tasks."security:frontend"]
+description = "Audit locked frontend packages, including build dependencies"
+run = "cd frontend && bun audit"
+
+[tasks.security]
+depends = ["security:go", "security:frontend"]
+
 [tasks.build]
 description = "Build independent Go APIs and static frontend"
 depends = ["backend:build", "frontend:build"]
 
 [tasks."backend:build"]
+depends = ["security:go"]
 description = "Build independent Go APIs"
 run = "mkdir -p build && go build -o build/catalog ./cmd/catalog && go build -o build/requests ./cmd/requests && go build -o build/exchange ./cmd/exchange"
 
@@ -104,16 +117,23 @@ description = "Test browser checkout against real APIs and a temporary test DB"
 run = "TIRESHOP_BROWSER_TEST=1 bash scripts/test-db.sh"
 
 [tasks."frontend:build"]
+depends = ["security:frontend"]
 description = "Typecheck and build static frontend without Go or database access"
 run = "tsc -p frontend && bun frontend/scripts/build.tsx"
 
 [tasks."infra:check"]
 description = "Validate Terraform and run mocked plans without cloud credentials"
 run = '''
-terraform -chdir=deploy/terraform fmt -check -recursive
-terraform -chdir=deploy/terraform init -backend=false -input=false -lockfile=readonly
-terraform -chdir=deploy/terraform validate
-terraform -chdir=deploy/terraform test -no-color
+set -e
+for root in deploy/terraform deploy/monitoring; do
+  terraform fmt -check "$root"/*.tf "$root"/tests/*.tftest.hcl
+  terraform -chdir="$root" init -backend=false -input=false -lockfile=readonly
+  terraform -chdir="$root" validate
+  terraform -chdir="$root" test -no-color
+done
+bash -n deploy/monitoring/bootstrap.sh
+bash -n deploy/monitoring/release.sh
+bash deploy/monitoring/tests/release.sh
 '''
 
 [tasks."test:bootstrap"]

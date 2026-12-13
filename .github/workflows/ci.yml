@@ -121,7 +121,7 @@ jobs:
       - name: Prepare locked toolchain and disposable DB credentials
         env:
           CI_DATABASE: "true"
-        run: bash .github/scripts/setup-ci.sh go bun node aqua:pressly/goose npm:vite npm:typescript npm:@playwright/test npm:prettier
+        run: bash .github/scripts/setup-ci.sh go bun node aqua:pressly/goose npm:vite npm:typescript npm:@playwright/test npm:prettier go:golang.org/x/vuln/cmd/govulncheck
       - name: Resolve cache paths and locked tool versions
         id: cache-config
         run: |
@@ -169,6 +169,7 @@ jobs:
         if: needs.repository.outputs.backend == 'true'
         run: |
           mise run test
+          mise run security:go
           mise run backend:lint
           mise run db:lint
       - name: Lint and build frontend
@@ -219,7 +220,7 @@ jobs:
       - name: Install container prerequisites
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git unzip xz-utils
+          apt-get install -y --no-install-recommends ca-certificates curl git jq unzip xz-utils
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false

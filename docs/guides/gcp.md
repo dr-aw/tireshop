@@ -1,5 +1,8 @@
 # API в Google Cloud Run: первый запуск
 
+[Мониторинг Cloud Run, Grafana Cloud и почтовые алерты](monitoring.md)
+выпускаются через отдельный проект Terraform и окружение GitHub.
+
 Цель: два Go API в проекте `tireshop-513806`. Рабочие сервисы находятся в
 `europe-west4`, Artifact Registry и бакет фотографий — в `asia-southeast1`.
 frontend в Yandex Object Storage, PostgreSQL 18.6 в Aiven Singapore. Миграции ручные.
@@ -658,7 +661,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -o build/admin-user 
 Загрузить бинарник build/admin-user в свою доверенную admin-среду Cloud Shell.
 Туда же предоставить CA, отдельный файл пароля defaultdb_migration_login и
 отдельный файл нового пароля магазина. Файлы с паролями — вне Git, права 600;
-пароль магазина должен содержать от 12 символов и занимать до 1024 байт. Не вводить пароли в аргументы команд или SQL.
+пароль магазина должен содержать от 15 символов и занимать до 1024 байт. Не вводить пароли в аргументы команд или SQL.
 Не загружать их в dev/agent container. Пример запуска в Cloud Shell:
 
 ```bash

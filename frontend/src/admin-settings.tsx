@@ -1,4 +1,9 @@
-import { ArrowLeft } from "lucide-react";
+import {
+  DeviceList,
+  useSessionActivity,
+  type DeviceEntry,
+} from "./admin-sessions";
+import { ArrowLeft, Bell, Settings, X } from "lucide-react";
 import { PasswordField } from "./password-field";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, APIError } from "./admin-api";
@@ -8,8 +13,13 @@ export const roleLabels = {
   operator: "Оператор",
   viewer: "Наблюдатель",
 };
-export type Session = { username: string; role: keyof typeof roleLabels };
-type Account = Session & {
+type Identity = { username: string; role: keyof typeof roleLabels };
+export type Session = Identity & {
+  session_id: string;
+  remaining_seconds: number;
+  unread: boolean;
+};
+type Account = Identity & {
   active: boolean;
   version: number;
   disabled_at?: string;
@@ -18,6 +28,8 @@ type Account = Session & {
 
 const titles = {
   menu: "Настройки",
+  sessions: "Активные сеансы",
+  notifications: "Уведомления",
   password: "Сменить пароль",
   users: "Управление ролями и пользователями",
   roles: "Права доступа",
@@ -95,14 +107,14 @@ function NewPassword() {
         label="Новый пароль"
         name="password"
         required
-        minLength={12}
+        minLength={15}
         autoComplete="new-password"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         aria-describedby="password-rule"
       />
       <small id="password-rule">
-        Не менее 12 символов. Генератор подберёт 18.
+        Не менее 15 символов. Генератор подберёт 18.
       </small>
       <button type="button" onClick={() => setValue(generatePassword())}>
         Сгенерировать
@@ -186,6 +198,8 @@ export function AdminSettings({
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [screen, setScreen] = useState<Screen>("menu");
+  const { unread, setUnread } = useSessionActivity(session, signOut);
+  const [devices, setDevices] = useState<DeviceEntry[]>([]);
   const [users, setUsers] = useState<Account[]>([]);
   const [target, setTarget] = useState<Account>();
   const [login, setLogin] = useState("");
@@ -221,6 +235,22 @@ export function AdminSettings({
     setNotice(message);
     setUsers(await api<Account[]>("users"));
   }
+  async function devicesPage(page: "sessions" | "notifications") {
+    navigate(page);
+    setDevices([]);
+    const items = await api<DeviceEntry[]>(page);
+    setDevices(items);
+    if (page === "notifications") setUnread(items.some((i) => i.unread));
+  }
+  function revoke(id: string) {
+    void run(async () => {
+      await api("sessions/" + id + "/revoke", "POST", {});
+      await devicesPage("sessions");
+      setNotice(
+        id === "others" ? "Другие сеансы завершены." : "Сеанс завершён.",
+      );
+    });
+  }
   const self = screen === "password";
   const creating = screen === "create";
   const restoring =
@@ -232,10 +262,10 @@ export function AdminSettings({
     const password = data.get("password")?.toString();
     if (
       password !== undefined &&
-      (Array.from(password).length < 12 ||
+      (Array.from(password).length < 15 ||
         new TextEncoder().encode(password).length > 1024)
     ) {
-      setError("Используйте не менее 12 символов, максимум 1024 байта.");
+      setError("Используйте не менее 15 символов, максимум 1024 байта.");
       return;
     }
     void run(async () => {
@@ -269,6 +299,20 @@ export function AdminSettings({
   return (
     <>
       <button
+        className="admin-settings admin-bell"
+        aria-label={unread ? "Уведомления, есть непрочитанные" : "Уведомления"}
+        title="Уведомления"
+        disabled={disabled}
+        onClick={() => {
+          dialog.current?.showModal();
+          setOpen(true);
+          void run(() => devicesPage("notifications"));
+        }}
+      >
+        <Bell size={19} aria-hidden="true" />
+        {unread && <span />}
+      </button>
+      <button
         className="admin-settings"
         aria-label="Настройки"
         title="Настройки"
@@ -278,7 +322,7 @@ export function AdminSettings({
           setOpen(true);
         }}
       >
-        <GearIcon />
+        <Settings size={20} aria-hidden="true" />
       </button>
       <dialog
         className="account-dialog"
@@ -292,6 +336,7 @@ export function AdminSettings({
           setOpen(false);
           navigate("menu");
           setUsers([]);
+          setDevices([]);
         }}
       >
         <div className="account-row">
@@ -301,12 +346,15 @@ export function AdminSettings({
             aria-label="Закрыть настройки"
             onClick={() => dialog.current?.close()}
           >
-            ×
+            <X size={18} />
           </button>
         </div>
         <fieldset disabled={busy} key={screen}>
           {screen === "menu" && (
             <>
+              <button onClick={() => void run(() => devicesPage("sessions"))}>
+                {titles.sessions}
+              </button>
               <button onClick={() => navigate("password")}>
                 {titles.password}
               </button>
@@ -326,6 +374,52 @@ export function AdminSettings({
                   ))}
                 </ul>
               )}
+            </>
+          )}
+          {screen === "sessions" && (
+            <>
+              <small>
+                Время указано по Иркутску. Сеанс длится до 32 часов и
+                завершается через 4 часа без действий. IP может принадлежать
+                шлюзу.
+              </small>
+              <DeviceList items={devices} revoke={revoke} />
+              {devices.some((d) => !d.current) && (
+                <button onClick={() => revoke("others")}>
+                  Завершить все остальные
+                </button>
+              )}
+              <button onClick={() => void run(() => devicesPage("sessions"))}>
+                Обновить список
+              </button>
+            </>
+          )}
+          {screen === "notifications" && (
+            <>
+              <small>
+                Входы за 90 дней по Иркутску. Первый вход, приватное окно или
+                очистка cookie тоже считаются новым браузером.
+              </small>
+              {!busy && !error && devices.length === 0 && (
+                <p>Уведомлений пока нет.</p>
+              )}
+              <DeviceList items={devices} />
+              {devices.some((d) => d.unread) && (
+                <button
+                  onClick={() =>
+                    void run(async () => {
+                      await api("notifications/read", "POST", {});
+                      setUnread(false);
+                      setDevices(devices.map((d) => ({ ...d, unread: false })));
+                    })
+                  }
+                >
+                  Отметить все прочитанными
+                </button>
+              )}
+              <button onClick={() => void run(() => devicesPage("sessions"))}>
+                Активные сеансы
+              </button>
             </>
           )}
           {notice && (
@@ -517,7 +611,13 @@ export function AdminSettings({
               onClick={() =>
                 screen === "disable"
                   ? navigate("edit", target)
-                  : navigate(self || screen === "users" ? "menu" : "users")
+                  : navigate(
+                      screen === "create" ||
+                        screen === "edit" ||
+                        screen === "roles"
+                        ? "users"
+                        : "menu",
+                    )
               }
             >
               <ArrowLeft size={16} aria-hidden="true" />
@@ -551,23 +651,6 @@ export function UserIcon() {
       </desc>
       <path d="M16 7C16 9.20914 14.2091 11 12 11C9.79086 11 8 9.20914 8 7C8 4.79086 9.79086 3 12 3C14.2091 3 16 4.79086 16 7Z" />
       <path d="M12 14C8.13401 14 5 17.134 5 21H19C19 17.134 15.866 14 12 14Z" />
-    </svg>
-  );
-}
-
-// SVG Repo License · https://www.svgrepo.com/svg/202338/settings-gear
-function GearIcon() {
-  return (
-    <svg
-      width="20"
-      height="20"
-      aria-hidden="true"
-      viewBox="0 0 512 512"
-      fill="currentColor"
-    >
-      <path d="M512,310.849V201.151h-42.52c-5.156-20.179-13.111-39.377-23.75-57.313l30.072-30.073l-77.568-77.568L368.161,66.27 c-17.936-10.639-37.134-18.594-57.313-23.75V0H201.151v42.519c-20.179,5.156-39.377,13.111-57.313,23.75l-30.072-30.073 l-77.567,77.569l30.073,30.073c-10.639,17.936-18.594,37.134-23.75,57.313H0v109.698H42.52 c5.156,20.179,13.111,39.377,23.75,57.313l-30.073,30.073l77.569,77.568l30.073-30.073c17.936,10.639,37.134,18.594,57.313,23.75 V512h109.698v-42.52c20.179-5.156,39.377-13.111,57.313-23.75l30.073,30.073l77.568-77.568l-30.073-30.073 c10.639-17.936,18.594-37.134,23.75-57.313H512z M444.803,280.433l-2.405,12.287c-4.86,24.827-14.495,48.081-28.638,69.117 l-6.985,10.388l26.012,26.011l-34.552,34.552l-26.011-26.012l-10.388,6.985c-21.037,14.143-44.291,23.778-69.117,28.638 l-12.286,2.405v36.779h-48.863h-0.001v-36.781l-12.286-2.405c-24.827-4.86-48.081-14.495-69.117-28.638l-10.388-6.985 l-26.011,26.012l-34.552-34.552l26.012-26.011l-6.985-10.389c-14.143-21.037-23.778-44.291-28.638-69.117l-2.405-12.286H30.418 v-48.863h36.781l2.405-12.286c4.86-24.827,14.495-48.081,28.638-69.117l6.985-10.388l-26.012-26.011l34.552-34.552l26.011,26.012 l10.388-6.985c21.037-14.143,44.291-23.778,69.117-28.638l12.286-2.405V30.417h48.863v36.781l12.286,2.405 c24.827,4.86,48.081,14.495,69.117,28.638l10.388,6.985l26.011-26.012l34.552,34.552l-26.012,26.011l6.985,10.388 c14.143,21.037,23.778,44.291,28.638,69.117l2.405,12.287h36.779v48.863H444.803z" />
-      <path d="M256,96.816c-87.773,0-159.182,71.409-159.182,159.183S168.227,415.183,256,415.183 c87.774,0,159.183-71.409,159.183-159.183S343.773,96.816,256,96.816z M256,384.766c-71.001,0-128.765-57.764-128.765-128.766 S184.999,127.233,256,127.233c71.002,0,128.765,57.764,128.765,128.766S327.001,384.766,256,384.766z" />
-      <path d="M256,154.259c-56.099,0-101.74,45.641-101.74,101.741S199.9,357.74,256,357.74s101.74-45.641,101.74-101.741 S312.099,154.259,256,154.259z M256,327.324c-39.327,0-71.322-31.996-71.322-71.323c0-39.327,31.995-71.323,71.322-71.323 s71.322,31.996,71.322,71.323S295.327,327.324,256,327.324z" />
     </svg>
   );
 }

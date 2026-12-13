@@ -12,10 +12,12 @@ export async function api<T>(
   method = "GET",
   body?: unknown,
   headers?: Record<string, string>,
+  signal?: AbortSignal,
 ): Promise<T> {
   const file = body instanceof File;
   const response = await fetch(`/api/admin/${path}`, {
     method,
+    signal,
     credentials: "same-origin",
     headers: {
       "Content-Type": file

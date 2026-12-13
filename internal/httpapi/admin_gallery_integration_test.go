@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -19,6 +20,10 @@ type cleanupStore struct {
 	photoupload.Storage
 	calls  chan string
 	failed bool
+}
+
+func (s *cleanupStore) Original(context.Context, string) ([]byte, error) {
+	return []byte("corrupt original"), nil
 }
 
 func (s *cleanupStore) DeleteWebP(_ context.Context, key string) error {
@@ -132,6 +137,21 @@ func testPhotoRemoval(t *testing.T, pool *pgxpool.Pool, id string, p adminProduc
 	case key := <-store.calls:
 		t.Fatalf("unexpected delete of shared key: %s", key)
 	default:
+	}
+
+	// A status request must wake the idle worker and return its failure.
+	var job string
+	if err := pool.QueryRow(ctx, `INSERT INTO catalog.photo_uploads(product_id,sku,source_name,source_hash)
+ VALUES($1,'test','bad.jpg',$2) RETURNING id::text`, id, strings.Repeat("f", 64)).Scan(&job); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	uploadRoutes(mux, pool, func(h http.HandlerFunc) http.HandlerFunc { return h }, worker)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/admin/products/"+id+"/photos/"+job, nil))
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"status":"failed"`) ||
+		!strings.Contains(response.Body.String(), "Контрольная сумма") {
+		t.Fatalf("unexpected photo status: %d %s", response.Code, response.Body.String())
 	}
 
 	if err := pool.QueryRow(ctx, "SELECT version FROM catalog.products WHERE product_id=$1", id).Scan(&p.Version); err != nil {
