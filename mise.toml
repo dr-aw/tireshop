@@ -117,6 +117,10 @@ run = "bash scripts/admin-user.sh"
 description = "Test browser checkout against real APIs and a temporary test DB"
 run = "TIRESHOP_BROWSER_TEST=1 bash scripts/test-db.sh"
 
+[tasks."test:browser-only"]
+description = "Run only Playwright against real APIs in a fresh database"
+run = "bash scripts/test-db.sh browser-only"
+
 [tasks."test:staging"]
 description = "Run three standalone APIs and the static storefront against a disposable local database"
 depends = ["backend:build", "frontend:install", "security:frontend"]

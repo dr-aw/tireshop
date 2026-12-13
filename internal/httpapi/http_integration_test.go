@@ -3,7 +3,6 @@
 package httpapi
 
 import (
-	"bytes"
 	"context"
 	"encoding/json/v2"
 	"fmt"
@@ -136,7 +135,7 @@ func TestHTTPCheckout(t *testing.T) {
 	}
 }
 
-func TestBrowserLostResponse(t *testing.T) {
+func TestBrowserE2E(t *testing.T) {
 	if os.Getenv("TIRESHOP_BROWSER_TEST") != "1" {
 		t.Skip("Run mise run test:browser for Chromium E2E")
 	}
@@ -241,16 +240,14 @@ func TestBrowserLostResponse(t *testing.T) {
 	if err != nil {
 		t.Fatal("locating pinned Playwright", err)
 	}
-	runner := exec.CommandContext(ctx, "playwright", "test", "--config", "frontend/e2e/playwright.config.cjs")
+	runner := exec.CommandContext(ctx, "playwright", "test", "--config", "frontend/e2e/playwright.config.cjs", "--reporter=list")
 	runner.Dir = root
 	runner.Env = append(env, "BASE_URL="+origin, "PLAYWRIGHT_TEST_MODULE="+filepath.Join(strings.TrimSpace(string(location)), "node_modules/@playwright/test"))
-	var output bytes.Buffer
-	runner.Stdout = &output
-	runner.Stderr = &output
+	runner.Stdout = os.Stdout
+	runner.Stderr = os.Stderr
 	if err := runner.Run(); err != nil {
-		t.Fatalf("browser test: %v\n%s", err, output.String())
+		t.Fatalf("browser test: %v", err)
 	}
-	t.Log(output.String())
 	var unit string
 	var bundleTotal int64
 	if err := requests.QueryRow(t.Context(), `SELECT i.unit_label,r.total_rub FROM requests.request_items i JOIN requests.requests r USING(request_id) WHERE r.customer_name='Browser Bundle Buyer'`).Scan(&unit, &bundleTotal); err != nil || unit != "комплект (2 шт.)" || bundleTotal != 25000 {

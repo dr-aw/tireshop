@@ -2,6 +2,8 @@ import { fileURLToPath } from "node:url";
 
 // The CLI is versioned by mise. API targets can be replaced by the test harness.
 export default {
+  // Avoid a dependency discovery reload when the editor opens its first preview.
+  optimizeDeps: { include: ["react-dom/server"] },
   define: {
     __PUBLIC_MEDIA_BASE__: JSON.stringify(
       process.env.VITE_MEDIA_BASE_URL || "",

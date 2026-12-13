@@ -85,11 +85,22 @@ test -e "$fixture/opened"
 grep -Fq '#5 Задача' "$fixture/release.md"
 if grep -Fq '@fixture' "$fixture/release.md"; then exit 1; fi
 event "$GITHUB_SHA" push main
-jq -n --arg commit "$GITHUB_SHA" --arg digest "$(printf '%064d' 3)" '
-  {schema_version:2,commit:$commit,images:(["catalog","exchange","requests"] |
+jq -n --arg commit "$GITHUB_SHA" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
+  --slurpfile policy deploy/environments/production.json --arg digest "$(printf '%064d' 3)" '
+  {schema_version:2,commit:$commit,tree:$tree,migrations:$policy[0].migrations,images:(["catalog","exchange","requests"] |
    map({key:.,value:("ghcr.io/fixture/shop/"+.+"@sha256:"+$digest)}) | from_entries)}' > "$fixture/api.json"
 CURRENT_MAIN=stale reject gitops-release record
 test ! -e "$fixture/tagged"
+cp "$fixture/api.json" "$fixture/direct"
+jq --arg dev "$DEV" '.source={commit:$dev,run_id:7,attempt:1}' "$fixture/direct" > "$fixture/api.json"
+reject gitops-release record
+cp "$fixture/jobs" "$fixture/full-jobs"
+echo '{"jobs":[{"name":"repository","conclusion":"success","steps":[{"name":"Verify dev release","conclusion":"success"}]}]}' > "$fixture/jobs"
+bash .github/scripts/gitops-release.sh record
+jq -e '.source.run_id==7' "$fixture/saved" >/dev/null
+mv "$fixture/saved" "$fixture/promoted"
+mv "$fixture/direct" "$fixture/api.json"
+mv "$fixture/full-jobs" "$fixture/jobs"
 bash .github/scripts/gitops-release.sh record
 test -e "$fixture/tagged"
 bash .github/scripts/gitops-release.sh resolve
