@@ -178,3 +178,129 @@ test("checkout stays on the page when the browser cannot persist a basket", asyn
     page.getByText(/Корзина доступна только на этой странице/),
   ).toBeVisible();
 });
+
+test("original illustrations and compact specifications follow the product data", async ({
+  page,
+}) => {
+  const wheel = {
+    ...product,
+    details: {
+      ...product.details,
+      pcd: "10×335",
+      wheel_offset: 0,
+      location: "private",
+      description: " ",
+    },
+  };
+  const tyre = {
+    ...product,
+    id: "10000000-0000-4000-8000-000000000003",
+    name: "Шина",
+    details: {
+      kind: "tyre",
+      season: "Зимняя",
+      tread_percent: 80,
+      production_year: 2023,
+    },
+  };
+  await page.route("**/api/products?**", (route) =>
+    route.fulfill({ json: { items: [wheel, tyre], total: 2 } }),
+  );
+  await page.route("**/api/products/" + product.id, (route) =>
+    route.fulfill({ json: wheel }),
+  );
+  await page.goto("/");
+  const cards = page.locator(".product");
+  await expect(cards).toHaveCount(2);
+  await expect(
+    cards.locator('svg.wheel-art[viewBox="0 0 200 180"]'),
+  ).toHaveCount(2);
+  await expect(cards.first().locator(".product-highlights")).toContainText(
+    "ET 0",
+  );
+  await expect(cards.last().locator(".product-highlights")).toContainText(
+    "80%",
+  );
+  await expect(
+    cards.last().locator('.product-highlights svg[aria-hidden="true"]'),
+  ).toHaveCount(2);
+  await cards.first().locator("summary").press("Enter");
+  await expect(cards.first().locator("dt svg")).toHaveCount(3);
+  await expect(cards.last().locator("dt svg")).toHaveCount(3);
+  await expect(cards.first()).not.toContainText("private");
+  await cards.first().locator("h3 a").click();
+  const table = page.getByRole("table", { name: "Характеристики товара" });
+  await expect(table.locator("th svg")).toHaveCount(3);
+  await expect(page.locator(".product-description")).toHaveCount(0);
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const rows = await table
+      .locator("tr")
+      .evaluateAll((rows) =>
+        rows.map((row) => row.getBoundingClientRect().top),
+      );
+    expect(rows[0] === rows[1]).toBe(width >= 761);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+});
+
+test("wheel and gallery motion respect reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.route("**/api/products?**", (route) =>
+    route.fulfill({ json: { items: [product], total: 1 } }),
+  );
+  await page.route("**/api/products/selection?**", (route) =>
+    route.fulfill({ json: { diameters: [], sizes: [] } }),
+  );
+  await page.route("**/api/products/" + product.id, (route) =>
+    route.fulfill({
+      json: {
+        ...product,
+        images: [{ url: "/media/a.svg" }, { url: "/media/b.svg" }],
+      },
+    }),
+  );
+  await page.route("**/media/*.svg", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>',
+    }),
+  );
+  await page.goto("/");
+  await expect(page.locator(".product")).toHaveCount(1);
+  const rim = page.locator(".product .wheel-art > g");
+
+  const hub = page.locator(".product .wheel-art circle").last();
+  const center = () =>
+    hub.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return box.x + box.width / 2;
+    });
+  const x = await center();
+  await rim.hover();
+  await expect(rim).toHaveCSS("rotate", "8deg");
+  expect(Math.abs((await center()) - x)).toBeLessThan(1);
+  const category = page.locator(".category-link").filter({ hasText: "Диски" });
+  await category.press("Enter");
+  await expect(category.locator("svg")).toHaveCSS(
+    "animation-name",
+    "select-wheel",
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(category.locator("svg")).toHaveCSS("animation-name", "none");
+  await rim.hover();
+  await expect(rim).toHaveCSS("rotate", "none");
+  await page.locator(".product h3 a").click();
+  const photo = page.locator(".product-page-gallery .catalog-photo-link img");
+  await expect(photo).toHaveAttribute("src", "/media/a.svg");
+  await photo.hover();
+  await expect(photo).toHaveCSS("scale", "none");
+  await page.getByRole("button", { name: /Следующее фото/ }).press("Enter");
+  await expect(photo).toHaveAttribute("src", "/media/b.svg");
+  await photo.evaluate((img) => img.decode());
+  expect(await photo.evaluate((img) => img.getAnimations().length)).toBe(0);
+});

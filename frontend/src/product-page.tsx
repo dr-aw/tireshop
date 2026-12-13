@@ -3,7 +3,9 @@ import { ShoppingCart } from "lucide-react";
 import { MaterialHTML } from "./material-html";
 import {
   ProductPhotos,
-  labelsFor,
+  SpecLabel,
+  ProductHighlights,
+  publicSpecifications,
   publicDetailValue,
   similarProducts,
   type CatalogDetails,
@@ -41,6 +43,9 @@ export function ProductPage({
   fallback: React.ReactNode;
 }) {
   const p = product;
+  const details = p.details;
+  const specs = details ? publicSpecifications(details) : [];
+  const description = details?.description?.trim();
   const similar = similarProducts(p.details);
   return (
     <section className="product-page">
@@ -63,7 +68,8 @@ export function ProductPage({
             {p.details?.kind === "wheel" ? "ГРУЗОВЫЕ ДИСКИ" : "ГРУЗОВЫЕ ШИНЫ"}
           </p>
           <h1>{p.name}</h1>
-          <p className="muted">Артикул: {p.details?.sku || "—"}</p>
+          {details?.sku && <p className="muted">Артикул: {details.sku}</p>}
+          <ProductHighlights details={details} />
           <p className="product-page-price">
             {new Intl.NumberFormat("ru-RU").format(p.unit_price_rub)} ₽{" "}
             <small>/ {p.unit_label || "шт."}</small>
@@ -118,38 +124,37 @@ export function ProductPage({
           )}
         </div>
       </div>
-      <div className="product-page-specifications">
-        <h2>Характеристики и описание</h2>
-        <div className="product-page-details-grid">
-          <table
-            className="product-specification-table"
-            aria-label="Характеристики товара"
-          >
-            <tbody>
-              {p.details &&
-                labelsFor(p.details.kind)
-                  .filter(
-                    ([key]) =>
-                      key !== "location" &&
-                      p.details![key] !== null &&
-                      p.details![key] !== "",
-                  )
-                  .map(([key, label]) => (
+
+      {(specs.length > 0 || description) && (
+        <div className="product-page-specifications">
+          {details && specs.length > 0 && (
+            <>
+              <h2>Характеристики</h2>
+              <table
+                className="product-specification-table"
+                aria-label="Характеристики товара"
+              >
+                <tbody>
+                  {specs.map(([key, label]) => (
                     <tr key={key}>
-                      <th scope="row">{label}</th>
-                      <td>{publicDetailValue(p.details!, key)}</td>
+                      <th scope="row">
+                        <SpecLabel field={key}>{label}</SpecLabel>
+                      </th>
+                      <td>{publicDetailValue(details, key)}</td>
                     </tr>
                   ))}
-            </tbody>
-          </table>
-          <section className="product-description">
-            <h3>Описание товара</h3>
-            <MaterialHTML
-              value={p.details?.description || "Описание пока не добавлено."}
-            />
-          </section>
+                </tbody>
+              </table>
+            </>
+          )}
+          {description && (
+            <section className="product-description">
+              <h2>Описание товара</h2>
+              <MaterialHTML value={description} />
+            </section>
+          )}
         </div>
-      </div>
+      )}
     </section>
   );
 }

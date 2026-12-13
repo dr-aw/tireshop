@@ -25,13 +25,14 @@ import {
 } from "./page-data";
 import { ProductGrid } from "./product-grid";
 import { PhoneInput, phoneNumber, displayPhone } from "./phone";
-import { StorefrontSelection } from "./storefront-selection";
+import { DiameterIcon, StorefrontSelection } from "./storefront-selection";
 import { changeStorefrontKind } from "./storefront-selection-state";
 import { storefrontQuery, useCatalogNavigation } from "./catalog-navigation";
 import { CatalogActiveFilters } from "./catalog-active-filters";
 import { OrderSteps } from "./order-steps";
 import {
   ProductPhotos,
+  ProductHighlights,
   ProductSpecifications,
   type CatalogDetails,
 } from "./catalog-details";
@@ -114,15 +115,38 @@ function readSaved(): { saved?: Saved; error?: string } {
 const productName = (name: string) =>
   name.replace(" — демонстрационный товар", "");
 
-function CategoryIllustration({ rim = false }: { rim?: boolean }) {
+function Wheel({ rim = false }: { rim?: boolean }) {
   return (
-    <span className="category-illustration">
-      <span
-        className={rim ? "category-art rim" : "category-art"}
-        aria-hidden="true"
-      />
-      <small>Пример · нет фото</small>
-    </span>
+    <svg className="wheel-art" viewBox="0 0 200 180" aria-hidden="true">
+      <ellipse cx="100" cy="158" rx="64" ry="9" fill="#e5e7eb" />
+      <g>
+        <g transform="translate(100 84) rotate(-15)">
+          <ellipse rx="60" ry="73" fill={rim ? "#b6bdc5" : "#24272b"} />
+          <ellipse
+            rx="51"
+            ry="65"
+            fill="none"
+            stroke={rim ? "#e7e9ec" : "#42464b"}
+            strokeWidth="5"
+            strokeDasharray={rim ? undefined : "3 5"}
+          />
+          <ellipse rx="35" ry="46" fill={rim ? "#c7cbd1" : "#51565d"} />
+          <ellipse rx="27" ry="37" fill="#dce0e5" />
+          {[0, 60, 120, 180, 240, 300].map((a) => (
+            <ellipse
+              key={a}
+              cy="-23"
+              rx="5"
+              ry="9"
+              fill="#42464b"
+              transform={`rotate(${a})`}
+            />
+          ))}
+          <circle r="11" fill="#8e969f" />
+          <circle r="4" fill="#292d32" />
+        </g>
+      </g>
+    </svg>
   );
 }
 
@@ -674,11 +698,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
               }
               add={() => add(products[0])}
               locked={locked}
-              fallback={
-                <CategoryIllustration
-                  rim={products[0].details?.kind === "wheel"}
-                />
-              }
+              fallback={<Wheel rim={products[0].details?.kind === "wheel"} />}
             />
           ) : (
             <p role={catalogError ? "alert" : "status"}>
@@ -779,14 +799,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                       }}
                     >
                       {value ? (
-                        <span
-                          className={
-                            value === "wheel"
-                              ? "category-art rim"
-                              : "category-art"
-                          }
-                          aria-hidden="true"
-                        />
+                        <DiameterIcon wheel={value === "wheel"} />
                       ) : (
                         <LayoutGrid size={17} aria-hidden="true" />
                       )}
@@ -929,7 +942,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                           name={p.name}
                           href={`/products/${p.id}`}
                           fallback={
-                            <CategoryIllustration
+                            <Wheel
                               rim={
                                 p.details?.kind === "wheel" ||
                                 p.name.startsWith("Диск")
@@ -961,6 +974,9 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                             {productName(p.name)}
                           </a>
                         </h3>
+                        <div className="product-facts">
+                          <ProductHighlights details={p.details} />
+                        </div>
                         <p className="price">
                           {rub(p.unit_price_rub)}{" "}
                           <small>/ {p.unit_label || "шт."}</small>
@@ -1113,7 +1129,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                                 ?.images?.[0]?.url
                             }
                             fallback={
-                              <CategoryIllustration
+                              <Wheel
                                 rim={
                                   l.kind === "wheel" ||
                                   l.name.startsWith("Диск")
