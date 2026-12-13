@@ -31,13 +31,23 @@ case "${1:?record, resolve, migrate, check, ready, failed or storefront}" in
     jq -e --slurpfile ci "$release_dir/ci-run.json" '
       .workflow_run.run_attempt==$ci[0].run_attempt
     ' "$GITHUB_EVENT_PATH" >/dev/null
-    gh api "$repo/actions/runs/$CI_RUN_ID/jobs?filter=latest&per_page=100" |
-      jq -e 'any(.jobs[]; .name=="integration" and .conclusion=="success" and
-        any(.steps[]; .name=="Staging" and .conclusion=="success"))' >/dev/null
+    gh api "$repo/actions/runs/$CI_RUN_ID/jobs?filter=latest&per_page=100" > "$release_dir/jobs.json"
     bash .github/scripts/release-policy.sh
-    jq -ec --arg run "$CI_RUN_ID" --slurpfile policy "$policy" '
-      select((.images|keys)==["catalog","exchange","requests"]) |
-      {schema_version,commit,images,ci_run_id:$run,migrations:$policy[0].migrations}
+    jq -ec --arg run "$CI_RUN_ID" --slurpfile policy "$policy" \
+      --arg tree "$(git rev-parse 'HEAD^{tree}')" --slurpfile jobs "$release_dir/jobs.json" '
+      def passed($job; $step): any($jobs[0].jobs[];
+        .name==$job and .conclusion=="success" and
+        any(.steps[]; .name==$step and .conclusion=="success"));
+      select(.tree==$tree and .migrations==$policy[0].migrations and
+        (.images|keys)==["catalog","exchange","requests"]) |
+      if .source then
+        select(passed("repository"; "Verify dev release") and
+          (.source.commit | test("^[a-f0-9]{40}$")) and
+          (.source.run_id | type=="number") and (.source.attempt | type=="number"))
+      else
+        select(passed("integration"; "Staging"))
+      end |
+      {schema_version,commit,tree,source,images,ci_run_id:$run,migrations}
     ' "$manifest" > "$release_dir/tag.json"
     existing=$(gh api "$repo/git/matching-refs/tags/$tag" --jq 'length')
     if [[ "$existing" == 0 ]]; then

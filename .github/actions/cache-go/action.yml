@@ -1,5 +1,9 @@
 name: Cache Go dependencies and compilation
 description: Restore modules and compiled packages for this job's build flags
+inputs:
+  restore-only:
+    description: Leave the shared compilation cache to the job that builds the API binaries
+    default: "false"
 runs:
   using: composite
   steps:
@@ -15,9 +19,21 @@ runs:
         key: go-modules-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.version }}-${{ hashFiles('go.mod', 'go.sum') }}
         restore-keys: |
           go-modules-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.version }}-
+    - id: compilation
+      shell: bash
+      run: |
+        prefix="go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.version }}-${{ github.job }}-"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=$prefix${{ hashFiles('go.mod', 'go.sum', 'cmd/**', 'internal/**') }}" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      if: inputs.restore-only != 'true'
       with:
         path: ${{ steps.go.outputs.build }}
-        key: go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.version }}-${{ github.job }}-${{ hashFiles('go.mod', 'go.sum', 'cmd/**', 'internal/**') }}
-        restore-keys: |
-          go-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.version }}-${{ github.job }}-
+        key: ${{ steps.compilation.outputs.key }}
+        restore-keys: ${{ steps.compilation.outputs.prefix }}
+    - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      if: inputs.restore-only == 'true'
+      with:
+        path: ${{ steps.go.outputs.build }}
+        key: ${{ steps.compilation.outputs.key }}
+        restore-keys: ${{ steps.compilation.outputs.prefix }}

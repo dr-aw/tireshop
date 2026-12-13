@@ -37,7 +37,15 @@ bash scripts/db-migrate.sh
 # Run up again to check repeatability, without dropping data.
 bash scripts/db-migrate.sh
 export TIRESHOP_TEST_DB="$PGDATABASE"
-(unset TIRESHOP_SELECTION_BENCH; mise exec -- go test -race -count=1 -p 1 -tags=integration ./internal/requests/postgres ./internal/httpapi)
+packages=(./internal/requests/postgres ./internal/httpapi)
+if [[ "${1:-}" == browser-only ]]; then
+  export TIRESHOP_BROWSER_TEST=1
+  packages=(-run "^TestBrowserE2E$" ./internal/httpapi)
+fi
+echo "Starting Go integration tests with race detector (including compilation)"
+(unset TIRESHOP_SELECTION_BENCH; mise exec -- go test -json -race -count=1 -p 1 -tags=integration "${packages[@]}") |
+  jq --unbuffered -jr 'if .Action=="start" then "Starting \(.Package)\n"
+    elif .Action=="output" or .Action=="build-output" then .Output else empty end'
 if [[ "${TIRESHOP_SELECTION_BENCH:-}" == 1 ]]; then
   mise exec -- go test -count=1 -v -tags=integration ./internal/httpapi -run '^TestSelectionPerformance$'
 fi

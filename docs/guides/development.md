@@ -342,6 +342,10 @@ mise exec -- playwright install chromium
 mise run test:browser
 ```
 
+Для отдельного прогона Playwright используйте `mise run test:browser-only`.
+Для проверок PostgreSQL и API без Chromium служит `mise run test:integration`.
+Каждая команда создаёт собственную БД.
+
 Тест поднимает настоящие HTTP-обработчики и Vite на 127.0.0.1:5174, работает
 с отдельной test DB и обрывает ответ уже после записи заявки. После перезагрузки
 страницы проверяет повтор с прежним ключом/телом и ровно одну запись в БД.
