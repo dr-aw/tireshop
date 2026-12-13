@@ -1,3 +1,5 @@
+import { QuantityControl } from "./quantity-control";
+import { ShoppingCart } from "lucide-react";
 import { MaterialHTML } from "./material-html";
 import {
   ProductPhotos,
@@ -20,6 +22,9 @@ type Product = {
 export function ProductPage({
   product,
   quantity,
+  remaining,
+  inCart,
+  cartHref,
   setQuantity,
   add,
   locked,
@@ -27,6 +32,9 @@ export function ProductPage({
 }: {
   product: Product;
   quantity: number;
+  remaining: number;
+  inCart: number;
+  cartHref: string;
   setQuantity: (n: number) => void;
   add: () => void;
   locked: boolean;
@@ -71,39 +79,40 @@ export function ProductPage({
             </>
           ) : (
             <>
-              <p>
+              <p className={p.available && p.stock ? "stock" : undefined}>
                 {p.available
                   ? `В наличии: ${p.stock ?? "уточняйте"} ${p.unit_label || "шт."}`
                   : "Товар снят с продажи"}
               </p>
-              <label>
-                Количество
-                <input
-                  type="number"
-                  aria-label={`Количество: ${p.name}`}
-                  min={1}
-                  max={p.stock ?? 0}
-                  step={1}
-                  value={quantity}
-                  disabled={locked || !p.available || !p.stock}
-                  onChange={(e) => {
-                    const n = e.target.valueAsNumber;
-                    if (Number.isInteger(n) && n >= 1 && n <= (p.stock ?? 0))
-                      setQuantity(n);
-                  }}
-                />
-              </label>
+              {inCart > 0 && (
+                <p className="muted">
+                  <a href={cartHref}>В корзине: {inCart}</a>.{" "}
+                  {remaining ? (
+                    <>Можно добавить ещё: {remaining}.</>
+                  ) : (
+                    "Весь остаток уже в корзине."
+                  )}
+                </p>
+              )}
               <div className="product-page-actions">
+                <QuantityControl
+                  label={`Количество: ${p.name}`}
+                  max={remaining}
+                  value={quantity}
+                  disabled={locked || !remaining}
+                  onChange={setQuantity}
+                />
                 <button
                   className="add-button"
-                  disabled={locked || !p.available}
+                  disabled={locked || !remaining}
                   onClick={add}
                 >
-                  В корзину
+                  <ShoppingCart size={18} aria-hidden="true" /> В корзину
                 </button>
               </div>
               <p className="muted">
-                Оставьте заявку — сотрудник свяжется с вами для согласования.
+                Оплата на сайте не требуется. После заявки мы позвоним и
+                согласуем доставку или самовывоз.
               </p>
             </>
           )}

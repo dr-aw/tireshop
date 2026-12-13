@@ -1,5 +1,18 @@
+import {
+  ArrowDownUp,
+  ChevronDown,
+  LayoutGrid,
+  List,
+  Search,
+  ShoppingCart,
+  SlidersHorizontal,
+  Warehouse,
+  Truck,
+  Headphones,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { QuantityControl } from "./quantity-control";
 import { ProductPage } from "./product-page";
 import { BasketPhoto } from "./basket-photo";
 import { SiteHeader, SiteFooter } from "./site-shell";
@@ -12,9 +25,9 @@ import {
 } from "./page-data";
 import { ProductGrid } from "./product-grid";
 import { PhoneInput, phoneNumber, displayPhone } from "./phone";
-import { StorefrontSelection, DiameterIcon } from "./storefront-selection";
+import { StorefrontSelection } from "./storefront-selection";
 import { changeStorefrontKind } from "./storefront-selection-state";
-import { useCatalogNavigation } from "./catalog-navigation";
+import { storefrontQuery, useCatalogNavigation } from "./catalog-navigation";
 import { CatalogActiveFilters } from "./catalog-active-filters";
 import { OrderSteps } from "./order-steps";
 import {
@@ -34,6 +47,7 @@ type Product = {
   available: boolean;
 };
 type Line = {
+  kind?: string;
   stock?: number;
   image_url?: string;
   unit_label?: string;
@@ -100,87 +114,15 @@ function readSaved(): { saved?: Saved; error?: string } {
 const productName = (name: string) =>
   name.replace(" — демонстрационный товар", "");
 
-// Both catalog and checkout use the same limits. Reaching one never removes a
-// line: deletion is a separate action, so a stray click cannot lose the item.
-function QuantityControl({
-  value,
-  disabled,
-  label,
-  onChange,
-  max = 10000,
-}: {
-  value: number;
-  disabled: boolean;
-  label: string;
-  onChange: (value: number) => void;
-  max?: number;
-}) {
+function CategoryIllustration({ rim = false }: { rim?: boolean }) {
   return (
-    <div className="stepper" role="group" aria-label={label}>
-      <button
-        type="button"
-        aria-label={`Уменьшить: ${label}`}
-        disabled={disabled || value <= 1}
-        onClick={() => onChange(value - 1)}
-      >
-        −
-      </button>
-      <input
-        aria-label={label}
-        type="number"
-        min="1"
-        max={max}
-        step="1"
-        value={value}
-        disabled={disabled}
-        onChange={(e) =>
-          onChange(
-            Math.max(1, Math.min(max, Math.trunc(Number(e.target.value)) || 1)),
-          )
-        }
+    <span className="category-illustration">
+      <span
+        className={rim ? "category-art rim" : "category-art"}
+        aria-hidden="true"
       />
-      <button
-        type="button"
-        aria-label={`Увеличить: ${label}`}
-        disabled={disabled || value >= max}
-        onClick={() => onChange(value + 1)}
-      >
-        +
-      </button>
-    </div>
-  );
-}
-
-function Wheel({ rim = false }: { rim?: boolean }) {
-  return (
-    <svg viewBox="0 0 200 180" aria-hidden="true">
-      <ellipse cx="100" cy="158" rx="64" ry="9" fill="#e5e7eb" />
-      <g transform="translate(100 84) rotate(-15)">
-        <ellipse rx="60" ry="73" fill={rim ? "#b6bdc5" : "#24272b"} />
-        <ellipse
-          rx="51"
-          ry="65"
-          fill="none"
-          stroke={rim ? "#e7e9ec" : "#42464b"}
-          strokeWidth="5"
-          strokeDasharray={rim ? undefined : "3 5"}
-        />
-        <ellipse rx="35" ry="46" fill={rim ? "#c7cbd1" : "#51565d"} />
-        <ellipse rx="27" ry="37" fill="#dce0e5" />
-        {[0, 60, 120, 180, 240, 300].map((a) => (
-          <ellipse
-            key={a}
-            cy="-23"
-            rx="5"
-            ry="9"
-            fill="#42464b"
-            transform={`rotate(${a})`}
-          />
-        ))}
-        <circle r="11" fill="#8e969f" />
-        <circle r="4" fill="#292d32" />
-      </g>
-    </svg>
+      <small>Пример · нет фото</small>
+    </span>
   );
 }
 
@@ -205,6 +147,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
   const catalogHeading =
     catalogPages[category === "tyre" || category === "wheel" ? category : ""]
       .heading;
+  const [listView, setListView] = useState(false);
   const [search, setSearch] = useState(filters.q || "");
   useEffect(() => setSearch(filters.q || ""), [filters.q]);
   const sort =
@@ -214,7 +157,11 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
         : "low"
       : filters.sort || "default";
   const [catalogTotal, setCatalogTotal] = useState(data.total);
-  const [catalogLoading, setCatalogLoading] = useState(!data.generated);
+  const [loadedQuery, setLoadedQuery] = useState(() =>
+    data.generated ? storefrontQuery(data.path) : null,
+  );
+  const catalogLoading = !catalogError && loadedQuery !== catalogQuery;
+
   const [confirmed, setConfirmed] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [cart, setCart] = useState<Line[]>(() => {
@@ -245,13 +192,16 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
       return [];
     }
   });
+  const [cartSaved, setCartSaved] = useState(true);
   useEffect(() => {
     if (!live) return;
     try {
       localStorage.setItem("tireshop.cart.v1", JSON.stringify(cart));
+      setCartSaved(true);
     } catch {
+      setCartSaved(false);
       setMessage(
-        "Не удалось сохранить корзину в браузере. Она доступна до закрытия страницы.",
+        "Корзина доступна только на этой странице. Оформите заявку здесь.",
       );
     }
   }, [cart]);
@@ -317,6 +267,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
         .then((data) => {
           if (!controller.signal.aborted && current === sequence) {
             setProducts(productID ? [data] : data.items);
+            setLoadedQuery(catalogQuery);
             setConfirmed(true);
             setCatalogTotal(productID ? 1 : data.total);
           }
@@ -326,12 +277,9 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
             e.name !== "AbortError" &&
             !controller.signal.aborted &&
             current === sequence
-          )
+          ) {
             setCatalogError(e.message || "Каталог временно недоступен");
-        })
-        .finally(() => {
-          if (!controller.signal.aborted && current === sequence)
-            setCatalogLoading(false);
+          }
         });
     };
     refresh();
@@ -352,12 +300,27 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
   }, [products, productID]);
 
   const [stockConfirmed, setStockConfirmed] = useState(false);
+  const [stockRevision, setStockRevision] = useState(0);
+  const [stockError, setStockError] = useState(false);
+  const shortage = cart.some(
+    (l) => l.stock !== undefined && l.quantity > l.stock,
+  );
+  const feedback = useRef<HTMLDivElement>(null);
+  const previousReceipt = useRef(receipt);
+  useEffect(() => {
+    if (newPrices || (receipt && previousReceipt.current !== receipt))
+      feedback.current?.focus();
+    previousReceipt.current = receipt;
+  }, [newPrices, receipt]);
   const cartIDs = cart.map((line) => line.product_id).join(",");
   useEffect(() => {
     if (!cartIDs) return;
     const controller = new AbortController();
+    let sequence = 0;
     const refresh = async () => {
+      const current = ++sequence;
       setStockConfirmed(false);
+      setStockError(false);
       let valid = true;
       const stocks = await Promise.all(
         cartIDs.split(",").map(async (id) => {
@@ -368,23 +331,24 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
             );
             if (!response.ok) {
               valid = false;
-              return [id, 0] as const;
+              return [id, undefined] as const;
             }
             const product: Product = await response.json();
             return [id, product.available ? (product.stock ?? 0) : 0] as const;
           } catch {
             valid = false;
-            return [id, 0] as const;
+            return [id, undefined] as const;
           }
         }),
       );
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && current === sequence) {
         setStockConfirmed(valid);
+        setStockError(!valid);
         const remaining = new Map(stocks);
         setCart((old) =>
           old.map((line) => ({
             ...line,
-            stock: remaining.get(line.product_id) ?? line.stock,
+            stock: remaining.get(line.product_id),
           })),
         );
       }
@@ -395,7 +359,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
       controller.abort();
       window.removeEventListener("focus", refresh);
     };
-  }, [cartIDs]);
+  }, [cartIDs, stockRevision]);
 
   function persist(value: Saved) {
     try {
@@ -491,9 +455,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
           (cart.find((c) => c.product_id === l.product_id)?.stock ?? 0),
       )
     ) {
-      setMessage(
-        "Наличие не подтверждено. Проверьте количество или обновите страницу.",
-      );
+      setMessage("Наличие не подтверждено. Проверьте количество в корзине.");
       return;
     }
     checkingStock.current = true;
@@ -508,16 +470,15 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
               "/api/products/" + encodeURIComponent(line.product_id),
               { signal: AbortSignal.timeout(10000) },
             );
-            if (!response.ok) return false;
+            if (!response.ok) throw Error();
             const product: Product = await response.json();
             return product.available && (product.stock ?? 0) >= line.quantity;
           }),
         );
         if (available.some((value) => !value)) {
           setStockConfirmed(false);
-          setMessage(
-            "Наличие изменилось. Обновите корзину и проверьте количество.",
-          );
+          setStockRevision((r) => r + 1);
+          setMessage("Наличие изменилось. Проверьте количество в корзине.");
           return;
         }
       }
@@ -541,22 +502,37 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
       });
     } catch {
       setStockConfirmed(false);
-      setMessage(
-        "Не удалось проверить наличие. Обновите корзину и повторите отправку.",
-      );
+      setStockError(true);
+      setMessage("Не удалось проверить наличие. Повторите проверку в корзине.");
     } finally {
       checkingStock.current = false;
       setBusy(false);
     }
   }
 
+  function inCart(p: Product) {
+    return cart.find((line) => line.product_id === p.id)?.quantity ?? 0;
+  }
+
+  function remaining(p: Product) {
+    return p.available ? Math.max(0, (p.stock ?? 0) - inCart(p)) : 0;
+  }
+
+  function requested(p: Product) {
+    return Math.min(quantities[p.id] || 1, remaining(p) || 1);
+  }
+
   function add(p: Product) {
-    if (!p.available || !p.stock) return;
-    const added = Math.min(
-      quantities[p.id] || 1,
-      p.stock - (cart.find((l) => l.product_id === p.id)?.quantity || 0),
-    );
-    if (added <= 0) return;
+    if (!remaining(p)) return;
+    const added = requested(p);
+    if (receipt) {
+      try {
+        sessionStorage.removeItem(storageKey);
+      } catch {
+        setMessage("Не удалось очистить подтверждение.");
+        return;
+      }
+    }
     setCartNotice((previous) => ({
       id: previous.id + 1,
       text:
@@ -570,7 +546,8 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
       product_id: p.id,
       stock: p.stock,
       name: p.name,
-      quantity: quantities[p.id] || 1,
+      quantity: added,
+      kind: p.details?.kind,
       unit_price_rub: p.unit_price_rub,
       unit_label: p.unit_label || "шт.",
       image_url: p.images?.[0]?.url,
@@ -599,7 +576,10 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
       return;
     }
     if (attempt?.source === "quick") setQuick(attempt.lines);
-    else setCart(attempt?.lines || []);
+    else {
+      setCart(attempt?.lines || []);
+      setStockRevision((r) => r + 1);
+    }
     setAttempt(undefined);
     setNewPrices(null);
     setCanEdit(false);
@@ -630,12 +610,15 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
     if (quick) setQuick((previous) => (previous ? update(previous) : null));
     else setCart(update);
   }
-  const visible = products;
+  const visible = loadedQuery === catalogQuery ? products : [];
   const cartCount = cart.reduce((sum, line) => sum + line.quantity, 0);
+  // Keep an unsaved cart or a partially filled form on the current page.
+  const cartHref =
+    !cartSaved || name || phone || comment ? "#checkout" : "/cart/";
 
   return (
     <>
-      <SiteHeader path={data.path} count={cartCount} />
+      <SiteHeader path={data.path} count={cartCount} cartHref={cartHref} />
       <div
         className="cart-feedback"
         role="status"
@@ -643,7 +626,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
         aria-atomic="true"
       >
         {cartNotice.text && (
-          <a key={cartNotice.id} href="#checkout">
+          <a key={cartNotice.id} href={cartHref}>
             {cartNotice.text}
             <strong className="cart-feedback-action">
               <svg
@@ -671,7 +654,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
             цены включите JavaScript.
           </p>
         </noscript>
-        {!isCart && catalogError && products.length > 0 && (
+        {productID && catalogError && products.length > 0 && (
           <p role="alert">{catalogError}. Цена и наличие не подтверждены.</p>
         )}
         {isCart ? (
@@ -682,17 +665,20 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
           products[0] ? (
             <ProductPage
               product={products[0]}
-              quantity={quantities[productID] || 1}
+              quantity={requested(products[0])}
+              remaining={remaining(products[0])}
+              inCart={inCart(products[0])}
+              cartHref={cartHref}
               setQuantity={(n) =>
                 setQuantities((q) => ({ ...q, [productID]: n }))
               }
               add={() => add(products[0])}
-              locked={
-                locked ||
-                (cart.find((l) => l.product_id === productID)?.quantity || 0) >=
-                  (products[0].stock ?? 0)
+              locked={locked}
+              fallback={
+                <CategoryIllustration
+                  rim={products[0].details?.kind === "wheel"}
+                />
               }
-              fallback={<Wheel rim={products[0].details?.kind === "wheel"} />}
             />
           ) : (
             <p role={catalogError ? "alert" : "status"}>
@@ -701,27 +687,65 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
           )
         ) : (
           <>
-            <div className="breadcrumbs">
-              <a href="/">Главная</a>
-              <span>/</span>Каталог
-            </div>
-            <div className="page-heading">
-              <div>
-                <p className="eyebrow">ДЛЯ ГРУЗОВОГО ТРАНСПОРТА</p>
-                <h1>
-                  {catalogHeading}
-                  <span>.</span>
-                </h1>
+            <section className="catalog-hero" aria-labelledby="catalog-title">
+              <h1 id="catalog-title">
+                {category ? (
+                  catalogHeading
+                ) : (
+                  <>
+                    Грузовые шины
+                    <br /> и диски<span> в Иркутске</span>
+                  </>
+                )}
+              </h1>
+              <div className="fulfilment">
+                <span>
+                  <Warehouse aria-hidden="true" size={18} />
+                  Самовывоз со склада
+                </span>
+                <span>
+                  <Truck aria-hidden="true" size={19} />
+                  Доставка по России
+                </span>
               </div>
-              <p>
-                Выберите размер.
-                <br />
-                Остальное согласуем при звонке.
-              </p>
-            </div>
+              <form
+                className="catalog-search-form"
+                role="search"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  navigateCatalog({ ...filters, q: search.trim() });
+                  document
+                    .getElementById("catalog-results")
+                    ?.focus({ preventScroll: true });
+                  document.getElementById("catalog-results")?.scrollIntoView();
+                }}
+              >
+                <label className="search">
+                  <Search size={21} aria-hidden="true" />
+                  <input
+                    type="search"
+                    aria-label="Поиск по каталогу"
+                    placeholder="Размер или название"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="submit"
+                  className="catalog-search-button"
+                  aria-label="Найти"
+                >
+                  <span>Найти</span>
+                  <Search size={21} aria-hidden="true" />
+                </button>
+              </form>
+            </section>
             <div className="catalog-layout" id="catalog">
               <aside className="filters" aria-label="Категории каталога">
-                <h2>Каталог</h2>
+                <h2>
+                  <SlidersHorizontal size={20} aria-hidden="true" />
+                  Подбор товара
+                </h2>
                 <div className="selection-categories">
                   {[
                     ["", "Все товары"],
@@ -754,88 +778,49 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                           ?.scrollIntoView({ behavior: "instant" });
                       }}
                     >
-                      {value && <DiameterIcon wheel={value === "wheel"} />}
+                      {value ? (
+                        <span
+                          className={
+                            value === "wheel"
+                              ? "category-art rim"
+                              : "category-art"
+                          }
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <LayoutGrid size={17} aria-hidden="true" />
+                      )}
                       <span>{label}</span>
                     </a>
                   ))}
                 </div>
-                <a className="catalog-results-link" href="#catalog-results">
-                  К товарам <span aria-hidden="true">↓</span>
-                </a>
                 <StorefrontSelection values={filters} apply={navigateCatalog} />
                 <div className="selection-note">
-                  <span className="note-icon" aria-hidden="true">
-                    ↗
-                  </span>
                   <h3>
-                    Нужна помощь
-                    <br />с выбором?
+                    <Headphones size={20} aria-hidden="true" />
+                    Нужна помощь?
                   </h3>
-                  <p>
-                    Добавьте вопрос в комментарий к заявке — разберём детали
-                    вместе.
-                  </p>
+                  <a href="/contacts/">Связаться с магазином →</a>
                   <a href="#checkout">К оформлению →</a>
                 </div>
               </aside>
               <section
                 id="catalog-results"
                 tabIndex={-1}
-                className="catalog-results"
+                className={
+                  listView ? "catalog-results list-view" : "catalog-results"
+                }
                 aria-label="Товары"
               >
                 <div className="catalog-toolbar">
-                  <form
-                    className="catalog-search-form"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      navigateCatalog({ ...filters, q: search.trim() });
-                    }}
-                  >
-                    <label className="search">
-                      <svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.7"
-                        aria-hidden="true"
-                      >
-                        <circle cx="10" cy="10" r="7" />
-                        <path d="m15 15 6 6" />
-                      </svg>
-                      <input
-                        type="search"
-                        aria-label="Поиск по каталогу"
-                        placeholder="Название или размер, например 315/70"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                      />
-                    </label>
-                    <button
-                      type="submit"
-                      className="catalog-search-button"
-                      aria-label="Найти"
-                    >
-                      <span>Найти</span>
-                      <svg
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        aria-hidden="true"
-                      >
-                        <circle cx="10" cy="10" r="7" />
-                        <path d="m15 15 6 6" />
-                      </svg>
-                    </button>
-                  </form>
+                  <h2 className="results-heading">
+                    Каталог{" "}
+                    <span aria-live="polite" aria-label="Количество товаров">
+                      {catalogLoading || catalogError ? "…" : catalogTotal}
+                    </span>
+                  </h2>
                   <label className="sort">
-                    <span>Сортировка</span>
+                    <ArrowDownUp size={17} aria-hidden="true" />
                     <select
                       aria-label="Сортировка"
                       value={sort}
@@ -859,21 +844,40 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                       <option value="name">По названию</option>
                       <option value="brand">По производителю</option>
                     </select>
+                    <ChevronDown size={15} aria-hidden="true" />
                   </label>
+                  <div
+                    className="view-mode"
+                    role="group"
+                    aria-label="Вид каталога"
+                  >
+                    <button
+                      type="button"
+                      aria-label="Плитка"
+                      aria-pressed={!listView}
+                      onClick={() => setListView(false)}
+                    >
+                      <LayoutGrid size={19} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Список"
+                      aria-pressed={listView}
+                      onClick={() => setListView(true)}
+                    >
+                      <List size={21} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
                 <CatalogActiveFilters
                   values={filters}
                   apply={navigateCatalog}
                 />
-                <div className="results-heading">
-                  <span>
-                    Найдено: <b>{catalogLoading ? "…" : catalogTotal}</b>
-                  </span>
-                  <span>Цена за единицу продажи · ₽</span>
-                </div>
                 {catalogError && (
                   <p role="alert" className="notice">
-                    {catalogError}{" "}
+                    {catalogError}
+                    {visible.length > 0 &&
+                      ". Цена и наличие не подтверждены."}{" "}
                     <button
                       type="button"
                       className="secondary"
@@ -905,7 +909,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                     </button>
                   </div>
                 )}
-                <ProductGrid key={catalogQuery}>
+                <ProductGrid key={catalogQuery} listView={listView}>
                   {visible.map((p) => (
                     <article
                       className="product"
@@ -925,7 +929,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                           name={p.name}
                           href={`/products/${p.id}`}
                           fallback={
-                            <Wheel
+                            <CategoryIllustration
                               rim={
                                 p.details?.kind === "wheel" ||
                                 p.name.startsWith("Диск")
@@ -962,22 +966,25 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                           <small>/ {p.unit_label || "шт."}</small>
                         </p>
                         <p className="product-stock">
-                          В наличии: {p.stock ?? "уточняйте"}{" "}
-                          {p.unit_label || "шт."}
+                          {inCart(p) ? (
+                            <>
+                              В корзине: {inCart(p)} из {p.stock}
+                            </>
+                          ) : (
+                            <>
+                              В наличии: {p.stock ?? "уточняйте"}{" "}
+                              {p.unit_label || "шт."}
+                            </>
+                          )}
                         </p>
                         <div className="product-specifications">
                           <ProductSpecifications details={p.details} />
                         </div>
                         <div className="purchase-row">
                           <QuantityControl
-                            max={Math.max(
-                              0,
-                              (p.stock ?? 0) -
-                                (cart.find((l) => l.product_id === p.id)
-                                  ?.quantity || 0),
-                            )}
-                            value={quantities[p.id] || 1}
-                            disabled={locked}
+                            max={remaining(p)}
+                            value={requested(p)}
+                            disabled={locked || !remaining(p)}
                             label={`Количество: ${productName(p.name)}`}
                             onChange={(value) =>
                               setQuantities((prev) => ({
@@ -988,16 +995,11 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                           />
                           <button
                             className="add-button"
-                            disabled={
-                              locked ||
-                              !p.available ||
-                              !p.stock ||
-                              (cart.find((l) => l.product_id === p.id)
-                                ?.quantity || 0) >= p.stock
-                            }
+                            disabled={locked || !remaining(p)}
                             onClick={() => add(p)}
                           >
-                            В корзину
+                            <ShoppingCart size={17} aria-hidden="true" /> В
+                            корзину
                           </button>
                         </div>
                       </div>
@@ -1049,20 +1051,15 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
         )}
         <section id="checkout" className="checkout">
           <div className="checkout-heading">
-            <div>
-              <p className="eyebrow">{isCart ? "МУДРЫЙ ВЫБОР" : "ВАШ ВЫБОР"}</p>
-              <h2>
-                {quick || attempt?.source === "quick"
-                  ? "Быстрая заявка"
-                  : "Ваша корзина"}
-              </h2>
-            </div>
-            <span>
-              {selected.reduce((sum, line) => sum + line.quantity, 0)} шт.
-            </span>
+            <h2>
+              {quick || attempt?.source === "quick"
+                ? "Быстрая заявка"
+                : "Ваша корзина"}
+            </h2>
+            {!receipt && <span>Позиций: {selected.length}</span>}
           </div>
           {receipt ? (
-            <div className="receipt" role="status">
+            <div className="receipt" role="status" ref={feedback} tabIndex={-1}>
               <span className="check">✓</span>
               <h3>Заявка получена</h3>
               <p>Мы свяжемся с вами по указанному телефону.</p>
@@ -1074,6 +1071,8 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                   try {
                     sessionStorage.removeItem(storageKey);
                     setReceipt("");
+                    if (isCart || productID) location.assign("/#catalog");
+                    else document.getElementById("catalog-results")?.focus();
                   } catch {
                     setMessage("Не удалось очистить подтверждение.");
                   }
@@ -1083,11 +1082,15 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
               </button>
             </div>
           ) : (
-            <div className="checkout-content">
+            <div
+              className={
+                selected.length ? "checkout-content" : "checkout-content empty"
+              }
+            >
               <div className="basket-panel">
                 {!selected.length ? (
                   <div className="empty-basket">
-                    <span aria-hidden="true">＋</span>
+                    <ShoppingCart size={30} aria-hidden="true" />
                     <h3>Пока ничего не добавлено</h3>
                     <p>Выберите шины или диски в каталоге.</p>
                     <a href="/#catalog">Перейти к товарам ↑</a>
@@ -1109,7 +1112,14 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                               products.find((p) => p.id === l.product_id)
                                 ?.images?.[0]?.url
                             }
-                            fallback={<Wheel rim={l.name.startsWith("Диск")} />}
+                            fallback={
+                              <CategoryIllustration
+                                rim={
+                                  l.kind === "wheel" ||
+                                  l.name.startsWith("Диск")
+                                }
+                              />
+                            }
                           />
                         </a>
                         <div className="basket-description">
@@ -1121,8 +1131,22 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                           <span>
                             {rub(l.unit_price_rub)} / {l.unit_label || "шт."}
                             <br />
-                            На складе: {l.stock ?? "уточняем"}{" "}
-                            {l.unit_label || "шт."}
+                            {l.stock === undefined ? (
+                              "Наличие не подтверждено"
+                            ) : (
+                              <>
+                                На складе: {l.stock} {l.unit_label || "шт."}
+                              </>
+                            )}
+                            {!attempt &&
+                              l.stock !== undefined &&
+                              l.quantity > l.stock && (
+                                <strong className="stock-alert">
+                                  {l.stock
+                                    ? "Уменьшите количество"
+                                    : "Товар закончился. Удалите его из корзины."}
+                                </strong>
+                              )}
                           </span>
                         </div>
                         <div className="basket-actions">
@@ -1134,7 +1158,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                               l.quantity
                             }
                             value={l.quantity}
-                            disabled={locked}
+                            disabled={locked || l.stock === 0}
                             label={`В корзине: ${productName(l.name)}`}
                             onChange={(quantity) =>
                               changeQuantity(l.product_id, quantity)
@@ -1162,6 +1186,23 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                     ))}
                   </ul>
                 )}
+                {stockError &&
+                  selected.length > 0 &&
+                  (!attempt || newPrices) && (
+                    <div className="notice" role="alert">
+                      Наличие некоторых товаров не подтверждено.{" "}
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => {
+                          setStockRevision((r) => r + 1);
+                          setMessage("");
+                        }}
+                      >
+                        Проверить наличие
+                      </button>
+                    </div>
+                  )}
                 <div className="total" aria-live="polite">
                   <span>Итого</span>
                   <strong>{rub(total(selected))}</strong>
@@ -1221,8 +1262,11 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                   </p>
                 )}
                 {newPrices ? (
-                  <div className="quote">
+                  <div className="quote" ref={feedback} tabIndex={-1}>
                     <h3>Обновлённые цены</h3>
+                    <p>
+                      Прежняя сумма: <s>{rub(total(selected))}</s>
+                    </p>
                     {newPrices.map((l) => (
                       <p key={l.product_id}>
                         {productName(l.name)}: {l.quantity} ×{" "}
@@ -1232,7 +1276,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                     <strong>Итого: {rub(total(newPrices))}</strong>
                     <button
                       type="button"
-                      disabled={busy || blocked}
+                      disabled={busy || blocked || !stockConfirmed || shortage}
                       onClick={() => submit(newPrices)}
                     >
                       Подтвердить {rub(total(newPrices))}
@@ -1245,7 +1289,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                       !selected.length ||
                       busy ||
                       blocked ||
-                      (!attempt && !stockConfirmed)
+                      (!attempt && (!stockConfirmed || shortage))
                     }
                   >
                     {busy

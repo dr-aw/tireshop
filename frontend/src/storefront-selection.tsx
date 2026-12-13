@@ -12,28 +12,6 @@ type Option = {
   unit_count: string;
 };
 type Selection = { diameters: Option[]; sizes: Option[] };
-export function DiameterIcon({ wheel = false }: { wheel?: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 48 48"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="4"
-    >
-      <circle cx="24" cy="24" r="19" />
-      <circle cx="24" cy="24" r={wheel ? 6 : 11} />
-      {wheel ? (
-        <path
-          d="M24 6v9m0 18v9M6 24h9m18 0h9M11 11l7 7m12 12 7 7m-26 0 7-7m12-12 7-7"
-          strokeWidth="3"
-        />
-      ) : (
-        <circle cx="24" cy="24" r="3" fill="currentColor" stroke="none" />
-      )}
-    </svg>
-  );
-}
 const legacyLabels: Record<string, string> = {
   size: "Исходный размер",
   rim_diameter: "Диаметр шины",
@@ -60,7 +38,7 @@ export function StorefrontSelection({
   useEffect(() => {
     if (!kind) return;
     const controller = new AbortController();
-    setResult(undefined);
+
     fetch(`/api/products/selection?${query}`, { signal: controller.signal })
       .then(async (r) => {
         if (!r.ok) throw Error();
@@ -87,7 +65,14 @@ export function StorefrontSelection({
     return () => controller.abort();
   }, [kind, query, revision]);
   const current = result?.query === query ? result : undefined;
-  const data = current?.data;
+  // Keep the focused choice mounted during a refresh within the same category.
+  const previous = result && new URLSearchParams(result.query);
+  const data = current
+    ? current.data
+    : previous?.get("kind") === kind
+      ? result?.data
+      : undefined;
+  const sizesReady = current || previous?.get("diameter") === values.diameter;
   const sizeKey = kind === "tyre" ? "tyre_size" : "width";
   function chooseDiameter(value: string) {
     apply(
@@ -122,7 +107,7 @@ export function StorefrontSelection({
           aria-busy={!current}
         >
           <h3>Диаметр, дюймы</h3>
-          {!current && <p role="status">Загружаем размеры…</p>}
+          {!current && !data && <p role="status">Загружаем размеры…</p>}
           {current?.error && (
             <p role="alert">
               {current.error}{" "}
@@ -153,7 +138,6 @@ export function StorefrontSelection({
                     aria-label={`${option.label}, ${BigInt(option.unit_count).toLocaleString("ru-RU")} шт`}
                     onClick={() => chooseDiameter(option.value)}
                   >
-                    <DiameterIcon wheel={kind === "wheel"} />
                     <strong>{option.label}</strong>
                     <small>
                       {BigInt(option.unit_count).toLocaleString("ru-RU")} шт
@@ -164,7 +148,7 @@ export function StorefrontSelection({
               {!data.diameters.length && !values.diameter && (
                 <p>Нет диаметров для этого подбора.</p>
               )}
-              {values.diameter && (
+              {values.diameter && sizesReady && (
                 <>
                   <h3>Размеры {values.diameter}″</h3>
                   <div
@@ -254,6 +238,9 @@ export function StorefrontSelection({
           Размер: {values.tyre_size} ×
         </button>
       )}
+      <a className="catalog-results-link" href="#catalog-results">
+        К товарам <span aria-hidden="true">↓</span>
+      </a>
       <CatalogFilters values={values} apply={apply} storefront />
     </>
   );
