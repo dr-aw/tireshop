@@ -132,6 +132,75 @@
   width: 42px;
   padding: 0;
 }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .admin-settings .lucide-settings,
+  .admin-header .theme-moon {
+    transform-origin: center;
+    transition: transform 360ms cubic-bezier(0.2, 0.75, 0.3, 1);
+  }
+  .admin-settings:enabled:hover .lucide-settings {
+    transform: rotate(60deg);
+  }
+  .admin-bell:enabled:hover svg {
+    transform-origin: 50% 12%;
+    animation: admin-ring 600ms ease-in-out;
+  }
+  .admin-logout svg {
+    overflow: visible;
+  }
+  .admin-logout:enabled:hover :is(line, polyline) {
+    animation: admin-exit-arrow 480ms ease-in-out;
+  }
+  .admin-header .theme-toggle:hover .theme-rays {
+    transform-origin: center;
+    animation: admin-sunrise 550ms ease-in-out;
+  }
+  .admin-header .theme-toggle:hover .theme-moon {
+    transform: translate(-1px, 1px) rotate(-14deg);
+  }
+  .admin-header .theme-star {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: scale(0.3) rotate(-30deg);
+    transition:
+      transform 320ms cubic-bezier(0.2, 0.9, 0.3, 1.5),
+      opacity 180ms ease;
+  }
+  .admin-header .theme-toggle:hover .theme-star {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes admin-exit-arrow {
+  50% {
+    transform: translateX(3px);
+  }
+}
+@keyframes admin-ring {
+  15% {
+    transform: rotate(18deg);
+  }
+  35% {
+    transform: rotate(-15deg);
+  }
+  55% {
+    transform: rotate(10deg);
+  }
+  75% {
+    transform: rotate(-5deg);
+  }
+}
+@keyframes admin-sunrise {
+  25% {
+    transform: rotate(8deg) scale(0.82);
+  }
+  65% {
+    transform: rotate(36deg) scale(1.09);
+  }
+  to {
+    transform: rotate(45deg);
+  }
+}
 .admin-main {
   max-width: 1288px;
   padding: 20px 24px 64px;
