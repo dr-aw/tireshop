@@ -1,0 +1,13 @@
+name: Cache Terraform providers
+description: Reuse verified provider downloads across init runs
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/terraform-plugins"
+        echo "TF_PLUGIN_CACHE_DIR=$RUNNER_TEMP/terraform-plugins" >> "$GITHUB_ENV"
+    - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      with:
+        path: ${{ runner.temp }}/terraform-plugins
+        key: tf-providers-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('deploy/terraform/.terraform.lock.hcl', 'deploy/monitoring/.terraform.lock.hcl') }}

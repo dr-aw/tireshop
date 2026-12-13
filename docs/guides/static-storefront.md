@@ -51,13 +51,16 @@ Workflow Yandex перед сборкой фиксирует один снимо
 1. В GitHub Actions задайте переменные репозитория: `SITE_ORIGIN` — HTTPS origin витрины,
    из которого workflow читает /api/products/snapshot, `YANDEX_STATIC_BUCKET` —
    имя приватного бакета.
-2. Сохраните ключи записи в бакет в Actions secrets
+2. Создайте окружение Actions `storefront` с доступом только из `main`.
+   Сохраните ключи записи в бакет в secrets этого окружения
    `YANDEX_STATIC_ACCESS_KEY_ID` и `YANDEX_STATIC_SECRET_ACCESS_KEY`.
 3. Запустите [workflow публикации](../../.github/workflows/yandex-static.yml)
    вручную. Он загружает ресурсы из `frontend/dist` перед HTML.
 4. Через API Gateway проверьте каталог, прямой вход на карточку, фото, админку
    и отправку заявки. Для отсутствующего товара проверьте HTTP 404.
-5. Для публикации при push в main и ежечасной сверки задайте `YANDEX_STATIC_DEPLOY_ENABLED=true`.
+5. Включите публикацию и ежечасную сверку через `YANDEX_STATIC_DEPLOY_ENABLED=true`.
+   По умолчанию публикацию запускает push в main. В [режиме GitOps](agent-delivery.md#автоматический-выпуск)
+   она ждёт готовности API текущей версии main, включая ручной запуск.
 
 При полной сборке workflow перед загрузкой сохраняет архив собранного `dist` в артефакте
 `storefront-release-<run_id>-<run_attempt>` на 30 дней. После успешной загрузки

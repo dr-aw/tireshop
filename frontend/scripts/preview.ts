@@ -1,6 +1,9 @@
 // Strict artifact server for QA: no SPA fallback, no production runtime dependency.
 import { resolve, sep } from "node:path";
-const root = resolve(import.meta.dir, "../dist");
+const root = resolve(
+  process.env.SSG_BUILD_ROOT || resolve(import.meta.dir, ".."),
+  "dist",
+);
 Bun.serve({
   port: Number(process.env.PORT || 5175),
   hostname: "127.0.0.1",
@@ -10,6 +13,17 @@ Bun.serve({
       path = decodeURIComponent(new URL(req.url).pathname);
     } catch {
       return new Response("Bad request", { status: 400 });
+    }
+    if (path.startsWith("/api/") && process.env.STAGING_PORT_BASE) {
+      const offset = /^\/api\/admin\/exchange(\/|$)/.test(path)
+        ? 3
+        : /^\/api\/(admin\/(products|materials)|products)(\/|$)/.test(path)
+          ? 1
+          : 2;
+      const target = new URL(req.url);
+      target.hostname = "127.0.0.1";
+      target.port = String(Number(process.env.STAGING_PORT_BASE) + offset);
+      return fetch(new Request(target, req), { redirect: "manual" });
     }
     if (path.startsWith("/api/") || path.startsWith("/media/"))
       return new Response("Not found", { status: 404 });

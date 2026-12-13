@@ -34,6 +34,11 @@ fetch_release() {
         | del(.exchange_image) | .schema_version = 2
       else . end' "$manifest" > "$manifest.normalized"
   mv "$manifest.normalized" "$manifest"
+  validate_release "$commit"
+}
+
+validate_release() {
+  local commit=$1
   jq -e --arg commit "$commit" --arg repo "ghcr.io/${GITHUB_REPOSITORY,,}" '
     .schema_version == 2 and .commit == $commit and
     (.images | type == "object" and length > 0) and
@@ -58,6 +63,12 @@ plan_release() {
   printf '%s\n' "$TF_PRODUCTION_TFVARS" > "$production_vars"
   terraform init -input=false -lockfile=readonly -backend-config="bucket=$TF_STATE_BUCKET"
   terraform output -json service_images | jq -e '{images: .}' > "$current_images"
+  if [[ "${GITOPS_RELEASE:-false}" == true ]]; then
+    jq -e --slurpfile release "$manifest" '(.images | keys) == ($release[0].images | keys)' "$current_images" >/dev/null || {
+      echo 'Provision the full set of Cloud Run services before enabling GitOps.' >&2
+      return 1
+    }
+  fi
 
   # The release should start from a configuration that matches production.
   local baseline_status=0
@@ -89,15 +100,18 @@ plan_release() {
   for service in "${services[@]}"; do
     source=$(jq -er --arg service "$service" '.images[$service]' "$manifest")
     destination="$ARTIFACT_REGISTRY/$service"
-    tag="$destination:release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-    docker pull --platform linux/amd64 "$source"
-    docker tag "$source" "$tag"
-    docker push "$tag"
-    digest=$(docker image inspect --format '{{json .RepoDigests}}' "$tag" |
-      jq -er --arg repository "$destination" '
-        map(select(startswith($repository + "@sha256:"))) | unique |
-        select(length == 1) | .[0] | select(test("@sha256:[a-f0-9]{64}$"))
-      ')
+    digest="$destination@${source##*@}"
+    if ! docker manifest inspect "$digest" >/dev/null 2>&1; then
+      tag="$destination:release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      docker pull --platform linux/amd64 "$source"
+      docker tag "$source" "$tag"
+      docker push "$tag"
+      digest=$(docker image inspect --format '{{json .RepoDigests}}' "$tag" |
+        jq -er --arg repository "$destination" '
+          map(select(startswith($repository + "@sha256:"))) | unique |
+          select(length == 1) | .[0] | select(test("@sha256:[a-f0-9]{64}$"))
+        ')
+    fi
     images=$(jq -c --arg service "$service" --arg digest "$digest" '.[$service] = $digest' <<< "$images")
   done
   docker logout ghcr.io
@@ -153,6 +167,7 @@ apply_release() {
 
 case "${1:-}" in
   fetch) fetch_release ;;
+  validate) validate_release "${GITHUB_SHA:?}" ;;
   plan|apply)
     cd deploy/terraform
     if [[ "$1" == plan ]]; then
@@ -161,5 +176,5 @@ case "${1:-}" in
       apply_release
     fi
     ;;
-  *) echo 'Usage: cloud-run-release.sh fetch|plan|apply' >&2; exit 2 ;;
+  *) echo 'Usage: cloud-run-release.sh fetch|validate|plan|apply' >&2; exit 2 ;;
 esac

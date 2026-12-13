@@ -71,9 +71,11 @@ mise run test
 mise run lint
 mise run build
 mise run test:browser
+mise run test:staging
 ```
 
-Последняя команда проверяет API, миграции и браузер на временной test DB.
+Браузерные проверки используют временную БД. Staging запускает три отдельных
+API, собирает витрину из снимка каталога и проверяет заявку и экспорт XLSX.
 [Создание администратора, импорт и обслуживание](docs/guides/development.md).
 
 Перед сборкой запускаются `govulncheck` и `bun audit`. Отдельный запуск
@@ -84,6 +86,10 @@ mise run test:browser
 
 ## Публикация
 
+После подключения [агентного выпуска](docs/guides/agent-delivery.md) задача
+из Actions → Agent task проходит независимое ревью, CI и staging.
+Владелец проверяет сводку и сливает релизный PR в `main`.
+
 [Подключение Grafana Cloud и почтовых алертов](docs/guides/monitoring.md).
 Конфигурация хранится в `deploy/monitoring`. Проверка без облачных ключей —
 `mise run infra:check`. Для публикации предусмотрен отдельный Deploy monitoring.
@@ -92,13 +98,14 @@ mise run test:browser
 затем релизный PR из `dev` в `main`. После слияния CI проверяет ветку.
 Из `main` CI публикует образы изменившегося backend в GHCR с манифестом digest.
 Workflow Yandex сохраняет архив сборки витрины.
-Порядок релиза — миграции Aiven, два API в Cloud Run, витрина в Yandex Object Storage за API Gateway.
+Порядок релиза — миграции Aiven, API в Cloud Run, витрина в Yandex Object Storage за API Gateway.
 
 - [Редактор материалов, публикация статей и страниц](docs/guides/deployment.md#выпуск-редактора-материалов)
 - [Формат HTML для XLSX и автогенерации](docs/contracts/catalog.md#материалы-и-html-для-автогенерации)
 - [CI и порядок релиза](docs/guides/deployment.md)
 - [Cloud Run, Aiven и хранилище фото](docs/guides/gcp.md)
 - [Выкладка API через GitHub Actions](docs/guides/gcp.md#автоматизация-деплоя-из-github)
+- [Настройки Cloud Run без смены образов](docs/guides/gcp.md#настройки-cloud-run-без-смены-образов)
 - [Сборка витрины, маршруты и обновление снимка](docs/guides/static-storefront.md)
 - [Текущий этап и публикация в Yandex Object Storage](PLANS.md)
 

@@ -4,8 +4,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/local-db-env.sh
+secret_dir=/run/secrets
+if [[ "$PGDATABASE" == tireshop_test_* ]]; then
+  secret_dir=${STAGING_SECRETS:?Set a private directory for temporary runtime credentials}
+fi
 for service in catalog requests exchange; do
-  password_file="/run/secrets/${service}_password"
+  password_file="$secret_dir/${service}_password"
   if [[ ! -r "$password_file" || ! -s "$password_file" ]]; then
     echo 'Runtime Compose secrets are missing. Create/mount them from the host first.' >&2
     exit 1
@@ -22,7 +26,7 @@ SELECT format('ALTER ROLE %I LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE',
 SELECT format('GRANT %I TO %I', :'runtime', :'login')
 \gexec
 SQL
-  runtime_password=$(< "/run/secrets/${service}_password")
+  runtime_password=$(< "$secret_dir/${service}_password")
   # psql's password command hashes on the client. Passwords arrive on stdin,
   # never in argv/SQL source files. Suppress prompts and diagnostics containing
   # credential material; failures are reported with a generic message.

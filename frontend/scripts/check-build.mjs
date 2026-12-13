@@ -1,10 +1,19 @@
-import { readFile, writeFile, mkdtemp, rm, readdir } from "node:fs/promises";
+import {
+  readFile,
+  writeFile,
+  mkdtemp,
+  rm,
+  readdir,
+  cp,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 const temp = await mkdtemp(join(tmpdir(), "tireshop-ssg-"));
-const original = await readFile("frontend/dist/index.html", "utf8");
+const dist = join(temp, "dist");
+await cp("frontend/dist", dist, { recursive: true });
+const original = await readFile(join(dist, "index.html"), "utf8");
 const data = JSON.parse(
   /id="page-data" type="application\/json">(.*?)<\/script>/.exec(original)[1],
 );
@@ -19,6 +28,8 @@ function run(env) {
   return spawnSync("bun", ["frontend/scripts/build.tsx"], {
     env: {
       ...process.env,
+      SSG_BUILD_ROOT: temp,
+      STOREFRONT_INPUTS: "fixture-inputs",
       SSG_CATALOG_URL: "",
       SSG_SNAPSHOT_FILE: join(temp, "snapshot.json"),
       ...env,
@@ -40,7 +51,7 @@ try {
   ]) {
     await writeFile(join(temp, "snapshot.json"), JSON.stringify(bad));
     assert.notEqual(run({}).status, 0);
-    assert.equal(await readFile("frontend/dist/index.html", "utf8"), original);
+    assert.equal(await readFile(join(dist, "index.html"), "utf8"), original);
   }
   const photographed = {
     ...product,
@@ -87,39 +98,39 @@ try {
   assert.equal(ordered.status, 0, ordered.stderr?.toString());
   assert(
     (
-      await readFile("frontend/dist/blog/synthetic-post/index.html", "utf8")
+      await readFile(join(dist, "blog/synthetic-post/index.html"), "utf8")
     ).includes("<center><b>Обзор</b></center>"),
   );
   assert(
-    (await readFile("frontend/dist/blog/index.html", "utf8")).includes(
+    (await readFile(join(dist, "blog/index.html"), "utf8")).includes(
       'href="/blog/synthetic-post/"',
     ),
   );
   for (const file of ["blog/index.html", "blog/synthetic-post/index.html"]) {
-    const markup = await readFile("frontend/dist/" + file, "utf8");
+    const markup = await readFile(join(dist, file), "utf8");
     assert(
       markup.includes('<time dateTime="2026-12-08T01:00:00Z">') ||
         markup.includes('<time datetime="2026-12-08T01:00:00Z">'),
     );
     assert(markup.includes('class="blog-summary">Краткий анонс</p>'));
   }
-  const about = await readFile("frontend/dist/about/index.html", "utf8");
+  const about = await readFile(join(dist, "about/index.html"), "utf8");
   assert(about.includes('<ul class="benefits"><li>Старый тег</li></ul>'));
   assert(about.includes("Продолжение</p>"));
-  const contacts = await readFile("frontend/dist/contacts/index.html", "utf8");
+  const contacts = await readFile(join(dist, "contacts/index.html"), "utf8");
   assert(contacts.includes('class="contact-grid"'));
   assert(contacts.includes("Склад № 2</p>"));
   assert(contacts.includes('href="tel:+79995550102"'));
   assert(contacts.includes('href="https://t.me/example"'));
   assert(!contacts.includes('class="messenger messenger-whatsapp"'));
-  const catalog = await readFile("frontend/dist/index.html", "utf8");
+  const catalog = await readFile(join(dist, "index.html"), "utf8");
   const initial = JSON.parse(
     /id="page-data" type="application\/json">(.*?)<\/script>/.exec(catalog)[1],
   );
   assert.equal(initial.products[0].id, photographed.id);
   assert(catalog.includes(`src="${mediaBase}/media/synthetic.webp"`));
   const productHTML = await readFile(
-    `frontend/dist/products/${photographed.id}.html`,
+    `${dist}/products/${photographed.id}.html`,
     "utf8",
   );
   const schema = JSON.parse(
@@ -154,21 +165,21 @@ try {
   const migrated = run({ VITE_MEDIA_BASE_URL: mediaBase });
   assert.equal(migrated.status, 0, migrated.stderr?.toString());
   assert(
-    (await readFile("frontend/dist/about/index.html", "utf8")).includes(
+    (await readFile(join(dist, "about/index.html"), "utf8")).includes(
       '<ul class="benefits"><li>Новый тег</li></ul>',
     ),
   );
   const legacyContacts = await readFile(
-    "frontend/dist/contacts/index.html",
+    join(dist, "contacts/index.html"),
     "utf8",
   );
   assert(legacyContacts.includes('href="tel:+79995550103"'));
   assert(legacyContacts.includes("Примечание</p>"));
   const cdn = "https://cdn.gruztyres38.ru" + v4;
-  const grid = await readFile("frontend/dist/index.html", "utf8");
+  const grid = await readFile(join(dist, "index.html"), "utf8");
   assert(grid.includes('src="' + cdn + 'catalog.webp"'));
   const detail = await readFile(
-    `frontend/dist/products/${photographed.id}.html`,
+    `${dist}/products/${photographed.id}.html`,
     "utf8",
   );
   assert(detail.includes('src="' + cdn + 'full.webp"'));
@@ -189,10 +200,7 @@ try {
   );
   const built = run({});
   assert.equal(built.status, 0, built.stderr?.toString());
-  const html = await readFile(
-    `frontend/dist/products/${product.id}.html`,
-    "utf8",
-  );
+  const html = await readFile(`${dist}/products/${product.id}.html`, "utf8");
   assert(!html.includes(attack));
   assert(html.includes("\\u003c/script>"));
   assert(html.includes("&lt;/script&gt;"));
@@ -201,7 +209,7 @@ try {
   );
   assert.equal(saved.products[0].name, attack);
   const prior = join(temp, "prior.json");
-  await writeFile(prior, await readFile("frontend/dist/publication.json"));
+  await writeFile(prior, await readFile(join(dist, "publication.json")));
   const secondProduct = {
     ...product,
     id: "00000000-0000-4000-8000-000000000123",
@@ -214,23 +222,25 @@ try {
       materials: [{ slug: "test-post", title: "Статья", body: "<p>Текст</p>" }],
     }),
   );
-  const partial = run({ SSG_PREVIOUS_PUBLICATION: prior });
+  const partial = run({
+    SSG_PREVIOUS_PUBLICATION: prior,
+    STOREFRONT_CODE: "new-commit",
+  });
   assert.equal(partial.status, 0, partial.stderr?.toString());
-  assert.deepEqual(await readdir("frontend/dist/products"), [
+  assert.deepEqual(await readdir(join(dist, "products")), [
     secondProduct.id + ".html",
   ]);
   assert.match(
-    await readFile("frontend/dist/blog/test-post/index.html", "utf8"),
+    await readFile(join(dist, "blog/test-post/index.html"), "utf8"),
     /Статья/,
   );
-  assert.match(
-    await readFile("frontend/dist/sitemap.xml", "utf8"),
-    /test-post/,
-  );
+  assert.match(await readFile(join(dist, "sitemap.xml"), "utf8"), /test-post/);
   const marker = JSON.parse(
-    await readFile("frontend/dist/publication.json", "utf8"),
+    await readFile(join(dist, "publication.json"), "utf8"),
   );
   assert.equal(marker.incremental, true);
+  assert.equal(marker.code, "new-commit");
+  assert.equal(marker.build_inputs, "fixture-inputs");
   assert.ok(marker.fingerprints["products/" + product.id + ".html"]);
   await writeFile(prior, JSON.stringify(marker));
   await writeFile(
@@ -243,7 +253,7 @@ try {
   const removal = run({ SSG_PREVIOUS_PUBLICATION: prior });
   assert.equal(removal.status, 0, removal.stderr?.toString());
   const removed = JSON.parse(
-    await readFile("frontend/dist/publication.json", "utf8"),
+    await readFile(join(dist, "publication.json"), "utf8"),
   );
   assert.equal(removed.fingerprints["blog/test-post/index.html"], undefined);
   assert.equal(
@@ -251,17 +261,27 @@ try {
     undefined,
   );
   assert.match(
-    await readFile(
-      "frontend/dist/products/" + secondProduct.id + ".html",
-      "utf8",
-    ),
+    await readFile(join(dist, "products", secondProduct.id + ".html"), "utf8"),
     /Новое имя/,
   );
+  for (const incompatible of [
+    { ...marker, schema_version: 1 },
+    { ...marker, build_inputs: "older-inputs" },
+  ]) {
+    await writeFile(prior, JSON.stringify(incompatible));
+    const full = run({ SSG_PREVIOUS_PUBLICATION: prior });
+    assert.equal(full.status, 0, full.stderr?.toString());
+    assert.equal(
+      JSON.parse(await readFile(join(dist, "publication.json"), "utf8"))
+        .incremental,
+      false,
+    );
+  }
   await writeFile(prior, '{"pending":true}');
   const repair = run({ SSG_PREVIOUS_PUBLICATION: prior });
   assert.equal(repair.status, 0, repair.stderr?.toString());
   assert.equal(
-    JSON.parse(await readFile("frontend/dist/publication.json", "utf8"))
+    JSON.parse(await readFile(join(dist, "publication.json"), "utf8"))
       .incremental,
     false,
   );
@@ -270,9 +290,4 @@ try {
   );
 } finally {
   await rm(temp, { recursive: true, force: true });
-  const restored = spawnSync("bun", ["frontend/scripts/build.tsx"], {
-    env: { ...process.env, SSG_SNAPSHOT_FILE: "", SSG_CATALOG_URL: "" },
-    stdio: "pipe",
-  });
-  if (restored.status !== 0) throw Error("Fixture rebuild failed");
 }
