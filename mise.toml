@@ -134,6 +134,7 @@ done
 bash -n deploy/monitoring/bootstrap.sh
 bash -n deploy/monitoring/release.sh
 bash deploy/monitoring/tests/release.sh
+bash deploy/terraform/tests/settings.sh
 '''
 
 [tasks."test:bootstrap"]

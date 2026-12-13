@@ -99,6 +99,7 @@ Workflow Yandex сохраняет архив сборки витрины.
 - [CI и порядок релиза](docs/guides/deployment.md)
 - [Cloud Run, Aiven и хранилище фото](docs/guides/gcp.md)
 - [Выкладка API через GitHub Actions](docs/guides/gcp.md#автоматизация-деплоя-из-github)
+- [Настройки Cloud Run без смены образов](docs/guides/gcp.md#настройки-cloud-run-без-смены-образов)
 - [Сборка витрины, маршруты и обновление снимка](docs/guides/static-storefront.md)
 - [Текущий этап и публикация в Yandex Object Storage](PLANS.md)
 

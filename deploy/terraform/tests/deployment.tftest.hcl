@@ -174,3 +174,11 @@ run "photo_uploads_keep_request_based_billing" {
     error_message = "Photo uploads must keep request-based billing and allow catalog to scale to zero."
   }
 }
+
+run "refuse_enabled_services_without_images" {
+  command = plan
+  variables {
+    deploy_services = true
+  }
+  expect_failures = [var.images]
+}
