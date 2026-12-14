@@ -9,7 +9,7 @@
   --ink: var(--theme-text, #202936);
   --focus: #3973c6;
   min-height: 100vh;
-  background: #f4f5f7;
+  background: var(--light-page-background);
   color: var(--ink);
   font:
     15px/1.5 Arial,
@@ -1303,6 +1303,31 @@ body:has(.administrator) {
 }
 .material-contact-fields {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+.material-phones {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.material-phones > button {
+  justify-self: start;
+  align-self: center;
+}
+.material-phone-input {
+  margin-top: 6px;
+  display: flex;
+  gap: 6px;
+}
+.material-phone-input input {
+  min-width: 0;
+  flex: 1;
+}
+.material-phones small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
 }
 .material-history {
   margin-top: 24px;

@@ -5,6 +5,8 @@ import { ContactMap } from "./contact-map";
 import { ContactMessengers } from "./contact-messengers";
 import { MaterialHTML } from "./material-html";
 import {
+  contactPhones,
+  phoneLink,
   defaultContacts,
   defaultTags,
   resolvePageSettings,
@@ -31,13 +33,6 @@ export const defaultPages = {
     settings: defaultContacts,
   },
 };
-
-function phoneLink(line: string) {
-  const match = line.match(/\+?\d[\d ()-]{4,}\d/);
-  if (!match) return "";
-  const number = match[0].replace(/[^+\d]/g, "");
-  return "tel:" + number;
-}
 
 export function CompanyPage({ material }: { material: PublishedMaterial }) {
   const settings = resolvePageSettings(material);
@@ -73,7 +68,7 @@ export function CompanyPage({ material }: { material: PublishedMaterial }) {
       </>
     );
   }
-  const phones = settings.phone.split(/\r?\n/).filter((line) => line.trim());
+  const phones = contactPhones(settings.phone).filter((line) => line.trim());
   const call = phones.map(phoneLink).find(Boolean);
   return (
     <>
