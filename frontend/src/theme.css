@@ -1,5 +1,6 @@
 :root {
   color-scheme: light;
+  --light-page-background: #e9edf2;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;

@@ -6,15 +6,18 @@ import {
   ShoppingCart,
   Users,
 } from "lucide-react";
+import { getHeaderPhone, phoneLink } from "./page-settings";
 import { BrandLogo } from "./brand-logo";
 import { useEffect, useState } from "react";
 import { ThemeToggle } from "./theme-toggle";
 export function SiteHeader({
   path,
+  headerPhone = getHeaderPhone([]),
   count = 0,
   cartHref = "/cart/",
 }: {
   path: string;
+  headerPhone?: string;
   count?: number;
   cartHref?: string;
 }) {
@@ -57,10 +60,18 @@ export function SiteHeader({
             </a>
           ))}
         </nav>
-        <a className="shop-location" href="/contacts/">
-          <MapPin size={17} aria-hidden="true" />
-          Иркутск
-        </a>
+        <div className="shop-contacts">
+          <a className="shop-location" href="/contacts/">
+            <MapPin size={17} aria-hidden="true" />
+            Иркутск
+          </a>
+          {headerPhone && (
+            <a className="shop-phone" href={phoneLink(headerPhone)}>
+              <Phone size={17} aria-hidden="true" />
+              <span>{headerPhone}</span>
+            </a>
+          )}
+        </div>
         <ThemeToggle />
       </div>
     </header>

@@ -14,7 +14,7 @@
     .information,
     .product-description
   ) {
-  background: #f5f6f8;
+  background: var(--light-page-background);
   --line: #e0e4e9;
   --muted: #626c7a;
 }
@@ -26,7 +26,7 @@
   margin-left: clamp(4px, 3vw, 48px);
 }
 .site-navigation a,
-.shop-location {
+.shop-contacts a {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -36,7 +36,7 @@
   min-height: 44px;
 }
 .site-navigation [aria-current],
-.shop-location svg {
+.shop-contacts svg {
   color: var(--accent-text);
 }
 .nav-icon {
@@ -60,9 +60,27 @@
   text-align: center;
   padding: 2px 6px;
 }
-.shop-location {
-  font-size: 14px;
+.shop-contacts {
+  display: flex;
+  gap: clamp(14px, 1.6vw, 24px);
+  min-width: 0;
 }
+.shop-contacts a {
+  font-size: 14px;
+  gap: 6px;
+}
+.shop-phone {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.shop-phone span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shop-contacts svg {
+  flex: none;
+}
+
 .site-header .theme-toggle {
   margin-left: 0;
   border-radius: 10px;
@@ -199,9 +217,8 @@
     gap: 12px;
     justify-content: space-between;
   }
-  .shop-location {
+  .shop-contacts {
     margin-left: auto;
-    font-size: 12px;
   }
   .site-header .site-navigation {
     display: flex;
@@ -721,6 +738,37 @@
       auto 100%;
   }
 }
+@media (min-width: 901px) and (max-width: 1060px) {
+  .header-inner .brand-logo {
+    width: clamp(132px, 16vw, 166px);
+  }
+  .header-inner,
+  .shop-contacts {
+    gap: 12px;
+  }
+  .site-navigation {
+    gap: 14px;
+    margin-left: 0;
+  }
+  .site-navigation .cart-link {
+    padding-inline: 9px;
+  }
+  .shop-contacts a {
+    font-size: 13px;
+    gap: 4px;
+  }
+}
+@media (min-width: 901px) and (max-width: 960px) {
+  .site-header .header-inner {
+    padding-inline: 16px;
+  }
+  .header-inner .brand-logo {
+    width: 132px;
+  }
+  .site-navigation {
+    gap: 12px;
+  }
+}
 @media (max-width: 960px) {
   .catalog-hero {
     padding: 26px;
@@ -876,14 +924,30 @@
     padding-inline: 14px;
   }
   .header-inner .brand-logo {
-    width: clamp(128px, 41vw, 164px);
+    width: clamp(106px, calc(100vw - 229px), 164px);
   }
   .header-inner {
-    gap: 10px;
+    gap: clamp(6px, 2.5vw, 12px);
   }
-  .shop-location {
-    gap: 3px;
+  .shop-contacts {
+    flex-direction: column;
+    gap: 0;
+    align-items: flex-start;
   }
+  .shop-contacts a {
+    font-size: clamp(11px, 3.35vw, 13px);
+    min-height: 26px;
+    gap: 5px;
+    max-width: 100%;
+  }
+  .shop-contacts svg {
+    width: 15px;
+    height: 15px;
+  }
+  .shop-phone {
+    order: -1;
+  }
+
   .catalog-hero {
     margin: 12px 0 16px;
     padding: 20px 16px 14px;

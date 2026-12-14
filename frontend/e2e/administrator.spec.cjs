@@ -15,7 +15,7 @@ test("page editor separates legacy content from settings and shows revision hist
       ...baseline,
       slug: "contacts",
       title: "Контакты",
-      body: "<h2>Адрес</h2><p>Склад 1</p><p>Вход со двора</p>",
+      body: "<h2>Адрес</h2><p>Склад 1</p><h2>Телефон</h2><p>+7 900 000-00-01<br>+7 900 000-00-02</p><p>Вход со двора</p>",
     },
   };
   const changedAt = "2026-01-02T09:30:00Z";
@@ -93,9 +93,27 @@ test("page editor separates legacy content from settings and shows revision hist
   const address = page.getByRole("textbox", { name: "Адрес", exact: true });
   await expect(address).toHaveValue("Склад 1");
   await address.fill("Склад 2\nВорота 3");
-  await page
-    .getByRole("textbox", { name: "Телефон", exact: true })
-    .fill("+7 900 000-00-00");
+
+  const phone = (index) =>
+    page.getByRole("textbox", { name: "Телефон " + index, exact: true });
+  await expect(phone(1)).toHaveValue("+7 900 000-00-01");
+  await expect(phone(1)).toHaveAccessibleDescription(
+    "Отображается в шапке сайта",
+  );
+  await expect(phone(2)).toHaveValue("+7 900 000-00-02");
+  await expect(phone(3)).toHaveCount(0);
+  await phone(1).fill("+7 900 000-00-00");
+  await page.getByRole("button", { name: "Добавить телефон 3" }).click();
+  await phone(3).fill("+7 900 000-00-03");
+  await expect(
+    page.getByRole("button", { name: /Добавить телефон/ }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+
   await page
     .getByRole("textbox", { name: "Режим работы", exact: true })
     .fill("Пн–Пт 10:00–18:00");
@@ -108,7 +126,7 @@ test("page editor separates legacy content from settings and shows revision hist
     body: "<p>Вход со двора</p>",
     settings: {
       address: "Склад 2\nВорота 3",
-      phone: "+7 900 000-00-00",
+      phone: "+7 900 000-00-00\n+7 900 000-00-02\n+7 900 000-00-03",
       hours: "Пн–Пт 10:00–18:00",
       max_url: "https://max.ru/test",
       telegram_url: "https://t.me/test",
@@ -122,6 +140,15 @@ test("page editor separates legacy content from settings and shows revision hist
   await expect(latest).toContainText("Изменения в полях «Адрес»");
   await expect(latest.locator("time")).toHaveAttribute("datetime", changedAt);
   await expect(address).toHaveValue("Склад 2\nВорота 3");
+  await expect(phone(3)).toHaveValue("+7 900 000-00-03");
+  await page.getByRole("button", { name: "Удалить телефон 3" }).click();
+  await expect(phone(3)).toHaveCount(0);
+  await phone(1).fill("");
+  await save.click();
+  await expect(page.getByText("Черновик сохранён")).toBeVisible();
+  expect(materials.contacts.settings.phone).toBe("\n+7 900 000-00-02");
+  await expect(phone(1)).toHaveValue("");
+  await expect(phone(2)).toHaveValue("+7 900 000-00-02");
 });
 
 test("requests tab hides the counter when no requests are created", async ({
@@ -609,6 +636,7 @@ async function checkPublishedPageSettings(page) {
   await publish.click();
   await expect(page.getByText(/Снимок обновлён/)).toBeVisible();
   await tabs.getByRole("button", { name: "Контакты", exact: true }).click();
+  await page.getByLabel("Телефон 1", { exact: true }).fill("+7 900 111-22-33");
   await page.getByLabel("Ссылка Telegram").fill("https://t.me/test_store");
   await publish.click();
   await expect(page.getByText(/Снимок обновлён/)).toBeVisible();
@@ -633,6 +661,12 @@ async function checkPublishedPageSettings(page) {
     page.getByRole("link", { name: "Написать в Telegram" }),
   ).toHaveAttribute("href", "https://t.me/test_store");
   await expect(page.locator(".contact-card")).toHaveCount(3);
+  await expect(page.locator(".shop-phone")).toHaveAttribute(
+    "href",
+    "tel:+79001112233",
+  );
+  await page.goto("/");
+  await expect(page.locator(".shop-phone")).toHaveText("+7 900 111-22-33");
 }
 
 async function checkFinance(page) {

@@ -5,7 +5,11 @@ import { ArrowLeft, Plus, ChevronRight } from "lucide-react";
 import { api, APIError } from "./admin-api";
 import { articleSummary, publicationDate } from "./blog-article";
 import { MaterialEditor } from "./material-editor";
-import { resolvePageSettings, type PageSettings } from "./page-settings";
+import {
+  contactPhones,
+  resolvePageSettings,
+  type PageSettings,
+} from "./page-settings";
 
 const contactFields = {
   address: "Адрес",
@@ -81,7 +85,18 @@ function changedFields(slug: string, revision: Revision, previous?: Revision) {
   }
   for (const key of contactKeys) {
     if (slug === "contacts" && after[key] !== before[key]) {
-      fields.push(contactFields[key]);
+      if (key === "phone") {
+        const oldNumbers = contactPhones(before.phone);
+        const newNumbers = contactPhones(after.phone);
+        for (
+          let i = 0;
+          i < Math.max(oldNumbers.length, newNumbers.length);
+          i++
+        ) {
+          if ((oldNumbers[i] ?? "") !== (newNumbers[i] ?? ""))
+            fields.push("Телефон " + (i + 1));
+        }
+      } else fields.push(contactFields[key]);
     }
   }
   return fields;
@@ -160,6 +175,67 @@ function PageHistory({ slug, version }: { slug: string; version: number }) {
     </details>
   );
 }
+
+function ContactPhoneFields({
+  value,
+  readOnly,
+  onChange,
+}: {
+  value: string;
+  readOnly: boolean;
+  onChange: (value: string) => void;
+}) {
+  const phones = contactPhones(value);
+  if (phones.length < 2) phones.push("");
+  return (
+    <div className="material-phones">
+      {phones.map((phone, index) => (
+        <div key={index}>
+          <label htmlFor={"contact-phone-" + index}>Телефон {index + 1}</label>
+          <div className="material-phone-input">
+            <input
+              id={"contact-phone-" + index}
+              type="tel"
+              autoComplete="off"
+              value={phone}
+              aria-describedby={index === 0 ? "header-phone-hint" : undefined}
+              onChange={(event) =>
+                onChange(
+                  phones
+                    .map((line, i) => (i === index ? event.target.value : line))
+                    .join("\n"),
+                )
+              }
+            />
+            {index >= 2 && !readOnly && (
+              <button
+                type="button"
+                aria-label={"Удалить телефон " + (index + 1)}
+                onClick={() =>
+                  onChange(phones.filter((_, i) => i !== index).join("\n"))
+                }
+              >
+                Удалить
+              </button>
+            )}
+          </div>
+          {index === 0 && (
+            <small id="header-phone-hint">Отображается в шапке сайта</small>
+          )}
+        </div>
+      ))}
+      {phones.length < 3 && !readOnly && (
+        <button
+          type="button"
+          onClick={() => onChange([...phones, ""].join("\n"))}
+        >
+          <Plus size={16} aria-hidden="true" /> Добавить телефон 3
+        </button>
+      )}
+    </div>
+  );
+}
+
 function errorText(error: unknown) {
   if (error instanceof APIError && error.status === 404)
     return "API материалов вернул HTTP 404. В локальном dev-контейнере перезапустите mise run dev. На сервере проверьте версию catalog API и маршрут /api/admin/materials.";
@@ -219,7 +295,7 @@ export function AdminMaterials({ role }: { role: Session["role"] }) {
         section === "about"
           ? { tags: tags.map((tag) => tag.trim()).filter(Boolean) }
           : section === "contacts"
-            ? item.settings
+            ? { ...item.settings, phone: item.settings?.phone?.trimEnd() ?? "" }
             : undefined;
       const result = await api<{ version: number }>("materials", "POST", {
         slug,
@@ -417,7 +493,15 @@ export function AdminMaterials({ role }: { role: Session["role"] }) {
             {section === "contacts" && (
               <fieldset className="material-page-settings material-contact-fields">
                 <legend>Контактные данные</legend>
+                <ContactPhoneFields
+                  value={item.settings?.phone ?? ""}
+                  readOnly={readOnly}
+                  onChange={(phone) =>
+                    setEdits({ ...item, settings: { ...item.settings, phone } })
+                  }
+                />
                 {contactKeys.map((key) => {
+                  if (key === "phone") return null;
                   const Field = key.endsWith("_url") ? "input" : "textarea";
                   return (
                     <label key={key}>
