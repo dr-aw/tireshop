@@ -15,12 +15,19 @@ function rows(grid: HTMLDivElement) {
   return result;
 }
 
-export function ProductGrid({ children }: { children: ReactNode }) {
+export function ProductGrid({
+  children,
+  listView,
+}: {
+  children: ReactNode;
+  listView: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const grid = ref.current;
     if (!grid) return;
-    let width = grid.getBoundingClientRect().width;
+    // The layout can change even when the grid keeps the same width.
+    let width = 0;
     const observer = new ResizeObserver(() => {
       const nextWidth = grid.getBoundingClientRect().width;
       if (Math.abs(nextWidth - width) < 1) return;
@@ -35,7 +42,7 @@ export function ProductGrid({ children }: { children: ReactNode }) {
     });
     observer.observe(grid);
     return () => observer.disconnect();
-  }, []);
+  }, [listView]);
   return (
     <div
       ref={ref}

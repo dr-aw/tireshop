@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compare with the last successful CI, so failed/cancelled pushes are not lost.
+# Only compare with a base selected by ci-plan.sh. Missing history forces all checks.
 set -euo pipefail
 backend=false frontend=false infra=false markdown=false
 full_check() {

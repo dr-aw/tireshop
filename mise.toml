@@ -6,6 +6,7 @@ node = "24"
 prek = "0.5.5"
 gitleaks = "8.30.0"
 actionlint = "1.7.9"
+shellcheck = "0.12.0"
 rumdl = "0.1.22"
 terraform = "1.13.5"
 "aqua:pressly/goose" = "3.29.0"
@@ -26,8 +27,16 @@ description = "Run Go tests with the race detector"
 run = "go test -race ./..."
 
 [tasks.lint]
-description = "Check backend, frontend, scripts and migrations"
-depends = ["backend:lint", "frontend:lint", "scripts:lint", "db:lint"]
+description = "Check backend, frontend, scripts, workflows and migrations"
+depends = ["backend:lint", "frontend:lint", "scripts:lint", "workflows:lint", "db:lint"]
+
+[tasks."workflows:lint"]
+description = "Check GitHub Actions workflows and embedded shell scripts"
+run = '''
+set -e
+shellcheck_path=$(mise which shellcheck)
+actionlint -shellcheck "$shellcheck_path"
+'''
 
 [tasks."backend:lint"]
 description = "Check Go code with vet and gofmt"
@@ -116,6 +125,10 @@ run = "bash scripts/admin-user.sh"
 [tasks."test:browser"]
 description = "Test browser checkout against real APIs and a temporary test DB"
 run = "TIRESHOP_BROWSER_TEST=1 bash scripts/test-db.sh"
+
+[tasks."test:browser-only"]
+description = "Run only Playwright against real APIs in a fresh database"
+run = "bash scripts/test-db.sh browser-only"
 
 [tasks."test:staging"]
 description = "Run three standalone APIs and the static storefront against a disposable local database"

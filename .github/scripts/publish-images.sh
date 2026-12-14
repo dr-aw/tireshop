@@ -9,8 +9,8 @@ base_tag=$(sed -n 's/^ARG RUNTIME_BASE=//p' "$dockerfile")
 docker pull --platform linux/amd64 "$base_tag"
 base=$(docker inspect --format '{{index .RepoDigests 0}}' "$base_tag")
 images='{}'
-for binary in "$build_dir"/*; do
-  service=${binary##*/}
+while read -r service; do
+  binary="$build_dir/$service"
   [[ -f "$binary" && "$service" =~ ^[a-z][a-z0-9-]*$ ]]
   key=$( { sha256sum "$binary" "$dockerfile" | cut -d' ' -f1
            printf '%s\n' "$base" "$service" linux/amd64 "$GITHUB_REPOSITORY"
@@ -23,11 +23,21 @@ for binary in "$build_dir"/*; do
       --label "org.opencontainers.image.revision=$GITHUB_SHA" -f "$dockerfile" -t "$cached" "$build_dir"
     docker push "$cached"
   fi
+  # A cache hit must contain the exact executable exercised by staging.
+  container=$(docker create "$cached")
+  trap 'docker rm "$container" >/dev/null' EXIT
+  docker cp "$container:/app/server" - | tar -xO | cmp - "$binary"
+  docker rm "$container" >/dev/null
+  trap - EXIT
   docker tag "$cached" "$image:$GITHUB_SHA"
   docker push "$image:$GITHUB_SHA"
   digest=$(docker inspect --format '{{json .RepoDigests}}' "$cached" |
     jq -er --arg repo "$image" 'map(select(startswith($repo+"@"))) | unique | select(length == 1) | .[0] | select(test("@sha256:[a-f0-9]{64}$"))')
   images=$(jq -c --arg service "$service" --arg digest "$digest" '.[$service] = $digest' <<< "$images")
   printf '%s: `%s`\n\n' "$service" "$digest" >> "$GITHUB_STEP_SUMMARY"
-done
-jq --arg commit "$GITHUB_SHA" '{schema_version: 2, commit: $commit, images: .}' <<< "$images" > "$manifest"
+done < .github/api-services.txt
+jq -e --arg commit "$GITHUB_SHA" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
+  --slurpfile policy deploy/environments/production.json '
+  select(keys==["catalog","exchange","requests"]) |
+  {schema_version:2,commit:$commit,tree:$tree,migrations:$policy[0].migrations,images:.}
+' <<< "$images" > "$manifest"

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, useRef, type FormEvent } from "react";
 
 export type FilterValues = Record<string, string>;
 const common = [
@@ -122,6 +122,21 @@ export function CatalogFilters({
       });
     return () => controller.abort();
   }, [admin, kind, revision, storefront]);
+  const panel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!storefront || !panel.current) return;
+    const compact = matchMedia("(max-width: 760px)");
+    function update() {
+      if (panel.current)
+        panel.current.open =
+          !compact.matches ||
+          kind === "wheel" ||
+          Boolean(values.price_min || values.price_max);
+    }
+    update();
+    compact.addEventListener("change", update);
+    return () => compact.removeEventListener("change", update);
+  }, [storefront, kind, values.price_min, values.price_max]);
   const primaryKeys = [
     "size",
     "tyre_width",
@@ -191,6 +206,7 @@ export function CatalogFilters({
   return (
     <details
       className={`catalog-filter-panel ${admin ? "admin-filter-panel" : ""}`}
+      ref={panel}
       open={storefront}
     >
       <summary>

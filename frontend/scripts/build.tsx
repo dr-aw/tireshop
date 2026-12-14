@@ -165,6 +165,19 @@ function changed(key: string, input: string) {
   return !incremental || previousState?.fingerprints[key] !== fingerprints[key];
 }
 const urls: string[] = [];
+const metrikaScript = `<!-- Yandex.Metrika counter -->
+<script type="text/javascript">
+    (function(m,e,t,r,i,k,a){
+        m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+        m[i].l=1*new Date();
+        for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
+        k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
+    })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=115067659', 'ym');
+
+    ym(115067659, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
+</script>
+<!-- /Yandex.Metrika counter -->`;
+const metrikaFallback = `<noscript><div><img src="https://mc.yandex.ru/watch/115067659" style="position:absolute; left:-9999px;" alt="" /></div></noscript>`;
 const escape = (s: string) =>
   s
     .replace(/&/g, "&amp;")
@@ -202,7 +215,7 @@ async function page(
     ),
   );
 
-  let html = templates[info ? "info" : "store"]
+  const html = templates[info ? "info" : "store"]
     .replace(
       /<title>.*?<\/title>/,
       () => `<title>${escape(title)} — Sveshnikov Tyres</title>`,
@@ -211,12 +224,13 @@ async function page(
       '<div id="root"></div>',
       () =>
         `<div id="root">${markup}</div><script id="page-data" type="application/json">${jsonScript(data)}</script>`,
-    );
-  html = html.replace(
-    "</head>",
-    () =>
-      `<meta name="description" content="${escape(description)}"><link rel="canonical" href="${escape(canonical)}">${noindex ? '<meta name="robots" content="noindex,follow">' : ""}${data.path.startsWith("/products/") ? `<script id="product-schema" type="application/ld+json">${jsonScript(productSchema(data.products[0], origin))}</script>` : ""}</head>`,
-  );
+    )
+    .replace(
+      "</head>",
+      () =>
+        `<meta name="description" content="${escape(description)}"><link rel="canonical" href="${escape(canonical)}">${noindex ? '<meta name="robots" content="noindex,follow">' : ""}${data.path.startsWith("/products/") ? `<script id="product-schema" type="application/ld+json">${jsonScript(productSchema(data.products[0], origin))}</script>` : ""}\n${metrikaScript}\n</head>`,
+    )
+    .replace("</body>", () => `${metrikaFallback}\n</body>`);
   await mkdir(dirname(resolve(target, dest)), { recursive: true });
   await writeFile(resolve(target, dest), html);
 }

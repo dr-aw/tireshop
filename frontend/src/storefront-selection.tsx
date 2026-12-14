@@ -60,7 +60,7 @@ export function StorefrontSelection({
   useEffect(() => {
     if (!kind) return;
     const controller = new AbortController();
-    setResult(undefined);
+
     fetch(`/api/products/selection?${query}`, { signal: controller.signal })
       .then(async (r) => {
         if (!r.ok) throw Error();
@@ -87,7 +87,14 @@ export function StorefrontSelection({
     return () => controller.abort();
   }, [kind, query, revision]);
   const current = result?.query === query ? result : undefined;
-  const data = current?.data;
+  // Keep the focused choice mounted during a refresh within the same category.
+  const previous = result && new URLSearchParams(result.query);
+  const data = current
+    ? current.data
+    : previous?.get("kind") === kind
+      ? result?.data
+      : undefined;
+  const sizesReady = current || previous?.get("diameter") === values.diameter;
   const sizeKey = kind === "tyre" ? "tyre_size" : "width";
   function chooseDiameter(value: string) {
     apply(
@@ -122,7 +129,7 @@ export function StorefrontSelection({
           aria-busy={!current}
         >
           <h3>Диаметр, дюймы</h3>
-          {!current && <p role="status">Загружаем размеры…</p>}
+          {!current && !data && <p role="status">Загружаем размеры…</p>}
           {current?.error && (
             <p role="alert">
               {current.error}{" "}
@@ -164,7 +171,7 @@ export function StorefrontSelection({
               {!data.diameters.length && !values.diameter && (
                 <p>Нет диаметров для этого подбора.</p>
               )}
-              {values.diameter && (
+              {values.diameter && sizesReady && (
                 <>
                   <h3>Размеры {values.diameter}″</h3>
                   <div
@@ -254,6 +261,9 @@ export function StorefrontSelection({
           Размер: {values.tyre_size} ×
         </button>
       )}
+      <a className="catalog-results-link" href="#catalog-results">
+        К товарам <span aria-hidden="true">↓</span>
+      </a>
       <CatalogFilters values={values} apply={apply} storefront />
     </>
   );

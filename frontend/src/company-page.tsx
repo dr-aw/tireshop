@@ -1,3 +1,4 @@
+import { MapPin, Clock, Phone } from "lucide-react";
 import { Fragment } from "react";
 import { DomUtils, parseDocument } from "htmlparser2";
 import { ContactMap } from "./contact-map";
@@ -83,7 +84,7 @@ export function CompanyPage({ material }: { material: PublishedMaterial }) {
         {settings.address && (
           <section className="contact-card contact-address">
             <span className="contact-icon" aria-hidden="true">
-              ⌖
+              <MapPin size={22} />
             </span>
             <div>
               <h2>Адрес склада</h2>
@@ -107,7 +108,7 @@ export function CompanyPage({ material }: { material: PublishedMaterial }) {
         {phones.length > 0 && (
           <section className="contact-card">
             <span className="contact-icon" aria-hidden="true">
-              ☎
+              <Phone size={22} />
             </span>
             <div>
               <h2>Телефон</h2>
@@ -129,7 +130,7 @@ export function CompanyPage({ material }: { material: PublishedMaterial }) {
         {settings.hours && (
           <section className="contact-card">
             <span className="contact-icon" aria-hidden="true">
-              ◷
+              <Clock size={22} />
             </span>
             <div>
               <h2>Режим работы</h2>
