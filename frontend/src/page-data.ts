@@ -21,6 +21,7 @@ export type PublishedMaterial = {
   body: string;
 };
 export type PageData = {
+  headerPhone?: string;
   materials?: PublishedMaterial[];
   path: string;
   products: Product[];
@@ -93,3 +94,14 @@ export function productSchema(p: Product, origin: string) {
 }
 export const jsonScript = (value: unknown) =>
   JSON.stringify(value).replace(/</g, "\\u003c");
+
+// Only dev entry points without a static page payload need to read the snapshot.
+export async function developmentMaterials(): Promise<PublishedMaterial[]> {
+  try {
+    const response = await fetch("/api/products/snapshot");
+    if (response.ok) return (await response.json()).materials ?? [];
+  } catch {
+    // The local storefront can still render its defaults while the API starts.
+  }
+  return [];
+}

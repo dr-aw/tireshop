@@ -642,7 +642,12 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
 
   return (
     <>
-      <SiteHeader path={data.path} count={cartCount} cartHref={cartHref} />
+      <SiteHeader
+        headerPhone={data.headerPhone}
+        path={data.path}
+        count={cartCount}
+        cartHref={cartHref}
+      />
       <div
         className="cart-feedback"
         role="status"

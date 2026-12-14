@@ -4,9 +4,11 @@ import { SiteHeader, SiteFooter, useCartCount } from "./site-shell";
 import type { PublishedMaterial } from "./page-data";
 export function Information({
   path,
+  headerPhone,
   materials = [],
 }: {
   path: string;
+  headerPhone?: string;
   materials?: PublishedMaterial[];
 }) {
   const article = materials.find(
@@ -18,7 +20,7 @@ export function Information({
   const count = useCartCount();
   return (
     <>
-      <SiteHeader path={path} count={count} />
+      <SiteHeader path={path} headerPhone={headerPhone} count={count} />
       <main className="wrap information">
         <a
           className="back-link"

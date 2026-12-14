@@ -75,7 +75,7 @@ try {
           body: "<p>Текст редактора</p>",
           settings: {
             address: "Склад № 2",
-            phone: "+7 999 555-01-02",
+            phone: "+7 999 555-01-02\n+7 999 555-01-04\n+7 999 555-01-05",
             hours: "До 19:00",
             telegram_url: "https://t.me/example",
             whatsapp_url: "",
@@ -121,6 +121,19 @@ try {
   assert(contacts.includes('class="contact-grid"'));
   assert(contacts.includes("Склад № 2</p>"));
   assert(contacts.includes('href="tel:+79995550102"'));
+  assert(contacts.includes('href="tel:+79995550105"'));
+  for (const file of [
+    "index.html",
+    "cart/index.html",
+    "about/index.html",
+    "blog/synthetic-post/index.html",
+    "404.html",
+    "products/" + photographed.id + ".html",
+  ]) {
+    const html = await readFile(join(dist, file), "utf8");
+    assert(html.includes('href="tel:+79995550102"'), file);
+    assert(!html.includes("555-01-04"), file);
+  }
   assert(contacts.includes('href="https://t.me/example"'));
   assert(!contacts.includes('class="messenger messenger-whatsapp"'));
   const catalog = await readFile(join(dist, "index.html"), "utf8");
@@ -174,6 +187,10 @@ try {
     "utf8",
   );
   assert(legacyContacts.includes('href="tel:+79995550103"'));
+  assert.match(
+    legacyContacts,
+    /<header[\s\S]*?href="tel:\+79995550102"[^]*?<\/header>/,
+  );
   assert(legacyContacts.includes("Примечание</p>"));
   const cdn = "https://cdn.gruztyres38.ru" + v4;
   const grid = await readFile(join(dist, "index.html"), "utf8");
@@ -264,6 +281,37 @@ try {
     await readFile(join(dist, "products", secondProduct.id + ".html"), "utf8"),
     /Новое имя/,
   );
+  // A change to the first phone alone must invalidate previously generated product pages.
+  for (const phone of [
+    "+7 999 555-33-22\n+7 999 555-44-55",
+    "\n+7 999 555-44-55",
+  ]) {
+    await writeFile(
+      join(temp, "snapshot.json"),
+      JSON.stringify({
+        ...snap,
+        items: [saved.products[0], secondProduct],
+        materials: [
+          {
+            slug: "contacts",
+            title: "Контакты",
+            body: "",
+            settings: { phone },
+          },
+        ],
+      }),
+    );
+    const changed = run({ SSG_PREVIOUS_PUBLICATION: prior });
+    assert.equal(changed.status, 0, changed.stderr?.toString());
+    const productPage = await readFile(
+      join(dist, "products", product.id + ".html"),
+      "utf8",
+    );
+    if (phone.startsWith("+"))
+      assert(productPage.includes('href="tel:+79995553322"'));
+    else assert(!productPage.includes('href="tel:'));
+    assert(!productPage.includes("555-44-55"));
+  }
   for (const incompatible of [
     { ...marker, schema_version: 1 },
     { ...marker, build_inputs: "older-inputs" },

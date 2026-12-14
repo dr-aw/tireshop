@@ -79,3 +79,20 @@ export function resolvePageSettings(page: PageContent) {
     ).trim();
   return result;
 }
+
+export function contactPhones(value: string) {
+  return value.split(/\r?\n/);
+}
+function phoneNumber(line: string) {
+  return line.match(/\+?\d[\d ()-]{4,}\d/)?.[0] ?? "";
+}
+export function phoneLink(line: string) {
+  const number = phoneNumber(line).replace(/[^+\d]/g, "");
+  return number ? "tel:" + number : "";
+}
+export function getHeaderPhone(materials: PageContent[]) {
+  const contacts = materials.find((m) => m.slug === "contacts");
+  const settings = contacts ? resolvePageSettings(contacts) : defaultContacts;
+  // Keep empty slots so a secondary number never becomes the public header by accident.
+  return phoneNumber(contactPhones(settings.phone)[0]);
+}

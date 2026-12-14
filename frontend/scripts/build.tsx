@@ -1,3 +1,4 @@
+import { getHeaderPhone } from "../src/page-settings";
 import { articleSummary } from "../src/blog-article";
 import { renderToString } from "react-dom/server";
 import { App } from "../src/store";
@@ -117,6 +118,20 @@ for (const p of snap.items) {
   }
   ids.add(p.id);
 }
+const materials: PublishedMaterial[] = snap.materials ?? [];
+const seenSlugs = new Set<string>();
+for (const m of materials) {
+  if (
+    typeof m.slug !== "string" ||
+    !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(m.slug) ||
+    seenSlugs.has(m.slug) ||
+    typeof m.title !== "string" ||
+    typeof m.body !== "string"
+  )
+    throw Error("Invalid material");
+  seenSlugs.add(m.slug);
+}
+const headerPhone = getHeaderPhone(materials);
 type Templates = { store: string; info: string };
 type BuildState = {
   schema_version: number;
@@ -185,12 +200,13 @@ const escape = (s: string) =>
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 async function page(
-  data: PageData,
+  input: PageData,
   title: string,
   description: string,
   info = false,
   noindex = false,
 ) {
+  const data = { ...input, headerPhone };
   const dest =
     data.path === "/404.html"
       ? "404.html"
@@ -209,7 +225,11 @@ async function page(
     return;
   const markup = renderToString(
     info ? (
-      <Information path={data.path} materials={data.materials} />
+      <Information
+        path={data.path}
+        headerPhone={data.headerPhone}
+        materials={data.materials}
+      />
     ) : (
       <App data={data} />
     ),
@@ -262,19 +282,6 @@ for (const p of products)
     p.name,
     materialText(p.details?.description || "") || p.name,
   );
-const materials: PublishedMaterial[] = snap.materials ?? [];
-const seenSlugs = new Set<string>();
-for (const m of materials) {
-  if (
-    typeof m.slug !== "string" ||
-    !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(m.slug) ||
-    seenSlugs.has(m.slug) ||
-    typeof m.title !== "string" ||
-    typeof m.body !== "string"
-  )
-    throw Error("Invalid material");
-  seenSlugs.add(m.slug);
-}
 const posts = materials.filter((m) => !["about", "contacts"].includes(m.slug));
 for (const m of posts)
   await page(
