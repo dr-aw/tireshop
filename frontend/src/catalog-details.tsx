@@ -1,3 +1,22 @@
+import {
+  ArrowLeftRight,
+  ArrowUpDown,
+  CalendarDays,
+  CircleDashed,
+  CircleDot,
+  CloudSun,
+  Disc3,
+  Factory,
+  Gauge,
+  Layers,
+  Ruler,
+  ScanBarcode,
+  Tag,
+  Weight,
+  BadgeCheck,
+  MoveHorizontal,
+  type LucideIcon,
+} from "lucide-react";
 import { lazy, Suspense } from "react";
 const MaterialEditor = lazy(async () => ({
   default: (await import("./material-editor")).MaterialEditor,
@@ -250,14 +269,13 @@ export function ProductPhotos({
             onError={() => setFailed(true)}
             onLoad={(event) => {
               if (
-                href ||
                 !changed.current ||
                 matchMedia("(prefers-reduced-motion: reduce)").matches
               )
                 return;
               event.currentTarget.animate(
                 [
-                  { opacity: 0.4, transform: "scale(1.025)" },
+                  { opacity: 0.45, transform: "translateX(2%) scale(1.04)" },
                   { opacity: 1, transform: "none" },
                 ],
                 { duration: 240, easing: "ease-out" },
@@ -382,30 +400,107 @@ export function publicDetailValue(
     return <a href={similarProducts(details)}>{details.size}</a>;
   return detailValue(details, key);
 }
+
+const specIcons: Partial<Record<keyof CatalogDetails, LucideIcon>> = {
+  sku: ScanBarcode,
+  brand: Factory,
+  model: Tag,
+  production_year: CalendarDays,
+  size: Ruler,
+  tyre_width: ArrowLeftRight,
+  aspect_ratio: ArrowUpDown,
+  rim_diameter: CircleDot,
+  season: CloudSun,
+  tread_percent: Layers,
+  load_index: Weight,
+  speed_index: Gauge,
+  condition: BadgeCheck,
+  diameter: CircleDot,
+  width: ArrowLeftRight,
+  wheel_offset: MoveHorizontal,
+  pcd: CircleDashed,
+  wheel_type: Disc3,
+  center_bore: CircleDot,
+};
+export function publicSpecifications(details: CatalogDetails) {
+  return labelsFor(details.kind).filter(
+    ([key]) => key !== "location" && String(details[key] ?? "").trim() !== "",
+  );
+}
+export function SpecLabel({
+  field,
+  children,
+}: {
+  field: keyof CatalogDetails;
+  children: ReactNode;
+}) {
+  const Icon = specIcons[field];
+  return (
+    <span className="spec-label">
+      {Icon && <Icon size={15} aria-hidden="true" />}
+      <span>{children}</span>
+    </span>
+  );
+}
+
+export function ProductHighlights({
+  details: d,
+}: {
+  details?: CatalogDetails;
+}) {
+  if (!d) return null;
+  const fields: (keyof CatalogDetails)[] =
+    d.kind === "wheel"
+      ? ["pcd", "wheel_offset", "wheel_type", "production_year"]
+      : ["season", "tread_percent", "production_year", "load_index"];
+  const entries = fields
+    .filter((key) => String(d[key] ?? "").trim())
+    .slice(0, 2);
+  if (!entries.length) return null;
+  return (
+    <div className="product-highlights">
+      {entries.map((key) => {
+        const label = detailLabels.find(([field]) => key === field)?.[1];
+        const prefix =
+          key === "wheel_offset" ? "ET " : key === "pcd" ? "PCD " : "";
+        return (
+          <span key={key} title={label}>
+            <SpecLabel field={key}>
+              <span className="sr-only">{label}: </span>
+              {prefix}
+              {d[key]}
+              {key === "tread_percent" && "%"}
+            </SpecLabel>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ProductSpecifications({
   details,
 }: {
   details?: CatalogDetails;
 }) {
-  if (!details?.sku) return null;
+  if (!details) return null;
+  const specs = publicSpecifications(details);
+  if (!specs.length && !details.description?.trim()) return null;
   return (
     <details className="catalog-specs">
-      <summary>Характеристики и описание</summary>
-      <dl>
-        {labelsFor(details.kind)
-          .filter(
-            ([key]) =>
-              key !== "location" &&
-              details[key] !== null &&
-              details[key] !== "",
-          )
-          .map(([key, label]) => (
+      <summary>{specs.length ? "Характеристики" : "Описание"}</summary>
+      {specs.length > 0 && (
+        <dl>
+          {specs.map(([key, label]) => (
             <div key={key}>
-              <dt>{label}</dt>
+              <dt>
+                <SpecLabel field={key}>{label}</SpecLabel>
+              </dt>
               <dd>{publicDetailValue(details, key)}</dd>
             </div>
           ))}
-      </dl>
+        </dl>
+      )}
       {details.description && <MaterialHTML value={details.description} />}
     </details>
   );

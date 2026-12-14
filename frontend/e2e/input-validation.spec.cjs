@@ -5,6 +5,7 @@ test("phone formatting and numeric limits in shop and administration", async ({
 }) => {
   await page.goto("/?kind=tyre");
   const phone = page.getByLabel("Телефон", { exact: true });
+  await expect(phone).toBeEnabled();
   await phone.fill("+79876543210");
   await expect(phone).toHaveValue("+7(987)654-32-10");
   expect(await phone.evaluate((input) => input.checkValidity())).toBe(true);
@@ -49,6 +50,7 @@ test("phone caret stays after typed digits with and without country code", async
 }) => {
   await page.goto("/");
   const phone = page.getByLabel("Телефон", { exact: true });
+  await expect(phone).toBeEnabled();
   await phone.pressSequentially("7");
   await expect(phone).toHaveValue("+7");
   expect(await phone.evaluate((input) => input.selectionStart)).toBe(2);

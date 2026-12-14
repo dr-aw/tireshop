@@ -28,6 +28,10 @@ function read(defaults: FilterValues = {}): FilterValues {
   );
   return cleanStorefrontFilters({ ...defaults, ...values });
 }
+export function storefrontQuery(path: string) {
+  return catalogRequest(cleanStorefrontFilters(routeFilters(path))).query;
+}
+
 export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
   const [values, setValues] = useState(() =>
     live ? read(defaults) : cleanStorefrontFilters(defaults),
@@ -84,6 +88,10 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
     history.pushState(null, "", `/${query ? `?${query}` : ""}#catalog`);
     setValues(read());
   }
+  return { values, navigate, ...catalogRequest(values) };
+}
+
+function catalogRequest(values: FilterValues) {
   const rawPage = Number(values.page || 1);
   const page =
     Number.isInteger(rawPage) && rawPage > 0 && rawPage <= 4167 ? rawPage : 1;
@@ -91,5 +99,5 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
   params.delete("page");
   params.set("limit", "24");
   params.set("offset", String((page - 1) * 24));
-  return { values, navigate, page, query: params.toString() };
+  return { page, query: params.toString() };
 }
