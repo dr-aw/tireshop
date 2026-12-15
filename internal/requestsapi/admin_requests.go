@@ -41,7 +41,7 @@ func (a adminGate) requestRoutes(mux *http.ServeMux) {
 		case errors.Is(err, postgres.ErrIdempotencyConflict):
 			httpcommon.Fail(w, 409, "key_conflict", "Продажа с этим ключом уже проведена. Проверьте журнал.")
 		case errors.Is(err, postgres.ErrInvalidSubmission):
-			httpcommon.Fail(w, 422, "validation_error", "Проверьте канал, состав, цены и количество товаров.")
+			httpcommon.Fail(w, 422, "validation_error", "Проверьте канал, дату, описание, цены и количество.")
 		case err != nil:
 			httpdberror.Write(w, err)
 		default:

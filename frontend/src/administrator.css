@@ -2153,3 +2153,31 @@ body:has(.administrator) {
     gap: 0;
   }
 }
+
+.sale-mode {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--hover);
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+}
+.administrator .sale-mode button {
+  padding: 9px 4px;
+  border: none;
+  background: transparent;
+  font-size: 14px;
+}
+.administrator .sale-mode button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--surface);
+}
+.administrator .sale-results button {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.sale-results mark {
+  background: #ffe372;
+  color: #251c04;
+  border-radius: 3px;
+}
