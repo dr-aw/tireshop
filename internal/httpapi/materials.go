@@ -166,8 +166,7 @@ func validateMaterialSettings(slug string, settings jsontext.Value) error {
 	if settings.Kind() != '{' || json.Unmarshal(settings, &fields) != nil {
 		return errors.New("Настройки должны быть объектом")
 	}
-	switch slug {
-	case "about":
+	if slug != "contacts" {
 		var tags []jsontext.Value
 		raw := fields["tags"]
 		if len(fields) != 1 || raw.Kind() != '[' || json.Unmarshal(raw, &tags) != nil || len(tags) > 32 {
@@ -179,24 +178,22 @@ func validateMaterialSettings(slug string, settings jsontext.Value) error {
 				return errors.New("Тег должен содержать от 1 до 240 байт текста")
 			}
 		}
-	case "contacts":
-		for key, raw := range fields {
-			var value string
-			if raw.Kind() != '"' || json.Unmarshal(raw, &value) != nil || len(value) > 2048 {
-				return errors.New("Поля контактов должны быть строками до 2048 байт")
-			}
-			switch key {
-			case "address", "phone", "hours":
-			case "max_url", "telegram_url", "whatsapp_url":
-				if value != "" && !safeMaterialURL(value) {
-					return errors.New("Укажите абсолютную HTTPS-ссылку без учётных данных")
-				}
-			default:
-				return errors.New("Неизвестное поле контактов")
-			}
+		return nil
+	}
+	for key, raw := range fields {
+		var value string
+		if raw.Kind() != '"' || json.Unmarshal(raw, &value) != nil || len(value) > 2048 {
+			return errors.New("Поля контактов должны быть строками до 2048 байт")
 		}
-	default:
-		return errors.New("Настройки доступны для страниц «О нас» и «Контакты»")
+		switch key {
+		case "address", "phone", "hours":
+		case "max_url", "telegram_url", "whatsapp_url":
+			if value != "" && !safeMaterialURL(value) {
+				return errors.New("Укажите абсолютную HTTPS-ссылку без учётных данных")
+			}
+		default:
+			return errors.New("Неизвестное поле контактов")
+		}
 	}
 	return nil
 }

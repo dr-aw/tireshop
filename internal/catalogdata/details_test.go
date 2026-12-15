@@ -22,3 +22,14 @@ func TestMaterialHTML(t *testing.T) {
 		}
 	}
 }
+
+func TestMaterialTable(t *testing.T) {
+	if err := ValidateHTML(`<table><thead><tr><th colspan="2">Шины</th></tr></thead><tbody><tr><td rowspan="2"><p>R16</p></td><td>2</td></tr><tr><td>3</td></tr></tbody></table>`); err != nil {
+		t.Fatal(err)
+	}
+	for _, html := range []string{`<td rowspan="0">`, `<th colspan="101">`, `<td colspan="1.5">`, `<tr rowspan="2">`, `<table style="width:100%">`, `<td onclick="test">`} {
+		if ValidateHTML(html) == nil {
+			t.Errorf("accepted invalid table markup %s", html)
+		}
+	}
+}

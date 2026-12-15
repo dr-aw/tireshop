@@ -121,12 +121,16 @@ func TestAdministratorHTTP(t *testing.T) {
 	call("GET", endpoint, nil, false, 200)
 	post := map[string]any{"slug": "synthetic-post", "title": "Synthetic post", "body": "<h2>Headline</h2><center><b>Text</b></center>", "action": "publish", "version": 0}
 	call("POST", endpoint, post, false, 403)
+	post["settings"] = map[string]any{"phone": "unrelated"}
+	call("POST", endpoint, post, true, 400)
+	post["settings"] = map[string]any{"tags": []string{"Новость", "public-topic"}}
 	call("POST", endpoint, post, true, 200)
 	call("POST", endpoint, post, true, 409)
+	post["settings"] = map[string]any{"tags": []string{"draft-topic"}}
 	post["version"], post["body"], post["action"] = 1, "draft-only-text", "draft"
 	call("POST", endpoint, post, true, 200)
 	snapshot := string(call("GET", cs.URL+"/api/products/snapshot", nil, false, 200))
-	if strings.Contains(snapshot, "draft-only-text") || !strings.Contains(snapshot, "synthetic-post") {
+	if strings.Contains(snapshot, "draft-topic") || !strings.Contains(snapshot, "public-topic") || strings.Contains(snapshot, "draft-only-text") || !strings.Contains(snapshot, "synthetic-post") {
 		t.Fatal("draft isolation")
 	}
 	post["version"], post["action"] = 2, "withdraw"

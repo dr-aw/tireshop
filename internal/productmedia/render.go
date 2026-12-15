@@ -25,6 +25,16 @@ type Variants struct {
 
 // Render validates and renders a single still JPEG, PNG, or WebP photograph.
 func Render(data []byte) (Variants, error) {
+	return render(data, true)
+}
+
+// RenderFull skips the cropped gallery variants for rich-text images.
+func RenderFull(data []byte) ([]byte, error) {
+	result, err := render(data, false)
+	return result.Full, err
+}
+
+func render(data []byte, gallery bool) (Variants, error) {
 	var result Variants
 	format, orientation, err := inspect(data)
 	if err != nil {
@@ -43,17 +53,21 @@ func Render(data []byte) (Variants, error) {
 	}
 	clean := orientAndFlatten(src, orientation)
 	result.Width, result.Height = clean.Bounds().Dx(), clean.Bounds().Dy()
-	for _, v := range []struct {
-		dst *[]byte
-		img image.Image
-	}{{&result.Full, clean}, {&result.Catalog, crop(clean, 640, 480)}, {&result.Small, crop(clean, 320, 320)}} {
+	encode := func(img image.Image) ([]byte, error) {
 		var b bytes.Buffer
-		if err := nativewebp.Encode(&b, v.img, nil); err != nil {
-			return Variants{}, fmt.Errorf("encode webp: %w", err)
+		if err := nativewebp.Encode(&b, img, nil); err != nil {
+			return nil, fmt.Errorf("encode webp: %w", err)
 		}
-		*v.dst = b.Bytes()
+		return b.Bytes(), nil
 	}
-	return result, nil
+	result.Full, err = encode(clean)
+	if gallery && err == nil {
+		result.Catalog, err = encode(crop(clean, 640, 480))
+		if err == nil {
+			result.Small, err = encode(crop(clean, 320, 320))
+		}
+	}
+	return result, err
 }
 
 // inspect parses container metadata without decoding pixels. Bounds checks also

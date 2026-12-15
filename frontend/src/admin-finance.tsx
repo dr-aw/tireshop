@@ -8,7 +8,7 @@ import {
 import { CalendarDays, Download, Plus, RefreshCw, X } from "lucide-react";
 import { api, APIError } from "./admin-api";
 import type { Session } from "./admin-settings";
-import { channels } from "./admin-sale";
+import { channels, SaleDialog } from "./admin-sale";
 import { FinanceCharts } from "./finance-charts";
 import {
   categories,
@@ -299,6 +299,7 @@ export function AdminFinance({
   const { period, mode, category, channel, preset } = filters;
   const [journal, setJournal] = useState<Journal | null>(null);
   const [overviewRange, setOverviewRange] = useState<Filters>();
+  const [selling, setSelling] = useState(false);
   const [dialog, setDialog] = useState<Expense | null>();
   const [advanced, setAdvanced] = useState(false);
   const [revision, refresh] = useState(0);
@@ -430,6 +431,10 @@ export function AdminFinance({
           {/* TODO: выгрузка отчёта XLSX с текущими фильтрами. */}
           <button disabled title="Выгрузка появится позже">
             <Download /> XLSX
+          </button>
+          <button className="sell" onClick={() => setSelling(true)}>
+            <Plus />
+            Добавить доход
           </button>
           <button className="admin-primary" onClick={() => setDialog(null)}>
             <Plus />
@@ -599,6 +604,33 @@ export function AdminFinance({
                 });
             }
             setNotice(dialog ? "Расход отменён" : "Расход записан");
+            refresh((n) => n + 1);
+          }}
+        />
+      )}
+      {selling && (
+        <SaleDialog
+          initial={null}
+          startWithoutStock
+          close={() => setSelling(false)}
+          done={(_, textDay) => {
+            const day = textDay ?? today();
+            setSelling(false);
+            setOverviewRange(undefined);
+            setJournal(null);
+            change({
+              ...filters,
+              ...(day < period.from || day > period.to
+                ? { period: { from: day, to: day }, preset: "" }
+                : {}),
+              channel: "",
+              mode: mode === "expenses" ? "all" : mode,
+            });
+            setNotice(
+              textDay
+                ? "Доход записан без списания."
+                : "Продажа оформлена. Товары списаны.",
+            );
             refresh((n) => n + 1);
           }}
         />

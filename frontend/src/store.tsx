@@ -2,7 +2,6 @@ import {
   ArrowDownUp,
   ChevronDown,
   LayoutGrid,
-  List,
   Search,
   ShoppingCart,
   SlidersHorizontal,
@@ -12,12 +11,13 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { ViewMode } from "./view-mode";
 import { QuantityControl } from "./quantity-control";
 import { ProductPage } from "./product-page";
 import { BasketPhoto } from "./basket-photo";
 import { SiteHeader, SiteFooter } from "./site-shell";
 import {
-  catalogPages,
+  catalogMeta,
   categoryPath,
   routeFilters,
   productSchema,
@@ -168,9 +168,6 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
     query: catalogQuery,
   } = useCatalogNavigation(routeFilters(data.path), live);
   const category = filters.kind || "";
-  const catalogHeading =
-    catalogPages[category === "tyre" || category === "wheel" ? category : ""]
-      .heading;
   const [listView, setListView] = useState(false);
   const [search, setSearch] = useState(filters.q || "");
   useEffect(() => setSearch(filters.q || ""), [filters.q]);
@@ -713,16 +710,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
         ) : (
           <>
             <section className="catalog-hero" aria-labelledby="catalog-title">
-              <h1 id="catalog-title">
-                {category ? (
-                  catalogHeading
-                ) : (
-                  <>
-                    Грузовые шины
-                    <br /> и диски<span> в Иркутске</span>
-                  </>
-                )}
-              </h1>
+              <h1 id="catalog-title">{catalogMeta(category).heading}</h1>
               <div className="fulfilment">
                 <span>
                   <Warehouse aria-hidden="true" size={18} />
@@ -864,28 +852,11 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                     </select>
                     <ChevronDown size={15} aria-hidden="true" />
                   </label>
-                  <div
-                    className="view-mode"
-                    role="group"
-                    aria-label="Вид каталога"
-                  >
-                    <button
-                      type="button"
-                      aria-label="Плитка"
-                      aria-pressed={!listView}
-                      onClick={() => setListView(false)}
-                    >
-                      <LayoutGrid size={19} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Список"
-                      aria-pressed={listView}
-                      onClick={() => setListView(true)}
-                    >
-                      <List size={21} aria-hidden="true" />
-                    </button>
-                  </div>
+                  <ViewMode
+                    label="Вид каталога"
+                    list={listView}
+                    onChange={setListView}
+                  />
                 </div>
                 <CatalogActiveFilters
                   values={filters}

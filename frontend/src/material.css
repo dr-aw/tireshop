@@ -1,7 +1,55 @@
+.blog-heading,
+.blog-meta,
+.blog-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.blog-heading {
+  justify-content: space-between;
+  margin: 12px 0 24px;
+}
+.information .blog-heading h1 {
+  margin: 0;
+}
+.blog-tags {
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.blog-tags > span {
+  padding: 4px 10px;
+  border-radius: 20px;
+  font: 650 0.8rem/1.35 system-ui;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.blog-tags .blog-news {
+  color: var(--accent-text, var(--theme-danger, #b62532));
+  background: var(--accent-bg, var(--theme-danger-bg, #fff1f1));
+}
 .blog-feed {
   display: grid;
   gap: 18px;
   grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+}
+.blog-feed.blog-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.blog-list .blog-card {
+  padding: 16px clamp(16px, 2.5vw, 24px);
+  border-radius: 10px;
+}
+.blog-list .blog-card header {
+  gap: 6px;
+}
+.blog-list .blog-card header h2 {
+  font-size: 1.25rem;
+}
+.blog-list .blog-card .blog-summary {
+  font-size: 1rem;
+  max-width: none;
 }
 .blog-article {
   min-width: 0;
@@ -93,4 +141,30 @@
 .material-prose blockquote > :last-child,
 .material-input blockquote > :last-child {
   margin-bottom: 0;
+}
+
+.material-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-block: 1em;
+}
+:is(.material-prose, .material-input) table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+:is(.material-prose, .material-input) table :is(td, th) {
+  min-width: 6rem;
+  padding: 0.55em 0.75em;
+  border: 1px solid var(--line, #c7cdd5);
+  vertical-align: top;
+  color: inherit;
+  font-size: inherit;
+  text-transform: none;
+}
+:is(.material-prose, .material-input) table th {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+:is(.material-prose, .material-input) table p {
+  margin: 0;
 }

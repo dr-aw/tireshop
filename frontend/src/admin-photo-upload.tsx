@@ -1,16 +1,16 @@
 import { useImperativeHandle, type Ref, useState } from "react";
-import { api, APIError } from "./admin-api";
+import { APIError } from "./admin-api";
 import type { AdminPhoto } from "./admin-photos";
 
-const formats = ["image/jpeg", "image/png", "image/webp"];
-const pollInterval = 1000;
-const slowAfter = 10_000;
-const pollTimeout = 60_000;
+import {
+  photoFormats,
+  photoError,
+  startPhoto,
+  waitForPhoto,
+  type UploadJob,
+} from "./photo-upload";
 
-type PhotoJob = {
-  id: string;
-  status: "pending" | "ready" | "failed";
-  error?: string;
+type PhotoJob = UploadJob & {
   version: number;
   photos: AdminPhoto[];
 };
@@ -68,42 +68,14 @@ export function AdminPhotoUpload({
       setMessage(`${index + 1} из ${files.length} · ${file.name}`);
       try {
         if (!activeJob) {
-          const accepted = await api<Pick<PhotoJob, "id" | "status">>(
-            path,
-            "POST",
-            file,
-            {
-              "Content-Type": file.type,
-              "X-Photo-Name": encodeURIComponent(file.name),
-            },
-          );
-          if (!accepted.id) throw new Error("Сервер не вернул номер задания.");
-          activeJob = accepted.id;
+          activeJob = await startPhoto(path, file);
           setJobId(activeJob);
           lock(true);
         }
-        let result: PhotoJob | undefined;
-        const started = performance.now();
-        while (performance.now() - started < pollTimeout) {
-          result = await api<PhotoJob>(
-            `${path}/${encodeURIComponent(activeJob)}`,
-            "GET",
-            undefined,
-            undefined,
-            AbortSignal.timeout(10_000),
-          );
-          if (result.status !== "pending") break;
-          if (performance.now() - started >= slowAfter)
-            setMessage(
-              `${file.name} · Обработка задерживается. ${result.error || "Проверяем статус…"}`,
-            );
-          await new Promise((resolve) => setTimeout(resolve, pollInterval));
-        }
-        if (!result || result.status === "pending") {
-          throw new Error(
-            "За минуту обработка не завершилась. Возможно, обработчик приостановлен. Нажмите «Проверить обработку» без повторной загрузки файла.",
-          );
-        }
+        const result = await waitForPhoto<PhotoJob>(
+          path + "/" + encodeURIComponent(activeJob),
+          (message) => setMessage(file.name + " · " + message),
+        );
         if (result.status === "failed") {
           setJobId(undefined);
           lock(false);
@@ -175,25 +147,16 @@ export function AdminPhotoUpload({
             Загрузить файл (JPEG, PNG или WebP)
             <input
               type="file"
-              accept={formats.join(",")}
+              accept={photoFormats.join(",")}
               multiple
               disabled={!!jobId}
               onChange={(e) => {
                 const selected = Array.from(e.currentTarget.files ?? []);
                 e.currentTarget.value = "";
                 setMessage("");
-                if (selected.some((file) => file.size > 8 * 1024 * 1024)) {
-                  setFiles([]);
-                  setError("Максимальный размер фотографии — 8 МиБ.");
-                  return;
-                }
-                if (selected.some((file) => !formats.includes(file.type))) {
-                  setFiles([]);
-                  setError("Выберите файлы в формате JPEG, PNG или WebP.");
-                  return;
-                }
-                setFiles(selected);
-                setError("");
+                const error = photoError(selected);
+                setFiles(error ? [] : selected);
+                setError(error);
               }}
             />
           </label>

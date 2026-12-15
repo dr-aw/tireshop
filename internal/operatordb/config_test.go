@@ -1,4 +1,4 @@
-package main
+package operatordb
 
 import (
 	"encoding/pem"
@@ -22,7 +22,7 @@ func TestProductionConnection(t *testing.T) {
 	for key, value := range map[string]string{"PGSSLROOTCERT": ca, "MIGRATION_PASSWORD_FILE": password, "PGHOST": "wrong.invalid", "PGPORT": "1", "PGDATABASE": "wrong", "PGUSER": "wrong", "PGSSLMODE": "disable", "PGSERVICE": "", "PGSERVICEFILE": "", "PGHOSTADDR": "", "PGOPTIONS": "", "PGPASSWORD": "", "PGPASSFILE": ""} {
 		t.Setenv(key, value)
 	}
-	cfg, err := connectionConfig(true)
+	cfg, err := Config(true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,14 +38,14 @@ func TestProductionConnection(t *testing.T) {
 	if err := os.Chmod(password, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := connectionConfig(true); err == nil {
+	if _, err := Config(true); err == nil {
 		t.Fatal("public password file accepted")
 	}
 }
 
 func TestLocalGuard(t *testing.T) {
 	t.Setenv("PGDATABASE", "defaultdb")
-	if _, err := connectionConfig(false); err == nil {
+	if _, err := Config(false); err == nil {
 		t.Fatal("production database accepted without explicit flag")
 	}
 }

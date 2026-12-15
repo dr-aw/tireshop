@@ -28,12 +28,13 @@ var photoSKU = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,80}$`)
 
 func uploadRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.HandlerFunc) http.HandlerFunc, worker *photoupload.Worker) {
 	slots := make(chan struct{}, 2)
-	mux.HandleFunc("POST /api/admin/products/{id}/photos", protect(func(w http.ResponseWriter, r *http.Request) {
+	upload := protect(func(w http.ResponseWriter, r *http.Request) {
 		if worker == nil {
 			httpcommon.Fail(w, 503, "uploads_disabled", "Хранилище фотографий не подключено")
 			return
 		}
-		if !httpcommon.ValidUUID(r.PathValue("id")) {
+		product := r.PathValue("id")
+		if product != "" && !httpcommon.ValidUUID(product) {
 			httpcommon.Fail(w, 400, "invalid_id", "Некорректный товар")
 			return
 		}
@@ -49,15 +50,16 @@ func uploadRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.Hand
 			httpcommon.Fail(w, 422, "invalid_name", "Проверьте имя файла (до 255 байт, без запятых)")
 			return
 		}
-		product := r.PathValue("id")
 		var sku string
-		if e = pool.QueryRow(r.Context(), "SELECT sku FROM catalog.products WHERE product_id=$1", product).Scan(&sku); e != nil {
-			httpdberror.Write(w, e)
-			return
-		}
-		if !photoSKU.MatchString(sku) {
-			httpcommon.Fail(w, 422, "invalid_sku", "Сохраните артикул из латиницы, цифр, дефиса или подчёркивания")
-			return
+		if product != "" {
+			if e = pool.QueryRow(r.Context(), "SELECT sku FROM catalog.products WHERE product_id=$1", product).Scan(&sku); e != nil {
+				httpdberror.Write(w, e)
+				return
+			}
+			if !photoSKU.MatchString(sku) {
+				httpcommon.Fail(w, 422, "invalid_sku", "Сохраните артикул из латиницы, цифр, дефиса или подчёркивания")
+				return
+			}
 		}
 		raw, e := io.ReadAll(http.MaxBytesReader(w, r.Body, photoupload.MaxBytes))
 		if e != nil {
@@ -77,25 +79,7 @@ func uploadRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.Hand
 			return
 		}
 		defer tx.Rollback(r.Context())
-		if e = photoupload.LockOriginal(r.Context(), tx, hash); e != nil {
-			httpdberror.Write(w, e)
-			return
-		}
-		if e = worker.Store.SaveOriginal(r.Context(), hash, raw); e != nil {
-			httpcommon.Fail(w, 503, "storage_error", "Не удалось сохранить оригинал")
-			return
-		}
-		var id, status string
-		e = tx.QueryRow(r.Context(), `INSERT INTO catalog.photo_uploads(product_id,sku,source_name,source_hash)
-    SELECT product_id,sku,$3,$4 FROM catalog.products WHERE product_id=$1 AND sku=$2
-    ON CONFLICT(product_id,sku,source_hash) DO UPDATE SET
-     status=CASE WHEN photo_uploads.status='ready' AND EXISTS (
-        SELECT FROM catalog.product_images WHERE product_id=excluded.product_id AND source_sha256=excluded.source_hash
-     ) THEN 'ready' ELSE 'pending' END,
-     attempts=CASE WHEN photo_uploads.status='failed' THEN 0 ELSE photo_uploads.attempts END,
-     available_at=CASE WHEN photo_uploads.status='failed' THEN now() ELSE photo_uploads.available_at END,
-     error_message=CASE WHEN photo_uploads.status='failed' THEN '' ELSE photo_uploads.error_message END
-    RETURNING id::text,status`, product, sku, name, hash).Scan(&id, &status)
+		id, status, e := photoupload.Register(r.Context(), tx, product, sku, name, hash)
 		if errors.Is(e, pgx.ErrNoRows) {
 			httpcommon.Fail(w, 409, "version_conflict", "Артикул изменился, обновите карточку")
 			return
@@ -104,15 +88,23 @@ func uploadRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.Hand
 			httpdberror.Write(w, e)
 			return
 		}
+		if status != "ready" {
+			if e = worker.Store.SaveOriginal(r.Context(), photoupload.OriginalKey(product == "", hash), raw); e != nil {
+				httpcommon.Fail(w, 503, "storage_error", "Не удалось сохранить оригинал")
+				return
+			}
+		}
 		if e = tx.Commit(r.Context()); e != nil {
 			httpdberror.Write(w, e)
 			return
 		}
 		worker.Wake()
 		httpcommon.WriteJSON(w, 202, map[string]string{"id": id, "status": status})
-	}))
-	mux.HandleFunc("GET /api/admin/products/{id}/photos/{job}", protect(func(w http.ResponseWriter, r *http.Request) {
-		if !httpcommon.ValidUUID(r.PathValue("id")) || !httpcommon.ValidUUID(r.PathValue("job")) {
+	})
+	mux.HandleFunc("POST /api/admin/products/{id}/photos", upload)
+	mux.HandleFunc("POST /api/admin/materials/photos", upload)
+	status := protect(func(w http.ResponseWriter, r *http.Request) {
+		if product := r.PathValue("id"); (product != "" && !httpcommon.ValidUUID(product)) || !httpcommon.ValidUUID(r.PathValue("job")) {
 			httpcommon.Fail(w, 400, "invalid_id", "Некорректный идентификатор")
 			return
 		}
@@ -145,11 +137,25 @@ func uploadRoutes(mux *http.ServeMux, pool *pgxpool.Pool, protect func(http.Hand
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		httpcommon.WriteJSON(w, 200, body)
-	}))
+	})
+	mux.HandleFunc("GET /api/admin/products/{id}/photos/{job}", status)
+	mux.HandleFunc("GET /api/admin/materials/photos/status/{job}", status)
 }
 func photoStatus(ctx context.Context, pool *pgxpool.Pool, product, id string) (map[string]any, error) {
 	var version int64
 	var status, message string
+	if product == "" {
+		var hash string
+		err := pool.QueryRow(ctx, `SELECT status,error_message,source_hash FROM catalog.photo_uploads WHERE id=$1 AND product_id IS NULL`, id).Scan(&status, &message, &hash)
+		if err != nil {
+			return nil, err
+		}
+		body := map[string]any{"id": id, "status": status, "error": message}
+		if status == "ready" {
+			body["url"] = "/" + photoupload.MaterialKey(hash)
+		}
+		return body, nil
+	}
 	var raw []byte
 	err := pool.QueryRow(ctx, `SELECT j.status,j.error_message,p.version,
    (SELECT coalesce(jsonb_agg(jsonb_build_object('id',source_sha256,'url',webp_path) ORDER BY position),'[]'::jsonb)

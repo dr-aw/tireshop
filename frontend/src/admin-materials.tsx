@@ -3,7 +3,13 @@ import { MaterialHTML } from "./material-html";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Plus, ChevronRight } from "lucide-react";
 import { api, APIError } from "./admin-api";
-import { articleSummary, publicationDate } from "./blog-article";
+import {
+  ArticleTags,
+  articleTags,
+  suggestedTags,
+  articleSummary,
+  publicationDate,
+} from "./blog-article";
 import { MaterialEditor } from "./material-editor";
 import {
   contactPhones,
@@ -273,11 +279,16 @@ export function AdminMaterials({ role }: { role: Session["role"] }) {
       : page && pageForEditing(page, section));
   const readOnly =
     role === "viewer" || (role === "operator" && section !== "blog");
-  const tags = item?.settings?.tags ?? [];
+  const [editingTag, setEditingTag] = useState<number>();
+  const tags =
+    section === "blog" && item
+      ? articleTags(item)
+      : (item?.settings?.tags ?? []);
   function editTags(tags: string[]) {
     if (item) setEdits({ ...item, settings: { tags } });
   }
   function navigate(next: Section, selected: Material | null = null) {
+    setEditingTag(undefined);
     setSection(next);
     setPost(selected);
     setEdits(null);
@@ -292,11 +303,11 @@ export function AdminMaterials({ role }: { role: Session["role"] }) {
     try {
       const { slug, title, summary, body, version } = item;
       const settings =
-        section === "about"
-          ? { tags: tags.map((tag) => tag.trim()).filter(Boolean) }
-          : section === "contacts"
-            ? { ...item.settings, phone: item.settings?.phone?.trimEnd() ?? "" }
-            : undefined;
+        section === "contacts"
+          ? { ...item.settings, phone: item.settings?.phone?.trimEnd() ?? "" }
+          : { tags: tags.map((tag) => tag.trim()).filter(Boolean) };
+      if (section === "blog" && settings.tags)
+        settings.tags = [...new Set(settings.tags)];
       const result = await api<{ version: number }>("materials", "POST", {
         slug,
         title,
@@ -379,6 +390,7 @@ export function AdminMaterials({ role }: { role: Session["role"] }) {
                   <button onClick={() => navigate("blog", m)}>
                     <span>
                       <strong>{m.title}</strong>
+                      <ArticleTags material={m} />
                       <small>{articleSummary(m)}</small>
                       {m.published_at && (
                         <time dateTime={m.published_at}>
@@ -453,37 +465,65 @@ export function AdminMaterials({ role }: { role: Session["role"] }) {
                 onChange={(e) => setEdits({ ...item, summary: e.target.value })}
               />
             </label>
-            {section === "about" && (
+            {section !== "contacts" && (
               <fieldset className="material-page-settings">
                 <legend>Теги</legend>
-                {tags.map((tag, index) => (
-                  <div className="material-tag" key={index}>
-                    <input
-                      aria-label={`Тег ${index + 1}`}
-                      value={tag}
-                      onChange={(e) =>
-                        editTags(
-                          tags.map((value, i) =>
-                            i === index ? e.target.value : value,
-                          ),
-                        )
-                      }
-                    />
-                    <button
-                      type="button"
-                      hidden={readOnly}
-                      aria-label={`Удалить тег ${index + 1}`}
-                      onClick={() =>
-                        editTags(tags.filter((_, i) => i !== index))
-                      }
-                    >
-                      Удалить
-                    </button>
+                {section === "blog" && (
+                  <div className="material-tag-presets">
+                    {suggestedTags.map((tag) => (
+                      <label key={tag}>
+                        <input
+                          type="checkbox"
+                          checked={tags.includes(tag)}
+                          disabled={!tags.includes(tag) && tags.length >= 32}
+                          onChange={(e) =>
+                            editTags(
+                              e.target.checked
+                                ? [...tags, tag]
+                                : tags.filter((value) => value !== tag),
+                            )
+                          }
+                        />
+                        {tag}
+                      </label>
+                    ))}
                   </div>
-                ))}
+                )}
+                {tags.map((tag, index) =>
+                  section === "blog" &&
+                  index !== editingTag &&
+                  suggestedTags.includes(tag) ? null : (
+                    <div className="material-tag" key={index}>
+                      <input
+                        aria-label={`Тег ${index + 1}`}
+                        value={tag}
+                        onFocus={() => setEditingTag(index)}
+                        onBlur={() => setEditingTag(undefined)}
+                        onChange={(e) =>
+                          editTags(
+                            tags.map((value, i) =>
+                              i === index ? e.target.value : value,
+                            ),
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        hidden={readOnly}
+                        aria-label={`Удалить тег ${index + 1}`}
+                        onClick={() =>
+                          editTags(tags.filter((_, i) => i !== index))
+                        }
+                      >
+                        Удалить
+                      </button>
+                    </div>
+                  ),
+                )}
                 <button
                   hidden={readOnly}
                   type="button"
+                  disabled={tags.length >= 32}
                   onClick={() => editTags([...tags, ""])}
                 >
                   <Plus size={16} /> Добавить тег
@@ -529,6 +569,7 @@ export function AdminMaterials({ role }: { role: Session["role"] }) {
               <MaterialHTML value={item.body} />
             ) : (
               <MaterialEditor
+                canUpload={role === "admin"}
                 page={section === "blog" ? undefined : item}
                 article={section === "blog" ? item : undefined}
                 title={item.title}

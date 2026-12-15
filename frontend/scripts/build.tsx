@@ -7,6 +7,8 @@ import { Information } from "../src/information";
 import { emptyDetails } from "../src/catalog-details";
 import {
   catalogPages,
+  catalogMeta,
+  pageTitle,
   categoryPath,
   jsonScript,
   productSchema,
@@ -238,7 +240,7 @@ async function page(
   const html = templates[info ? "info" : "store"]
     .replace(
       /<title>.*?<\/title>/,
-      () => `<title>${escape(title)} — Sveshnikov Tyres</title>`,
+      () => `<title>${escape(pageTitle(title))}</title>`,
     )
     .replace(
       '<div id="root"></div>',
@@ -259,11 +261,12 @@ const products: Product[] = [...snap.items].sort(
     Number(Boolean(b.images?.length)) - Number(Boolean(a.images?.length)) ||
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
 );
-for (const [kind, { heading, description }] of Object.entries(catalogPages)) {
+for (const kind of Object.keys(catalogPages)) {
   const items = products.filter(
     (p) => (p.stock ?? 0) > 0 && (!kind || p.details?.kind === kind),
   );
   for (let n = 1; n <= Math.max(1, Math.ceil(items.length / 24)); n++) {
+    const { title, description } = catalogMeta(kind, n);
     await page(
       {
         path: categoryPath(kind, n),
@@ -271,8 +274,8 @@ for (const [kind, { heading, description }] of Object.entries(catalogPages)) {
         total: items.length,
         generated: true,
       },
-      heading + (n > 1 ? ` — страница ${n}` : ""),
-      description + (n > 1 ? ` Страница ${n}.` : ""),
+      title,
+      description,
     );
   }
 }
