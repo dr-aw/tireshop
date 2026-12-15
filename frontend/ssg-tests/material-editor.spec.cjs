@@ -217,3 +217,134 @@ test("operator can insert a link but cannot upload public files", async ({
   await expect(page.getByRole("dialog").getByLabel("Адрес")).toBeVisible();
   await expect(page.locator("input[type=file]")).toHaveCount(0);
 });
+
+test("long articles scroll inside both modes and the preview", async ({
+  page,
+}) => {
+  const editor = await newArticle(page);
+  const toggle = button(page, "Исходный HTML");
+  const source = page.getByRole("textbox", { name: "Исходный HTML" });
+  await toggle.click();
+  await source.fill(
+    "<p>" + "x".repeat(500) + "</p>" + "<p>Строка</p>".repeat(80),
+  );
+  await button(page, "Форматировать HTML").click();
+  for (const [width, height] of [
+    [1280, 800],
+    [390, 420],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const field of [source, editor]) {
+      expect(
+        await field.evaluate((el) => {
+          el.scrollTop = el.scrollLeft = 10000;
+          return (
+            el.getBoundingClientRect().height <= innerHeight * 0.7 + 1 &&
+            el.scrollTop > 0 &&
+            el.scrollLeft > 0 &&
+            document.documentElement.scrollWidth <= innerWidth
+          );
+        }),
+      ).toBe(true);
+      if (field === source) {
+        await expect
+          .poll(() =>
+            source.evaluate((el) => {
+              const mirror = el.previousElementSibling;
+              return (
+                mirror.scrollTop === el.scrollTop &&
+                mirror.scrollLeft === el.scrollLeft &&
+                getComputedStyle(mirror).font === getComputedStyle(el).font
+              );
+            }),
+          )
+          .toBe(true);
+      }
+      await toggle.click();
+    }
+  }
+  await button(page, "Предпросмотр").click();
+  await expect(
+    page.frameLocator(".material-preview").locator(".material-prose p"),
+  ).toHaveCount(81);
+  expect(
+    (await page.locator(".material-preview").boundingBox()).height,
+  ).toBeLessThanOrEqual(295);
+});
+
+test("source indents blocks, keeps inline spaces and highlights editable text safely", async ({
+  page,
+}) => {
+  await newArticle(page);
+  const toggle = button(page, "Исходный HTML");
+  const source = page.getByRole("textbox", { name: "Исходный HTML" });
+  const inline =
+    '<p><strong>А</strong> <a href="/?a=1&amp;b=2">Б &amp; В</a></p>';
+  const table =
+    '<table><tbody><tr><td colspan="2">Ячейка</td></tr></tbody></table>';
+  const image = '<img src="/media/wheel.webp" alt="Размер > 16">';
+  await toggle.click();
+  await source.fill(inline + image + table);
+  await toggle.click();
+  await toggle.click();
+  const formatted =
+    inline +
+    "\n" +
+    image +
+    '\n<table>\n  <tbody>\n    <tr>\n      <td colspan="2">Ячейка</td>\n    </tr>\n  </tbody>\n</table>';
+  await expect(source).toHaveValue(formatted);
+  const mirror = page.locator(".material-source pre");
+  expect(
+    await mirror.evaluate(
+      (node) =>
+        getComputedStyle(node).color !==
+        getComputedStyle(node.querySelector("span")).color,
+    ),
+  ).toBe(true);
+  await source.fill(formatted.replace("Ячейка", "Цена"));
+  await button(page, "Предпросмотр").click();
+  const preview = page.frameLocator(".material-preview");
+  await expect(preview.locator("td")).toHaveText("Цена");
+  await expect(preview.locator(".material-prose p")).toHaveText("А Б & В");
+  expect(
+    await preview.locator("tbody").evaluate((node) => node.childNodes.length),
+  ).toBe(1);
+  const incomplete = '<img alt=">" src="/missing"><p>Не закончил <a href="';
+  await source.fill(incomplete);
+  expect(await mirror.textContent()).toBe(incomplete + "\n");
+  await expect(mirror.locator("img")).toHaveCount(0);
+});
+
+test("paragraphs, blank lines and hard breaks survive editing and preview", async ({
+  page,
+}) => {
+  const editor = await newArticle(page);
+  await page.keyboard.insertText("Один");
+  await editor.press("Shift+Enter");
+  await page.keyboard.insertText("Два");
+  await button(page, "Перенос строки").click();
+  await page.keyboard.insertText("Три");
+  await editor.press("Enter");
+  await editor.press("Enter");
+  await page.keyboard.insertText("Четыре");
+  const toggle = button(page, "Исходный HTML");
+  await toggle.click();
+  const source = page.getByRole("textbox", { name: "Исходный HTML" });
+  await expect(source).toHaveValue(
+    "<p>Один<br>Два<br>Три</p>\n<p><br></p>\n<p>Четыре</p>",
+  );
+  await source.fill((await source.inputValue()).replace("Четыре", "Пять"));
+  await toggle.click();
+  await expect(editor.locator("p")).toHaveCount(3);
+  await editor.press("Control+End");
+  await page.keyboard.insertText("!");
+  await button(page, "Предпросмотр").click();
+  const paragraphs = page
+    .frameLocator(".material-preview")
+    .locator(".material-prose p");
+  await expect(paragraphs).toHaveCount(3);
+  await expect(paragraphs.first().locator("br")).toHaveCount(2);
+  await expect(paragraphs.nth(1).locator("br")).toHaveCount(1);
+  await expect(paragraphs.nth(1)).toBeVisible();
+  await expect(paragraphs.last()).toHaveText("Пять!");
+});

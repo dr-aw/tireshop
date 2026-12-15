@@ -107,7 +107,7 @@ API, собирает витрину из снимка каталога и пр�
 Workflow Yandex сохраняет архив сборки витрины.
 Порядок релиза — миграции Aiven, API в Cloud Run, витрина в Yandex Object Storage за API Gateway.
 
-- [Загрузка изображений и таблицы в редакторе](docs/guides/development.md#изображения-и-таблицы-в-редакторе)
+- [Редактор материалов, изображения и таблицы](docs/guides/development.md#редактор-материалов)
 - [Редактор материалов, публикация статей и страниц](docs/guides/deployment.md#выпуск-редактора-материалов)
 - [Формат HTML для XLSX и автогенерации](docs/contracts/catalog.md#материалы-и-html-для-автогенерации)
 - [CI и порядок релиза](docs/guides/deployment.md)
