@@ -84,10 +84,11 @@ try {
         },
         {
           slug: "synthetic-post",
+          settings: { tags: ["Новость", "Обзор шин"] },
           published_at: "2026-12-08T01:00:00Z",
           summary: "Краткий анонс",
           title: "Статья",
-          body: "<center><b>Обзор</b></center>",
+          body: '<center><b>Обзор</b></center><table><tr><th colspan="2">Размер</th></tr><tr><td>R16</td><td>2</td></tr></table><img src="/media/v4/materials/test/body-v1.webp" alt="Шина">',
         },
       ],
       items: [{ ...product, images: [] }, photographed],
@@ -96,10 +97,17 @@ try {
   const mediaBase = "https://storage.googleapis.com/tireshop-test";
   const ordered = run({ VITE_MEDIA_BASE_URL: mediaBase });
   assert.equal(ordered.status, 0, ordered.stderr?.toString());
+  const article = await readFile(
+    join(dist, "blog/synthetic-post/index.html"),
+    "utf8",
+  );
+  assert(article.includes("<center><b>Обзор</b></center>"));
+  assert(article.includes('<div class="material-table-scroll"><table><tbody>'));
+  assert.match(article, /<th [^>]*colspan="2"[^>]*>Размер<\/th>/i);
   assert(
-    (
-      await readFile(join(dist, "blog/synthetic-post/index.html"), "utf8")
-    ).includes("<center><b>Обзор</b></center>"),
+    article.includes(
+      'src="https://cdn.gruztyres38.ru/media/v4/materials/test/body-v1.webp"',
+    ),
   );
   assert(
     (await readFile(join(dist, "blog/index.html"), "utf8")).includes(
@@ -113,6 +121,8 @@ try {
         markup.includes('<time datetime="2026-12-08T01:00:00Z">'),
     );
     assert(markup.includes('class="blog-summary">Краткий анонс</p>'));
+    assert(markup.includes('class="blog-news">Новость</span>'));
+    assert(markup.includes("<span>Обзор шин</span>"));
   }
   const about = await readFile(join(dist, "about/index.html"), "utf8");
   assert(about.includes('<ul class="benefits"><li>Старый тег</li></ul>'));

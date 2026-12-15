@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -27,11 +28,19 @@ func ValidateHTML(value string) error {
 		case html.StartTagToken, html.EndTagToken, html.SelfClosingTagToken:
 			t := z.Token()
 			switch t.Data {
-			case "p", "div", "br", "h2", "h3", "strong", "b", "em", "i", "u", "ul", "ol", "li", "blockquote", "center", "a", "img":
+			case "p", "div", "br", "h2", "h3", "strong", "b", "em", "i", "u", "ul", "ol", "li", "blockquote", "center", "a", "img",
+				"table", "thead", "tbody", "tfoot", "tr", "th", "td":
 			default:
 				return fmt.Errorf("Недопустимый тег <%s>", t.Data)
 			}
 			for _, a := range t.Attr {
+				if (t.Data == "th" || t.Data == "td") && (a.Key == "colspan" || a.Key == "rowspan") {
+					span, err := strconv.Atoi(a.Val)
+					if err != nil || span < 1 || span > 100 || strconv.Itoa(span) != a.Val {
+						return fmt.Errorf("Объединение ячеек должно быть от 1 до 100")
+					}
+					continue
+				}
 				if t.Data == "img" && a.Key == "alt" {
 					continue
 				}

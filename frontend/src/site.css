@@ -961,14 +961,11 @@
       center,
       52% top;
   }
-  .catalog-hero h1 span {
-    display: none;
-  }
   .catalog-hero h1 {
     font-size: clamp(20px, 6.1vw, 32px);
     max-width: 8.5em;
     line-height: 1.12;
-    text-wrap: wrap;
+    text-wrap: balance;
   }
   .fulfilment {
     font-size: 11px;

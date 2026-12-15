@@ -1,7 +1,46 @@
+import { useEffect, useState } from "react";
+import { ViewMode } from "./view-mode";
 import { BlogArticle } from "./blog-article";
 import { CompanyPage, defaultPages } from "./company-page";
 import { SiteHeader, SiteFooter, useCartCount } from "./site-shell";
 import type { PublishedMaterial } from "./page-data";
+
+const blogViewKey = "tireshop.blog.view";
+
+function BlogFeed({ posts }: { posts: PublishedMaterial[] }) {
+  const [list, setList] = useState<boolean | null>(null);
+  useEffect(() => {
+    try {
+      setList(localStorage.getItem(blogViewKey) === "list");
+    } catch {
+      setList(false);
+    }
+  }, []);
+  function changeView(next: boolean) {
+    setList(next);
+    try {
+      localStorage.setItem(blogViewKey, next ? "list" : "grid");
+    } catch {
+      /* The switch also works when storage is blocked. */
+    }
+  }
+  return (
+    <>
+      <div className="blog-heading">
+        <h1>Блог</h1>
+        {list !== null && (
+          <ViewMode label="Вид блога" list={list} onChange={changeView} />
+        )}
+      </div>
+      <div className={list ? "blog-feed blog-list" : "blog-feed"}>
+        {posts.map((post) => (
+          <BlogArticle key={post.slug} material={post} compact />
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function Information({
   path,
   headerPhone,
@@ -39,22 +78,21 @@ export function Information({
         ) : path === "/blog/" ? (
           <>
             <p className="eyebrow">О ШИНАХ И ДИСКАХ</p>
-            <h1>Блог</h1>
             {materials.length > 0 ? (
-              <div className="blog-feed">
-                {materials.map((m) => (
-                  <BlogArticle key={m.slug} material={m} compact />
-                ))}
-              </div>
+              <BlogFeed posts={materials} />
             ) : (
-              <section className="blog-empty">
-                <span aria-hidden="true">▤</span>
-                <h2>Полезные материалы — скоро</h2>
-                <p>
-                  Готовим статьи о выборе шин и дисков для грузового транспорта.
-                </p>
-                <a href="/">Перейти в каталог →</a>
-              </section>
+              <>
+                <h1>Блог</h1>
+                <section className="blog-empty">
+                  <span aria-hidden="true">▤</span>
+                  <h2>Полезные материалы — скоро</h2>
+                  <p>
+                    Готовим статьи о выборе шин и дисков для грузового
+                    транспорта.
+                  </p>
+                  <a href="/">Перейти в каталог →</a>
+                </section>
+              </>
             )}
           </>
         ) : (

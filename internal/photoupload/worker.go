@@ -64,7 +64,8 @@ func (w *Worker) process(ctx context.Context) (bool, error) {
 	if handled, err := w.cleanup(ctx, tx); handled || err != nil {
 		return handled, err
 	}
-	var id, product, sku, name, hash string
+	var id, name, hash string
+	var product, sku *string
 	var attempts int
 	e = tx.QueryRow(ctx, `SELECT id::text,product_id::text,sku,source_name,source_hash,attempts FROM catalog.photo_uploads
  WHERE status='pending' AND available_at<=now() ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id, &product, &sku, &name, &hash, &attempts)
@@ -86,38 +87,49 @@ func (w *Worker) process(ctx context.Context) (bool, error) {
 		}
 		return true, tx.Commit(ctx)
 	}
-	raw, e := w.Store.Original(ctx, hash)
+	original := OriginalKey(product == nil, hash)
+	raw, e := w.Store.Original(ctx, original)
 	if e != nil {
 		return fail("Хранилище оригиналов временно недоступно", true)
 	}
 	if fmt.Sprintf("%x", sha256.Sum256(raw)) != hash {
 		return fail("Контрольная сумма оригинала не совпала", false)
 	}
-	variants, e := productmedia.Render(raw)
-	if e != nil {
-		return fail("Не удалось обработать фотографию. Проверьте формат и размеры.", false)
-	}
-	prefix := "media/v4/" + sku + "/" + hash + "/upload-v1/"
-	for _, v := range []struct {
-		name string
-		data []byte
-	}{{"small.webp", variants.Small}, {"catalog.webp", variants.Catalog}, {"full.webp", variants.Full}} {
-		if e = w.Store.SaveWebP(ctx, prefix+v.name, v.data); e != nil {
-			return fail("Сохранение вариантов временно недоступно", true)
+	if product == nil {
+		full, err := productmedia.RenderFull(raw)
+		if err != nil {
+			return fail("Не удалось обработать изображение. Проверьте формат и размеры.", false)
 		}
-	}
-	var current string
-	if e = tx.QueryRow(ctx, "SELECT sku FROM catalog.products WHERE product_id=$1 FOR UPDATE", product).Scan(&current); e != nil {
-		return false, e
-	}
-	if current != sku {
-		return fail("Артикул товара изменился. Загрузите файл повторно.", false)
-	}
-	_, e = tx.Exec(ctx, `INSERT INTO catalog.product_images(product_id,position,source_path,source_sha256,webp_path,width,height)
+		if err = w.Store.SaveWebP(ctx, MaterialKey(hash), full); err != nil {
+			return fail("Сохранение изображения временно недоступно", true)
+		}
+	} else {
+		variants, e := productmedia.Render(raw)
+		if e != nil {
+			return fail("Не удалось обработать фотографию. Проверьте формат и размеры.", false)
+		}
+		prefix := "media/v4/" + *sku + "/" + hash + "/upload-v1/"
+		for _, v := range []struct {
+			name string
+			data []byte
+		}{{"small.webp", variants.Small}, {"catalog.webp", variants.Catalog}, {"full.webp", variants.Full}} {
+			if e = w.Store.SaveWebP(ctx, prefix+v.name, v.data); e != nil {
+				return fail("Сохранение вариантов временно недоступно", true)
+			}
+		}
+		var current string
+		if e = tx.QueryRow(ctx, "SELECT sku FROM catalog.products WHERE product_id=$1 FOR UPDATE", *product).Scan(&current); e != nil {
+			return false, e
+		}
+		if current != *sku {
+			return fail("Артикул товара изменился. Загрузите файл повторно.", false)
+		}
+		_, e = tx.Exec(ctx, `INSERT INTO catalog.product_images(product_id,position,source_path,source_sha256,webp_path,width,height)
  SELECT $1,coalesce(max(position)+1,0),$2,$3,$4,$5,$6 FROM catalog.product_images WHERE product_id=$1
- ON CONFLICT(product_id,source_sha256) DO NOTHING`, product, name, hash, "/"+prefix+"full.webp", variants.Width, variants.Height)
-	if e != nil {
-		return false, e
+ ON CONFLICT(product_id,source_sha256) DO NOTHING`, *product, name, hash, "/"+prefix+"full.webp", variants.Width, variants.Height)
+		if e != nil {
+			return false, e
+		}
 	}
 	_, e = tx.Exec(ctx, "UPDATE catalog.photo_uploads SET status='ready',error_message='' WHERE id=$1", id)
 	if e != nil {
@@ -126,6 +138,10 @@ func (w *Worker) process(ctx context.Context) (bool, error) {
 	if err := tx.Commit(ctx); err != nil {
 		return false, err
 	}
-	storefront.RequestPublication(ctx)
+	if product != nil {
+		storefront.RequestPublication(ctx)
+	} else if err := w.Store.DeleteOriginal(ctx, original); err != nil {
+		log.Print("temporary material image left for bucket lifecycle cleanup")
+	}
 	return true, nil
 }

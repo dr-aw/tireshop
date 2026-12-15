@@ -64,8 +64,8 @@ func (w *Worker) cleanup(ctx context.Context, tx pgx.Tx) (bool, error) {
 	}
 	if !referenced {
 		var removeOriginal bool
-		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM catalog.photo_uploads WHERE source_hash=$1)
- AND NOT EXISTS (SELECT FROM catalog.photo_uploads WHERE source_hash=$1 AND status='pending')
+		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM catalog.photo_uploads WHERE product_id IS NOT NULL AND source_hash=$1)
+ AND NOT EXISTS (SELECT FROM catalog.photo_uploads WHERE product_id IS NOT NULL AND source_hash=$1 AND status='pending')
  AND NOT EXISTS (SELECT FROM catalog.product_images WHERE source_sha256=$1)
  AND NOT EXISTS (SELECT FROM catalog.initial_product_photos WHERE source_sha256=$1)`, hash).Scan(&removeOriginal)
 		if err != nil {

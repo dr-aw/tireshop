@@ -17,7 +17,7 @@ import {
   MoveHorizontal,
   type LucideIcon,
 } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { createElement, lazy, Suspense } from "react";
 const MaterialEditor = lazy(async () => ({
   default: (await import("./material-editor")).MaterialEditor,
 }));
@@ -501,7 +501,13 @@ export function ProductSpecifications({
           ))}
         </dl>
       )}
-      {details.description && <MaterialHTML value={details.description} />}
+      {/* Яндекс должен индексировать полный текст на странице товара. */}
+      {details.description &&
+        createElement(
+          "noindex",
+          null,
+          <MaterialHTML value={details.description} />,
+        )}
     </details>
   );
 }
