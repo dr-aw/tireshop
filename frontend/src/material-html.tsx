@@ -3,8 +3,14 @@ import { createElement, type ReactNode } from "react";
 import { DomUtils, parseDocument } from "htmlparser2";
 import { materialImageURL } from "./media-url";
 
+export function cellSpan(value: string | null) {
+  return value && /^(?:[1-9]\d?|100)$/.test(value) ? Number(value) : 1;
+}
+
 const tags = new Set(
-  "p div br h2 h3 strong b em i u ul ol li blockquote center a img".split(" "),
+  "p div br h2 h3 strong b em i u ul ol li blockquote center a img table thead tbody tfoot tr th td".split(
+    " ",
+  ),
 );
 export function materialText(value: string) {
   if (!/<[a-z]/i.test(value)) return value;
@@ -38,6 +44,38 @@ export function MaterialHTML({ value }: { value: string }) {
         />
       ) : null;
     }
+    const children = node.children.map((child, i) =>
+      render(child, i, depth + 1),
+    );
+    if (name === "table") {
+      // Browsers insert tbody around bare rows before React hydrates static HTML.
+      const section = (tag: string) =>
+        children.filter((_, i) => {
+          const child = node.children[i];
+          return child.type === "tag" && child.name === tag;
+        });
+      const rows = section("tr");
+      return (
+        <div className="material-table-scroll" key={key}>
+          <table>
+            {section("thead")}
+            {rows.length > 0 && <tbody>{rows}</tbody>}
+            {section("tbody")}
+            {section("tfoot")}
+          </table>
+        </div>
+      );
+    }
+    if (name === "th" || name === "td")
+      return createElement(
+        name,
+        {
+          key,
+          colSpan: cellSpan(attribs.colspan),
+          rowSpan: cellSpan(attribs.rowspan),
+        },
+        children,
+      );
     const href = attribs.href || "";
     const props =
       name === "a" &&
@@ -45,11 +83,7 @@ export function MaterialHTML({ value }: { value: string }) {
       !/[\\\s]/.test(href)
         ? { href, key }
         : { key };
-    return createElement(
-      name,
-      props,
-      node.children.map((child, i) => render(child, i, depth + 1)),
-    );
+    return createElement(name, props, children);
   }
   return (
     <div className="material-prose">

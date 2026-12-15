@@ -97,6 +97,19 @@ test("SSG category hydrates into selection with keyboard, URL and canonical supp
     await page.screenshot({ path: `.tmp/selection-grid-${width}.png` });
   }
   expect(errors).toEqual([]);
+  const categories = page.locator(".selection-categories");
+  await categories.getByRole("link", { name: "Диски" }).click();
+  await expect(page).toHaveTitle(/грузовые диски в Иркутске/);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    /сверловке/,
+  );
+  await page.goBack();
+  await expect(page).toHaveTitle(/грузовые шины в Иркутске/);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    /протектора/,
+  );
 });
 
 test("removing a price limit preserves tyre size and restores it on Back", async ({

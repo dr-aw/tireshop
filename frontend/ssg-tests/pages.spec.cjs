@@ -1,4 +1,63 @@
 const { test, expect } = require(process.env.PLAYWRIGHT_TEST_MODULE);
+test("catalog snippets describe the shop and leave full descriptions to product pages", async ({
+  browser,
+  request,
+}) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  const descriptions = new Set();
+  for (const [path, category] of [
+    ["/", "грузовые шины и диски"],
+    ["/catalog/tires/", "грузовые шины"],
+    ["/catalog/wheels/", "грузовые диски"],
+  ]) {
+    await page.goto(path);
+    const heading = `Новые и б/у ${category} в Иркутске`;
+    await expect(page.locator("h1")).toHaveText(heading);
+    await expect(page).toHaveTitle(`${heading} — Sveshnikov Tyres`);
+    const description = await page
+      .locator('meta[name="description"]')
+      .getAttribute("content");
+    expect(description).toContain("б/у");
+    expect(description).toContain("Иркутске");
+    descriptions.add(description);
+    await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+    const card = page.locator(".product").first();
+    await expect(card.locator("noindex .material-prose")).toHaveCount(1);
+    await expect(page.locator("noindex :is(h3, .price, dl)")).toHaveCount(0);
+    await card.locator("summary").click();
+    await expect(card.locator(".material-prose")).toBeVisible();
+  }
+  expect(descriptions.size).toBe(3);
+  await page.locator(".product h3 a").first().click();
+  await expect(page.locator("noindex")).toHaveCount(0);
+  await expect(page.locator(".product-description")).toBeVisible();
+  await context.close();
+});
+
+test("the storefront links one SVG favicon and serves an ICO fallback", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  const icon = page.locator('head link[rel="icon"]');
+  await expect(icon).toHaveAttribute("type", "image/svg+xml");
+  await expect(icon).toHaveAttribute("href", "/favicon.svg");
+  for (const path of ["/favicon.svg", "/favicon.ico"]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toMatch(/^image\//);
+    expect(
+      await page.evaluate(async (src) => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        return image.naturalWidth;
+      }, path),
+    ).toBeGreaterThanOrEqual(16);
+  }
+});
+
 test("HTML contains crawlable catalog and real error status without JS", async ({
   browser,
   request,

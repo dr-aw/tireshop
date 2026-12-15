@@ -1,4 +1,4 @@
-// Package photoupload owns the catalog's durable product photo jobs.
+// Package photoupload owns the catalog's durable photo jobs.
 package photoupload
 
 import (
@@ -21,6 +21,16 @@ import (
 )
 
 const MaxBytes = 8 << 20
+
+// Material originals expire independently of the gallery, even for identical bytes.
+func OriginalKey(material bool, hash string) string {
+	if material {
+		return "materials/" + hash
+	}
+	return hash
+}
+
+func MaterialKey(hash string) string { return "media/v4/materials/" + hash + "/body-v1.webp" }
 
 type Storage interface {
 	SaveOriginal(context.Context, string, []byte) error

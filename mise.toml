@@ -56,11 +56,13 @@ description = "Check shell syntax, including CI and container setup"
 run = "for script in scripts/*.sh .github/scripts/*.sh .devcontainer/*.sh; do bash -n \"$script\" || exit; done"
 
 [tasks."db:lint"]
-description = "Validate service migration histories"
+description = "Validate service migration histories and release targets"
 run = '''
+set -e
 goose -env none -dir migrations/catalog validate
 goose -env none -dir migrations/requests validate
 goose -env none -dir migrations/exchange validate
+bash .github/scripts/release-policy.sh
 '''
 
 [tasks."frontend:lint"]

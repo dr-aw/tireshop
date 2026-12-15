@@ -133,6 +133,7 @@ func TestStaffRoles(t *testing.T) {
 	call("POST", "users", create, 403)
 	call("POST", "products", "{}", 403)
 	call("POST", "products/invalid/photos", "{}", 403)
+	call("POST", "materials/photos", "{}", 403)
 	call("GET", "products", "", 200)
 	call("POST", "materials", `{"slug":"staff-post","title":"Test","action":"draft","body":"Example"}`, 200)
 	call("PUT", "materials/staff-post", `{"version":1,"action":"publish","title":"Test"}`, 403)
@@ -176,6 +177,7 @@ func TestStaffRoles(t *testing.T) {
 	call("POST", "products", "{}", 403)
 	call("GET", "materials", "", 200)
 	call("POST", "materials", "{}", 403)
+	call("POST", "materials/photos", "{}", 403)
 	call("POST", "exchange/exports", "{}", 403)
 	call("GET", "users", "", 403)
 	cookie = admin

@@ -10,6 +10,7 @@ import {
   ListOrdered,
   Link,
   ImagePlus,
+  Table2,
   RemoveFormatting,
   Undo2,
   Redo2,
@@ -17,11 +18,17 @@ import {
   Eye,
 } from "lucide-react";
 import { Suspense, lazy, useState, useEffect } from "react";
-import { Node } from "@tiptap/core";
+import { Node, type Editor } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import { materialImageURL } from "./media-url";
+import { MaterialImage } from "./material-image";
+import {
+  tableExtensions,
+  TableTools,
+  pasteTabularText,
+} from "./material-table";
 const MaterialPreview = lazy(async () => ({
   default: (await import("./material-preview")).MaterialPreview,
 }));
@@ -39,6 +46,7 @@ const icons: Record<string, typeof Bold> = {
   Нумерация: ListOrdered,
   Ссылка: Link,
   Изображение: ImagePlus,
+  "Вставить таблицу": Table2,
   Очистить: RemoveFormatting,
   Отменить: Undo2,
   Повторить: Redo2,
@@ -63,7 +71,18 @@ const extensions = [
       HTMLAttributes: { target: null, rel: null, class: null },
     },
   }),
+  ...tableExtensions,
   Image.extend({
+    addNodeView() {
+      return ({ node }) => {
+        const dom = document.createElement("img");
+        dom.referrerPolicy = "no-referrer";
+        const src = materialImageURL(node.attrs.src);
+        if (src) dom.src = src;
+        dom.alt = node.attrs.alt;
+        return { dom };
+      };
+    },
     addAttributes() {
       return { src: { default: null }, alt: { default: "" } };
     },
@@ -94,13 +113,19 @@ function editableHTML(value: string) {
     )
     .join("");
 }
+function editorHTML(editor: Editor) {
+  const html = editor.getHTML();
+  return html === "<p></p>" ? "" : html;
+}
 export function MaterialEditor({
+  canUpload = true,
   article,
   page,
   title,
   value,
   onChange,
 }: {
+  canUpload?: boolean;
   value: string;
   article?: PublishedMaterial;
   page?: PublishedMaterial;
@@ -111,29 +136,28 @@ export function MaterialEditor({
     [preview, setPreview] = useState(false),
     [dialog, setDialog] = useState(""),
     [url, setURL] = useState(""),
-    [alt, setAlt] = useState(""),
     [error, setError] = useState("");
   const editor = useEditor({
     extensions,
     immediatelyRender: false,
     content: editableHTML(value),
     editorProps: {
+      handlePaste: pasteTabularText,
       attributes: {
         role: "textbox",
         "aria-label": "Описание",
         class: "material-input",
       },
     },
-    onUpdate: ({ editor }) => onChange(editor.isEmpty ? "" : editor.getHTML()),
+    onUpdate: ({ editor }) => onChange(editorHTML(editor)),
   });
   useEffect(() => {
-    if (editor && !source && value !== (editor.isEmpty ? "" : editor.getHTML()))
+    if (editor && !source && value !== editorHTML(editor))
       editor.commands.setContent(editableHTML(value), { emitUpdate: false });
   }, [value, source, editor]);
   function open(kind: string) {
     setDialog(kind);
     setURL("");
-    setAlt("");
     setError("");
   }
   function insert() {
@@ -154,12 +178,8 @@ export function MaterialEditor({
           })
           .run();
       else editor.chain().focus().setLink({ href: url }).run();
-    } else if (dialog === "image" && materialImageURL(url))
-      editor.chain().focus().setImage({ src: url, alt }).run();
-    else {
-      setError(
-        "Проверьте адрес. Для изображения укажите прямую HTTPS-ссылку на файл или путь /media/.",
-      );
+    } else {
+      setError("Проверьте адрес ссылки.");
       return;
     }
     setDialog("");
@@ -180,6 +200,7 @@ export function MaterialEditor({
       {source ? (
         <textarea
           rows={10}
+          wrap="off"
           aria-label="Исходный HTML"
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -208,6 +229,12 @@ export function MaterialEditor({
                   editor.chain().focus().toggleOrderedList().run(),
                 Ссылка: () => open("link"),
                 Изображение: () => open("image"),
+                "Вставить таблицу": () =>
+                  editor
+                    .chain()
+                    .focus()
+                    .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                    .run(),
                 Очистить: () =>
                   editor.chain().focus().clearNodes().unsetAllMarks().run(),
                 Отменить: () => editor.chain().focus().undo().run(),
@@ -229,18 +256,20 @@ export function MaterialEditor({
               })}
             </div>
           )}
-          {dialog && (
+          {editor && <TableTools editor={editor} />}
+          {dialog === "image" && editor && (
+            <MaterialImage
+              editor={editor}
+              canUpload={canUpload}
+              close={() => setDialog("")}
+            />
+          )}
+          {dialog === "link" && (
             <div>
               <label>
                 Адрес
                 <input value={url} onChange={(e) => setURL(e.target.value)} />
               </label>
-              {dialog === "image" && (
-                <label>
-                  Описание изображения
-                  <input value={alt} onChange={(e) => setAlt(e.target.value)} />
-                </label>
-              )}
               <button type="button" onClick={insert}>
                 Вставить
               </button>

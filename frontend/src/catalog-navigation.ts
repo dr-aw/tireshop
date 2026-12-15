@@ -1,4 +1,9 @@
-import { routeFilters, categoryPath } from "./page-data";
+import {
+  catalogMeta,
+  categoryPath,
+  pageTitle,
+  routeFilters,
+} from "./page-data";
 import { useEffect, useState } from "react";
 import {
   characteristicKeys,
@@ -36,6 +41,7 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
   const [values, setValues] = useState(() =>
     live ? read(defaults) : cleanStorefrontFilters(defaults),
   );
+  const request = catalogRequest(values);
   useEffect(() => {
     const restore = () => setValues(read(routeFilters(location.pathname)));
     window.addEventListener("popstate", restore);
@@ -67,17 +73,21 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
       location.pathname !== "/cart/"
     )
       tag.remove();
+    const page = filtered ? 1 : request.page;
+    const meta = catalogMeta(values.kind, page);
+    document.title = pageTitle(meta.title);
+    const description = document.querySelector<HTMLMetaElement>(
+      'meta[name="description"]',
+    );
+    if (description) description.content = meta.description;
     const link = document.querySelector<HTMLLinkElement>(
       'link[rel="canonical"]',
     );
     if (link) {
       const origin = new URL(link.href).origin;
-      link.href = new URL(
-        categoryPath(values.kind, filtered ? 1 : Number(values.page || 1)),
-        origin,
-      ).href;
+      link.href = new URL(categoryPath(values.kind, page), origin).href;
     }
-  }, [values, live]);
+  }, [values, live, request.page]);
   function navigate(next: FilterValues, page = 1) {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(cleanStorefrontFilters(next)))
@@ -88,7 +98,7 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
     history.pushState(null, "", `/${query ? `?${query}` : ""}#catalog`);
     setValues(read());
   }
-  return { values, navigate, ...catalogRequest(values) };
+  return { values, navigate, ...request };
 }
 
 function catalogRequest(values: FilterValues) {

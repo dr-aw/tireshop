@@ -542,6 +542,13 @@ test("administrator edits stock and request, dispatches once and retains history
   );
   await page.getByRole("button", { name: "Блог", exact: true }).click();
   await page.getByRole("button", { name: "Новая статья", exact: true }).click();
+  const blogTag = page.getByRole("checkbox", { name: "Блог", exact: true });
+  const newsTag = page.getByRole("checkbox", { name: "Новость", exact: true });
+  await expect(blogTag).toBeChecked();
+  await blogTag.uncheck();
+  await newsTag.check();
+  await page.getByRole("button", { name: "Добавить тег" }).click();
+  await page.locator(".material-tag input").fill("Обзор");
   await page.getByLabel("Адрес материала").fill("browser-material");
   await page.getByLabel("Заголовок", { exact: true }).fill("Проверка статьи");
   const visual = page.getByRole("textbox", { name: "Описание", exact: true });
@@ -558,7 +565,7 @@ test("administrator edits stock and request, dispatches once and retains history
     .getByLabel("Адрес", { exact: true })
     .fill("https://images.example.org/wheel.webp");
   await page.getByLabel("Описание изображения").fill("Колесо");
-  await page.getByRole("button", { name: "Вставить" }).click();
+  await page.getByRole("button", { name: "Вставить", exact: true }).click();
   await expect(visual.getByRole("img", { name: "Колесо" })).toBeVisible();
   await page.getByRole("button", { name: "Исходный HTML" }).click();
   await expect(
@@ -574,6 +581,10 @@ test("administrator edits stock and request, dispatches once and retains history
   await expect(
     preview.getByRole("heading", { name: "Проверка статьи" }),
   ).toBeVisible();
+  await expect(preview.locator(".blog-tags > span")).toHaveText([
+    "Новость",
+    "Обзор",
+  ]);
   await expect(preview.locator("blockquote")).toHaveCSS(
     "border-left-width",
     "4px",
@@ -582,12 +593,20 @@ test("administrator edits stock and request, dispatches once and retains history
     "src",
     "https://images.example.org/wheel.webp",
   );
+  await page.getByRole("button", { name: "Исходный HTML" }).click();
+  await visual.press("Control+End");
+  await page.getByRole("button", { name: "Вставить таблицу" }).click();
+  await page.keyboard.insertText("Размер шины");
+  await expect(preview.locator("th").first()).toHaveText("Размер шины");
   await page.getByRole("button", { name: "Сохранить черновик" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Черновик сохранён" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "К статьям" }).click();
   await page.getByRole("button", { name: /Проверка статьи.*Черновик/ }).click();
+  await expect(newsTag).toBeChecked();
+  await expect(blogTag).not.toBeChecked();
+  await expect(page.locator(".material-tag input")).toHaveValue("Обзор");
   await page.getByRole("button", { name: "Опубликовать", exact: true }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Снимок обновлён" }),
@@ -601,6 +620,12 @@ test("administrator edits stock and request, dispatches once and retains history
   expect(
     snap.materials.find((m) => m.slug === "browser-material").body,
   ).toContain("<h2>Пример</h2>");
+  expect(
+    snap.materials.find((m) => m.slug === "browser-material").body,
+  ).toContain("<th><p>Размер шины</p></th>");
+  expect(
+    snap.materials.find((m) => m.slug === "browser-material").settings.tags,
+  ).toEqual(["Новость", "Обзор"]);
   await page.getByRole("button", { name: "К статьям" }).click();
   await page
     .getByRole("button", { name: /Проверка статьи.*Опубликовано/ })

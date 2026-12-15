@@ -1,6 +1,31 @@
 import { MaterialHTML, materialText } from "./material-html";
 import type { PublishedMaterial } from "./page-data";
 
+export const suggestedTags = ["Блог", "Новость"];
+export function articleTags(m: PublishedMaterial) {
+  return m.settings?.tags ?? [suggestedTags[0]];
+}
+
+export function ArticleTags({ material }: { material: PublishedMaterial }) {
+  const tags = [
+    ...new Set(
+      articleTags(material)
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (!tags.length) return null;
+  return (
+    <span className="blog-tags">
+      {tags.map((tag) => (
+        <span key={tag} className={tag === "Новость" ? "blog-news" : undefined}>
+          {tag}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function articleSummary(m: PublishedMaterial) {
   if (m.summary?.trim()) return m.summary.trim();
   const text = materialText(m.body).replace(/\s+/g, " ").trim();
@@ -25,13 +50,16 @@ export function BlogArticle({
   return (
     <article className={"blog-article" + (compact ? " blog-card" : "")}>
       <header>
-        {m.published_at ? (
-          <time dateTime={m.published_at}>
-            {publicationDate.format(new Date(m.published_at))}
-          </time>
-        ) : draft ? (
-          <small>Черновик · дата появится при публикации</small>
-        ) : null}
+        <div className="blog-meta">
+          <ArticleTags material={m} />
+          {m.published_at ? (
+            <time dateTime={m.published_at}>
+              {publicationDate.format(new Date(m.published_at))}
+            </time>
+          ) : draft ? (
+            <small>Черновик · дата появится при публикации</small>
+          ) : null}
+        </div>
         {compact ? (
           <h2>
             <a href={"/blog/" + m.slug + "/"}>{m.title}</a>

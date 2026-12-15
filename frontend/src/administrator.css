@@ -1219,6 +1219,7 @@ body:has(.administrator) {
 }
 
 .materials-panel {
+  min-width: 0;
   padding: clamp(12px, 3vw, 24px);
 }
 .materials-panel button,
@@ -1279,6 +1280,7 @@ body:has(.administrator) {
 }
 .materials-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   max-width: 860px;
 }
@@ -1294,6 +1296,34 @@ body:has(.administrator) {
 }
 .material-page-settings > button {
   justify-self: start;
+}
+.materials-list .blog-tags {
+  margin-top: 6px;
+}
+.material-tag-presets {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.administrator .material-tag-presets label {
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 12px;
+  font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  cursor: pointer;
+}
+.material-tag-presets label:has(:checked) {
+  color: var(--accent);
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+}
+.administrator .material-tag-presets input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #c92332;
 }
 .material-tag {
   display: grid;
@@ -1355,6 +1385,7 @@ body:has(.administrator) {
 }
 .administrator .material-editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .material-editor legend {
@@ -1397,6 +1428,56 @@ body:has(.administrator) {
 }
 .material-input > :last-child {
   margin-bottom: 0;
+}
+
+.material-editor > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.material-editor .material-input,
+.material-editor > textarea {
+  overflow-x: auto;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.material-editor .material-input .selectedCell {
+  background: color-mix(in srgb, var(--focus) 22%, transparent);
+}
+.material-table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.administrator .material-table-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 7px;
+  font-size: 13px;
+}
+.administrator .material-table-tools button:enabled:hover {
+  background: var(--hover);
+}
+.administrator .material-image {
+  width: min(420px, 92vw);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px;
+  color: var(--ink);
+  background: var(--surface);
+}
+.material-image::backdrop {
+  background: #0b122166;
+}
+.material-image h3 {
+  margin: 0 0 14px;
+}
+.administrator .material-image fieldset {
+  display: grid;
+  gap: 12px;
+}
+.material-image [role="alert"] {
+  color: var(--accent);
 }
 
 .material-preview {
