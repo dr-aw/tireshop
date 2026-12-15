@@ -3,7 +3,7 @@ const materials = [
   {
     slug: "news",
     title: "Новые поступления",
-    body: "<p>Обновление каталога</p>",
+    body: '<p>Обновление <a href="/">каталога</a></p><p></p><p><a href="tel:+70000000000">Позвонить</a></p>',
     settings: { tags: ["Новость", "Зима"] },
   },
   { slug: "old", title: "Как выбрать размер", body: "<p>Старая статья</p>" },
@@ -13,6 +13,37 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/products/snapshot", (route) =>
     route.fulfill({ json: { materials } }),
   );
+});
+
+test("article links and phone numbers stand out in both themes", async ({
+  page,
+}) => {
+  await page.goto("/blog/news/");
+  const prose = page.locator(".blog-article .material-prose");
+  await expect(prose.locator("p:empty")).toBeVisible();
+  const links = prose.getByRole("link");
+  await expect(links).toHaveCount(2);
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((theme) => {
+      document.documentElement.dataset.theme = theme;
+    }, theme);
+    const textColor = await prose.evaluate(
+      (node) => getComputedStyle(node).color,
+    );
+    for (const link of await links.all()) {
+      const color = () => link.evaluate((node) => getComputedStyle(node).color);
+      await expect(link).toHaveCSS("text-decoration-line", "underline");
+      const base = await color();
+      expect(base).not.toBe(textColor);
+      await link.hover();
+      const hover = await color();
+      expect(hover).not.toBe(base);
+      await page.mouse.down();
+      expect(await color()).not.toBe(hover);
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+    }
+  }
 });
 
 test("blog shows published tags and remembers the layout across article navigation", async ({

@@ -1209,7 +1209,6 @@ body:has(.administrator) {
 }
 
 .material-input {
-  min-height: 9rem;
   padding: 0.75rem;
   border: 1px solid currentColor;
   border-radius: 0.35rem;
@@ -1421,7 +1420,6 @@ body:has(.administrator) {
 }
 .material-editor .material-input {
   border-color: #a0a5ad99;
-  min-height: 180px;
 }
 .material-input > :first-child {
   margin-top: 0;
@@ -1435,10 +1433,60 @@ body:has(.administrator) {
   max-width: 100%;
 }
 .material-editor .material-input,
-.material-editor > textarea {
-  overflow-x: auto;
+.material-editor .material-source textarea {
+  min-height: min(180px, 70dvh);
+  max-height: 70dvh;
+  overflow: auto;
   overflow-wrap: normal;
   word-break: normal;
+}
+.material-source {
+  position: relative;
+  background: var(--surface);
+  border-radius: 9px;
+}
+.material-source pre,
+.material-source textarea {
+  margin: 0;
+  padding: 10px 12px;
+  font:
+    14px/1.6 ui-monospace,
+    Consolas,
+    monospace;
+  font-variant-ligatures: none;
+  white-space: pre;
+  tab-size: 2;
+}
+.material-source pre {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  pointer-events: none;
+  border: 1px solid transparent;
+}
+.material-source pre span {
+  color: #1658a3;
+}
+:root[data-theme="dark"] .material-source pre span {
+  color: #8ecaff;
+}
+:root .administrator .material-editor .material-source textarea {
+  position: relative;
+  display: block;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ink);
+}
+.material-source textarea::selection {
+  background: #4285ec55;
+}
+@media (forced-colors: active) {
+  .material-source pre {
+    display: none;
+  }
+  :root .administrator .material-editor .material-source textarea {
+    color: CanvasText;
+  }
 }
 .material-editor .material-input .selectedCell {
   background: color-mix(in srgb, var(--focus) 22%, transparent);
@@ -1483,6 +1531,7 @@ body:has(.administrator) {
 .material-preview {
   width: 100%;
   height: clamp(320px, 62vh, 700px);
+  max-height: 70dvh;
   border: 1px solid #a0a5ad88;
   border-radius: 10px;
   background: white;

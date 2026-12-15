@@ -1,5 +1,6 @@
 import {
   Pilcrow,
+  CornerDownLeft,
   Heading2,
   Heading3,
   Bold,
@@ -24,6 +25,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import { materialImageURL } from "./media-url";
 import { MaterialImage } from "./material-image";
+import { MaterialSource } from "./material-source";
 import {
   tableExtensions,
   TableTools,
@@ -36,6 +38,7 @@ import type { PublishedMaterial } from "./page-data";
 
 const icons: Record<string, typeof Bold> = {
   Абзац: Pilcrow,
+  "Перенос строки": CornerDownLeft,
   H2: Heading2,
   H3: Heading3,
   Жирный: Bold,
@@ -99,23 +102,21 @@ const extensions = [
   center,
 ];
 function editableHTML(value: string) {
-  if (/<[a-z]/i.test(value)) return value;
-  return value
-    .split(/\r?\n/)
-    .map(
-      (line) =>
-        "<p>" +
-        line
-          .replaceAll("&", "&amp;")
-          .replaceAll("<", "&lt;")
-          .replaceAll(">", "&gt;") +
-        "</p>",
-    )
-    .join("");
+  if (/<[a-z]/i.test(value)) return value.replaceAll("<p><br></p>", "<p></p>");
+  const text = value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replace(/\r?\n/g, "<br>");
+  return "<p>" + text + "</p>";
 }
 function editorHTML(editor: Editor) {
   const html = editor.getHTML();
-  return html === "<p></p>" ? "" : html;
+  // Preserve blank lines before another block, without filling empty cells or
+  // the trailing paragraph ProseMirror provides after tables and images.
+  return html === "<p></p>"
+    ? ""
+    : html.replace(/<p><\/p>(?=<[a-z])/g, "<p><br></p>");
 }
 export function MaterialEditor({
   canUpload = true,
@@ -198,13 +199,7 @@ export function MaterialEditor({
         <Code2 size={15} /> Исходный HTML
       </button>
       {source ? (
-        <textarea
-          rows={10}
-          wrap="off"
-          aria-label="Исходный HTML"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
+        <MaterialSource value={value} onChange={onChange} />
       ) : (
         <>
           {editor && (
@@ -215,6 +210,8 @@ export function MaterialEditor({
             >
               {Object.entries({
                 Абзац: () => editor.chain().focus().setParagraph().run(),
+                "Перенос строки": () =>
+                  editor.chain().focus().setHardBreak().run(),
                 H2: () =>
                   editor.chain().focus().toggleHeading({ level: 2 }).run(),
                 H3: () =>
@@ -246,7 +243,11 @@ export function MaterialEditor({
                     type="button"
                     key={label}
                     aria-label={label}
-                    title={label}
+                    title={
+                      label === "Перенос строки"
+                        ? "Перенос строки (Shift+Enter)"
+                        : label
+                    }
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={command}
                   >
@@ -280,6 +281,7 @@ export function MaterialEditor({
             </div>
           )}
           <EditorContent editor={editor} />
+          <small>Enter — новый абзац · Shift+Enter — перенос строки</small>
         </>
       )}
       <button
