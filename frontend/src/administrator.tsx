@@ -4,6 +4,7 @@ import {
   FileSpreadsheet,
   LogOut,
   Newspaper,
+  Pin,
   Plus,
   ReceiptText,
   RefreshCw,
@@ -50,6 +51,7 @@ import {
 import { AdminPhotoUpload } from "./admin-photo-upload";
 import { AdminPhotos, type AdminPhoto } from "./admin-photos";
 
+import { StorefrontOrderDialog } from "./admin-storefront-order";
 import { SaleDialog, channels } from "./admin-sale";
 export type Product = {
   photos?: AdminPhoto[];
@@ -63,6 +65,7 @@ export type Product = {
   available: boolean;
   version: number;
 };
+type ListedProduct = Product & { pinned_position?: number };
 type Item = {
   unit_label?: string;
   product_id: string;
@@ -197,7 +200,8 @@ export function Administrator() {
   const [requestStatuses, setRequestStatuses] = useState<string[]>([]);
   const [requestHasMore, setRequestHasMore] = useState(false);
   const [createdCount, setCreatedCount] = useState(0);
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<ListedProduct[]>([]);
+  const [orderProduct, setOrderProduct] = useState<Product | null>();
   const [choices, setChoices] = useState<Product[]>([]);
   const [offset, setOffset] = useState(0);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -239,6 +243,7 @@ export function Administrator() {
     setSalesRange(undefined);
     setFinance(initialFinance());
     setSale(undefined);
+    setOrderProduct(undefined);
     setChannel("");
     setTab("requests");
     setDetail(null);
@@ -319,7 +324,7 @@ export function Administrator() {
       sort: order.sort,
       direction: order.direction,
     });
-    const data = await api<{ items: Product[]; total: number }>(
+    const data = await api<{ items: ListedProduct[]; total: number }>(
       `products?${params}`,
     );
     setProducts(data.items);
@@ -467,6 +472,20 @@ export function Administrator() {
           </form>
         ) : (
           <>
+            {admin && orderProduct !== undefined && (
+              <StorefrontOrderDialog
+                initial={orderProduct}
+                close={() => setOrderProduct(undefined)}
+                expired={() => clearSession("Сессия завершена. Войдите снова.")}
+                done={() => {
+                  setOrderProduct(undefined);
+                  void run(async () => {
+                    setNotice("Порядок витрины сохранён");
+                    await load("products", offset);
+                  });
+                }}
+              />
+            )}
             {sale !== undefined && !viewer && (
               <SaleDialog
                 initial={sale}
@@ -730,6 +749,15 @@ export function Administrator() {
                     settings={settings}
                     change={changeSettings}
                   />
+                  {admin && (
+                    <button
+                      className="admin-order-button"
+                      disabled={busy}
+                      onClick={() => setOrderProduct(null)}
+                    >
+                      <Pin size={16} aria-hidden="true" /> Порядок витрины
+                    </button>
+                  )}
                   <p className="admin-result-count">
                     Найдено: <strong>{productTotal}</strong>
                   </p>
@@ -920,7 +948,7 @@ export function Administrator() {
                           </tr>
                         </Fragment>
                       ))
-                    : products.map((p) => (
+                    : products.map(({ pinned_position, ...p }) => (
                         <tr
                           key={p.id}
                           className={
@@ -934,6 +962,43 @@ export function Administrator() {
                           <TableCells product={p} settings={settings} />
                           <td>
                             <div className="sale-actions">
+                              {admin &&
+                                (pinned_position ||
+                                  (p.available && p.stock > 0)) && (
+                                  <button
+                                    className="admin-pin"
+                                    disabled={busy}
+                                    title={
+                                      pinned_position
+                                        ? "Порядок витрины"
+                                        : "Поставить первым на витрине"
+                                    }
+                                    aria-label={
+                                      (pinned_position
+                                        ? "Закреплено на месте " +
+                                          pinned_position
+                                        : "Поставить первым на витрине") +
+                                      ": " +
+                                      p.name
+                                    }
+                                    onClick={() =>
+                                      setOrderProduct(
+                                        pinned_position ? null : p,
+                                      )
+                                    }
+                                  >
+                                    <Pin
+                                      size={16}
+                                      fill={
+                                        pinned_position
+                                          ? "currentColor"
+                                          : "none"
+                                      }
+                                      aria-hidden="true"
+                                    />
+                                    {pinned_position}
+                                  </button>
+                                )}
                               {!viewer && p.available && p.stock > 0 && (
                                 <button
                                   className="sell"

@@ -139,6 +139,7 @@ func TestAdministratorHTTP(t *testing.T) {
 		t.Fatal("withdraw")
 	}
 	testStructuredMaterials(t, admin, cs.URL, call)
+	testStorefrontOrder(t, admin, cs.URL, call)
 	id := newTestProduct(t, catalog, 8)
 	order := newTestRequest(t, requests, []string{id}, 2)
 	var baseline int64

@@ -51,6 +51,10 @@ for (const role of ["operator", "viewer"]) {
       await expect(button("Финансы")).toHaveCount(role === "viewer" ? 0 : 1);
       await button("Каталог и остатки").click();
       await expect(button("Добавить товар")).toHaveCount(0);
+      await expect(button("Порядок витрины")).toHaveCount(0);
+      await expect(
+        button("Поставить первым на витрине: Test product"),
+      ).toHaveCount(0);
       await expect(button("Продать")).toHaveCount(role === "operator" ? 1 : 0);
       if (role === "operator") {
         await button("Продать").click();

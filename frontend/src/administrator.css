@@ -2181,3 +2181,96 @@ body:has(.administrator) {
   color: #251c04;
   border-radius: 3px;
 }
+
+.administrator :is(.admin-order-button, .admin-pin) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 12px;
+}
+.administrator .sale-actions .admin-pin {
+  flex: none;
+  min-width: 40px;
+  padding-inline: 8px;
+}
+.administrator .admin-pin:has(svg[fill="currentColor"]) {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+}
+.administrator .storefront-order[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(730px, calc(100vw - 20px));
+  max-height: 94dvh;
+  gap: 12px;
+}
+.storefront-order .order-tools,
+.storefront-order .order-controls,
+.storefront-order .order-handle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.storefront-order .order-announcement {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.storefront-order ol {
+  margin: 0;
+  list-style: none;
+  padding: 0;
+  overflow: auto;
+  min-height: min-content;
+}
+.storefront-order ol:not(:empty) {
+  min-height: min(24dvh, 130px);
+  overscroll-behavior: contain;
+}
+.storefront-order li {
+  display: grid;
+  padding: 10px 4px;
+  align-items: center;
+  gap: 10px;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  border-top: 1px solid var(--line);
+}
+.storefront-order li[data-target="true"] {
+  background: var(--accent-bg);
+  box-shadow: inset 0 0 0 2px var(--accent-border);
+}
+.storefront-order .order-handle {
+  color: var(--muted);
+  cursor: grab;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.administrator .storefront-order .order-controls button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 40px;
+  height: 40px;
+}
+@media (max-width: 600px) {
+  .storefront-order li {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .storefront-order .order-controls {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+  .storefront-order .order-handle svg {
+    display: none;
+  }
+  .storefront-order .order-tools button {
+    flex: auto;
+  }
+}

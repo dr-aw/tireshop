@@ -256,11 +256,8 @@ async function page(
   await mkdir(dirname(resolve(target, dest)), { recursive: true });
   await writeFile(resolve(target, dest), html);
 }
-const products: Product[] = [...snap.items].sort(
-  (a: Product, b: Product) =>
-    Number(Boolean(b.images?.length)) - Number(Boolean(a.images?.length)) ||
-    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-);
+// The snapshot already contains the public order, including manual pins.
+const products: Product[] = snap.items;
 for (const kind of Object.keys(catalogPages)) {
   const items = products.filter(
     (p) => (p.stock ?? 0) > 0 && (!kind || p.details?.kind === kind),

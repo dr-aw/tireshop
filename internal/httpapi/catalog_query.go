@@ -27,7 +27,8 @@ var tyreFilters = map[string]bool{"size": true, "tyre_width": true, "aspect_rati
 var wheelFilters = map[string]bool{"width": true, "wheel_offset": true, "pcd": true, "wheel_type": true, "center_bore": true}
 
 // Keep the public default identical to the build-time snapshot ordering.
-const publicCatalogOrder = "EXISTS (SELECT 1 FROM catalog.product_images photo WHERE photo.product_id=p.product_id) DESC, p.product_id ASC"
+const catalogOrderSource = "catalog.product_details p LEFT JOIN catalog.storefront_pins pin USING(product_id)"
+const publicCatalogOrder = "pin.position ASC NULLS LAST, EXISTS (SELECT 1 FROM catalog.product_images photo WHERE photo.product_id=p.product_id) DESC, p.product_id ASC"
 
 type catalogQuery struct {
 	Where, Order  string
@@ -345,8 +346,8 @@ func sortedFacets(sets map[string]map[string]bool) map[string][]string {
 // Applying the same order again to the small page preserves the public contract.
 func publicCatalogPageQuery(q catalogQuery) (string, []any) {
 	args := append(append([]any(nil), q.Args...), q.Limit, q.Offset)
-	sql := "WITH selected AS MATERIALIZED (SELECT p.product_id FROM catalog.product_details p WHERE " + q.Where +
+	sql := "WITH selected AS MATERIALIZED (SELECT p.product_id FROM " + catalogOrderSource + " WHERE " + q.Where +
 		" ORDER BY " + q.Order + fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)-1, len(args)) +
-		") SELECT " + productColumns + " FROM selected JOIN catalog.product_details p USING(product_id) ORDER BY " + q.Order
+		") SELECT " + productColumns + " FROM " + catalogOrderSource + " JOIN selected USING(product_id) ORDER BY " + q.Order
 	return sql, args
 }
