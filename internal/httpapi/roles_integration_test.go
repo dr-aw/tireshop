@@ -145,6 +145,11 @@ func TestStaffRoles(t *testing.T) {
 	order := "requests/" + newTestRequest(t, requests, []string{newTestProduct(t, catalog, 10)}, 1)
 	product := newTestProduct(t, catalog, 1)
 	sale := `{"key":"00000000-0000-4000-8000-000000000081","channel":"direct","items":[{"product_id":"` + product + `","quantity":1,"unit_price_rub":125}]}`
+	textSale := `{"key":"00000000-0000-4000-8000-000000000082","channel":"direct","text_item":{"name":"Synthetic","day":"2002-01-01","quantity":1,"unit_price_rub":100}}`
+	call("POST", "requests", textSale, 201)
+	call("POST", "requests", strings.Replace(textSale, "Synthetic", "  ", 1), 422)
+	call("POST", "requests", strings.ReplaceAll(strings.Replace(textSale, "2002", "9999", 1), "000082", "000083"), 422)
+	call("POST", "requests", strings.Replace(textSale, "100}", "0}", 1), 422)
 	call("POST", "requests", sale, 201)
 	call("POST", "requests", sale, 201)
 	call("POST", "requests", strings.Replace(sale, "direct", "site", 1), 422)
@@ -173,6 +178,7 @@ func TestStaffRoles(t *testing.T) {
 	call("GET", order, "", 200)
 	call("PUT", order, "{}", 403)
 	call("POST", "requests", sale, 403)
+	call("POST", "requests", textSale, 403)
 	call("GET", "products", "", 200)
 	call("POST", "products", "{}", 403)
 	call("GET", "materials", "", 200)

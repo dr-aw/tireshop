@@ -378,13 +378,20 @@ test("administrator edits stock and request, dispatches once and retains history
   await expect(row.getByRole("cell").nth(2)).toHaveText("6");
   await requestsTab.click();
   await page.getByRole("button", { name: "Авито", exact: true }).click();
-  const saleRow = page.getByRole("row").filter({ hasText: "Авито" });
+  const saleRow = page
+    .getByRole("row")
+    .filter({ hasText: "Авито" })
+    .filter({ hasText: "browser-admin" });
   await expect(saleRow).toContainText("Продано");
   await expect(saleRow).toContainText(/34\s000/);
   await expect(page.locator(".sales-day").first()).toContainText(
     /Продано позиций 2 на сумму 34\s000 руб/,
   );
   await page.getByRole("button", { name: "Новая продажа" }).click();
+  await dialog.getByLabel("Поиск товара").fill("  browS  ");
+  await expect(dialog.locator(".sale-results strong mark").first()).toHaveText(
+    "Brows",
+  );
   await dialog.getByLabel("Поиск товара").fill("Browser synthetic tyre");
   await dialog.getByRole("button", { name: /Browser synthetic tyre/ }).click();
   await expect(dialog.getByLabel("Цена за ед.")).toHaveValue("18000");
@@ -400,6 +407,7 @@ test("administrator edits stock and request, dispatches once and retains history
     .click();
   await expect(row.getByRole("cell").nth(2)).toHaveText("5");
   await test.step("Record and reverse an expense", () => checkFinance(page));
+  await test.step("Record a text sale from finance", () => checkTextSale(page));
   await page
     .getByRole("button", { name: "Каталог и остатки", exact: true })
     .click();
@@ -730,3 +738,92 @@ async function checkFinance(page) {
     "0 руб.",
   );
 }
+
+async function checkTextSale(page) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 740 });
+  await button("Добавить доход").click();
+  const dialog = page.getByRole("dialog");
+  const sell = button("Продать без списания");
+  await expect(sell).toBeDisabled();
+  await expect(dialog.getByLabel("Канал продажи")).toHaveValue("direct");
+  await dialog.getByLabel("Канал продажи").selectOption("drom");
+  await dialog.getByLabel("Описание продажи").fill("Синтетическая услуга");
+  await dialog.getByLabel("Количество").fill("2");
+  await dialog.getByLabel("Цена за ед.").fill("352");
+  await dialog.getByLabel("Дата продажи").fill("2003-02-01");
+  await button("Из каталога").click();
+  await dialog.getByLabel("Поиск товара").fill("Browser synthetic tyre");
+  await dialog.getByRole("button", { name: /Browser synthetic tyre/ }).click();
+  await expect(button("Продать и списать")).toBeEnabled();
+  await button("Без списания").click();
+  await expect(dialog.locator(".sale-total")).toContainText("704 руб.");
+  expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(
+    true,
+  );
+  const posted = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/api/admin/requests"),
+  );
+  await sell.click();
+  const body = (await posted).postDataJSON();
+  expect(body.items).toBeUndefined();
+  expect(body.text_item).toEqual({
+    name: "Синтетическая услуга",
+    quantity: 2,
+    unit_price_rub: 352,
+    day: "2003-02-01",
+  });
+  await expect(page.locator(".fin-metrics button .fin-green")).toHaveText(
+    "704 руб.",
+  );
+  await expect(page.locator(".fin-stats")).toContainText("Сделок 1");
+  await page.locator(".fin-metrics button").first().click();
+  await button("Открыть").click();
+  const editor = page.locator(".admin-editor");
+  await expect(editor).toContainText("Синтетическая услуга");
+  await expect(editor).toContainText("01.02.2003");
+  await expect(editor).toContainText("Без списания");
+  await expect(editor.locator("a[href^='/products/']")).toHaveCount(0);
+  await expect(editor).not.toContainText("На складе");
+  await page.setViewportSize(viewport);
+}
+
+test("sale picker marks literal matches in names, SKU and sizes", async ({
+  page,
+}) => {
+  await page.route("**/api/admin/session", (route) =>
+    route.fulfill({ json: { username: "staff", role: "operator" } }),
+  );
+  await page.route("**/api/admin/requests?*", (route) =>
+    route.fulfill({ json: { items: [], created_count: 0 } }),
+  );
+  await page.route("**/api/admin/products?*", (route) =>
+    route.fulfill({
+      json: {
+        total: 1,
+        items: [
+          {
+            id: "test",
+            name: "205/85R16 Michelin XDW",
+            unit_price_rub: 4500,
+            stock: 5,
+            details: { sku: "MICH.[01]", size: "22.5" },
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/administrator");
+  await page.getByRole("button", { name: "Новая продажа" }).click();
+  const input = page.getByLabel("Поиск товара");
+  const marks = page.locator(".sale-results mark");
+  await input.fill("mich");
+  await expect(marks).toHaveText(["Mich", "MICH"]);
+  await input.fill(".[");
+  await expect(marks).toHaveText([".["]);
+  await input.fill("22.5");
+  await expect(marks).toHaveText(["22.5"]);
+  await input.fill("");
+  await expect(marks).toHaveCount(0);
+});
