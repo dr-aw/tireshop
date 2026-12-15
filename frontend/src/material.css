@@ -109,6 +109,31 @@
   overflow-wrap: anywhere;
   line-height: 1.7;
 }
+:is(.material-prose, .material-input) p {
+  margin-block: 0.5em;
+}
+/* Older drafts store blank lines as empty paragraphs. */
+.material-prose p:empty:not(:last-child)::before {
+  content: "\00a0";
+}
+:root[data-theme="dark"] :is(.blog-article .material-prose, .material-input) {
+  --link-hover: #ffb9be;
+  --link-active: #ff7985;
+}
+:is(.blog-article .material-prose, .material-input) a[href] {
+  color: var(--accent-text, var(--theme-danger, #bd2131));
+  text-decoration: underline;
+  text-underline-offset: 0.17em;
+  text-decoration-thickness: 1px;
+}
+:is(.blog-article .material-prose, .material-input)
+  a[href]:is(:hover, :focus-visible) {
+  color: var(--link-hover, #a21928);
+  text-decoration-thickness: 2px;
+}
+:is(.blog-article .material-prose, .material-input) a[href]:active {
+  color: var(--link-active, #781222);
+}
 .material-prose > :first-child {
   margin-top: 0;
 }
