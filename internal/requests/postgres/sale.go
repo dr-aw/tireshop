@@ -21,6 +21,7 @@ type Sale struct {
 	Marketplace string     `json:"marketplace"`
 	Comment     string     `json:"comment"`
 	Items       []SaleItem `json:"items"`
+	TextItem    *TextItem  `json:"text_item,omitzero"`
 }
 
 func ManualChannel(channel string) bool {
@@ -31,7 +32,14 @@ func (s *Store) Sell(ctx context.Context, actor string, in Sale) (Result, error)
 	in.Comment = strings.TrimSpace(in.Comment)
 	if !uuidPattern.MatchString(in.Key) || !ManualChannel(in.Channel) ||
 		in.Marketplace != "" ||
-		!validText(in.Comment, 0, 2000) || len(in.Items) == 0 || len(in.Items) > MaxItems {
+		!validText(in.Comment, 0, 2000) || len(in.Items) > MaxItems {
+		return Result{}, ErrInvalidSubmission
+	}
+	if in.TextItem != nil {
+		if len(in.Items) != 0 || !in.TextItem.Valid() {
+			return Result{}, ErrInvalidSubmission
+		}
+	} else if len(in.Items) == 0 {
 		return Result{}, ErrInvalidSubmission
 	}
 	items := make([]requests.RequestedItem, len(in.Items))
@@ -62,6 +70,9 @@ func (s *Store) Sell(ctx context.Context, actor string, in Sale) (Result, error)
 	}
 	if replay != nil {
 		return *replay, nil
+	}
+	if in.TextItem != nil {
+		return insertTextSale(ctx, tx, actor, in)
 	}
 
 	// Dispatch locks the rows until commit. Any subsequent validation failure

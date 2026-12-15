@@ -352,6 +352,7 @@ export function Administrator() {
     const d = await api<Detail>(`requests/${id}`);
     setDetail(d);
     setChoices([]);
+    if (d.request.items.every((item) => !item.product_id)) return;
     const all: Product[] = [];
     for (let start = 0; start <= 100000; start += 50) {
       const page = (await api<{ items: Product[] }>(`products?offset=${start}`))
@@ -470,13 +471,15 @@ export function Administrator() {
               <SaleDialog
                 initial={sale}
                 close={() => setSale(undefined)}
-                done={(id) => {
+                done={(id, textDay) => {
                   setSale(undefined);
                   void run(async () => {
                     setNotice(
                       "Продажа № " +
                         id.slice(0, 8) +
-                        " оформлена. Товары списаны.",
+                        (textDay
+                          ? " оформлена без списания."
+                          : " оформлена. Товары списаны."),
                     );
                     if (tab === "requests") await loadRequests(0, [], "", null);
                     else await load(tab, offset);
@@ -610,7 +613,9 @@ export function Administrator() {
                   <p>
                     {tab === "requests"
                       ? detail?.request.seller
-                        ? "Товары списаны при оформлении продажи."
+                        ? detail.request.items.some((item) => !item.product_id)
+                          ? "Продажа без списания со склада."
+                          : "Товары списаны при оформлении продажи."
                         : "Передача в доставку списывает весь состав заявки со склада."
                       : "Скрытая позиция исчезает с витрины. История заявок сохраняется."}
                   </p>
@@ -1262,6 +1267,20 @@ export function Administrator() {
   );
 }
 
+function ItemName({ item }: { item: Item }) {
+  if (!item.product_id) return <strong>{item.name}</strong>;
+  return (
+    <a
+      className="admin-product-link"
+      href={`/products/${item.product_id}`}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {item.name}
+    </a>
+  );
+}
+
 function RequestEditor({
   readOnly,
   detail,
@@ -1323,7 +1342,9 @@ function RequestEditor({
             ·{" "}
           </>
         )}
-        <RequestTime value={r.created_at} />
+        <RequestTime
+          value={r.seller ? (r.sold_at ?? r.created_at) : r.created_at}
+        />
       </p>
       <p className="admin-comment">
         {r.seller ? "Комментарий" : "Комментарий покупателя"}:{" "}
@@ -1355,30 +1376,31 @@ function RequestEditor({
             return (
               <div className="admin-line" key={item.product_id}>
                 <div className="admin-product-name">
-                  <span className="admin-thumbnail" aria-hidden="true">
-                    <BasketPhoto
-                      key={product?.image_url}
-                      id={item.product_id}
-                      name=""
-                      url={product?.image_url}
-                      lookup={false}
-                      fallback="—"
-                    />
-                  </span>
+                  {item.product_id && (
+                    <span className="admin-thumbnail" aria-hidden="true">
+                      <BasketPhoto
+                        key={product?.image_url}
+                        id={item.product_id}
+                        name=""
+                        url={product?.image_url}
+                        lookup={false}
+                        fallback="—"
+                      />
+                    </span>
+                  )}
                   <div>
-                    <a
-                      className="admin-product-link"
-                      href={`/products/${item.product_id}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {item.name}
-                    </a>
+                    <ItemName item={item} />
                     <small>
                       {rub(item.unit_price_rub)} / {item.unit_label || "шт."}
                       <br />
-                      На складе: {product?.stock ?? "неизвестно"}{" "}
-                      {item.unit_label || "шт."}
+                      {item.product_id ? (
+                        <>
+                          На складе: {product?.stock ?? "неизвестно"}{" "}
+                          {item.unit_label || "шт."}
+                        </>
+                      ) : (
+                        "Без списания"
+                      )}
                       {editable && item.quantity > (product?.stock ?? 0) && (
                         <span className="admin-stock-shortage" role="status">
                           {" "}
@@ -1509,7 +1531,7 @@ function RequestEditor({
               Отправка недоступна: проверьте количество и остатки позиций.
             </p>
           )}
-          {status === "cancelled" && (
+          {status === "cancelled" && items.some((item) => item.product_id) && (
             <p>Отмена не возвращает товар на склад автоматически.</p>
           )}
           {!readOnly && (
@@ -1568,16 +1590,8 @@ function RequestEditor({
                   <ul>
                     {snapshot.items.map((item) => (
                       <li key={item.product_id}>
-                        <a
-                          className="admin-product-link"
-                          href={`/products/${item.product_id}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {item.name}
-                        </a>{" "}
-                        — {item.quantity} {item.unit_label || "шт."} ×{" "}
-                        {rub(item.unit_price_rub)}
+                        <ItemName item={item} /> — {item.quantity}{" "}
+                        {item.unit_label || "шт."} × {rub(item.unit_price_rub)}
                       </li>
                     ))}
                   </ul>

@@ -81,7 +81,7 @@ func loadAdmin(ctx context.Context, tx pgx.Tx, id string, lock bool) (AdminReque
 	if err != nil {
 		return v, err
 	}
-	rows, err := tx.Query(ctx, `SELECT product_id::text,name,quantity,unit_price_rub,unit_label FROM requests.request_items WHERE request_id=$1::uuid ORDER BY product_id`, id)
+	rows, err := tx.Query(ctx, `SELECT coalesce(product_id::text,''),name,quantity,unit_price_rub,unit_label FROM requests.request_items WHERE request_id=$1::uuid ORDER BY product_id`, id)
 	if err != nil {
 		return v, err
 	}

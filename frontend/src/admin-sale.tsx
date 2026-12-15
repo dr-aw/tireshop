@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { rub } from "./finance-data";
+import { rub, today } from "./finance-data";
 import { api, APIError } from "./admin-api";
 import { unitLabel } from "./catalog-details";
 import { onSale } from "./admin-quick-filters";
@@ -15,6 +15,16 @@ export const channels: Record<string, string> = {
 };
 function line(product: Product) {
   return { product, quantity: 1, price: product.unit_price_rub };
+}
+
+// Match the literal, trimmed substring used by the catalog search.
+function highlighted(value: string, query: string) {
+  const term = query.trim();
+  if (!term) return value;
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return value
+    .split(new RegExp("(" + escaped + ")", "iu"))
+    .map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part));
 }
 
 function Picker({ add }: { add: (p: Product) => void }) {
@@ -70,9 +80,19 @@ function Picker({ add }: { add: (p: Product) => void }) {
               ? "Нет товаров в наличии"
               : page.items.map((p) => (
                   <button type="button" key={p.id} onClick={() => add(p)}>
-                    <strong>{p.name}</strong>
+                    <strong>{highlighted(p.name, query)}</strong>
                     <br />
-                    {p.details?.sku && p.details.sku + " · "}
+                    {p.details?.sku && (
+                      <>{highlighted(p.details.sku, query)} · </>
+                    )}
+                    {p.details?.size &&
+                      query.trim() &&
+                      p.details.size
+                        .toLowerCase()
+                        .includes(query.trim().toLowerCase()) &&
+                      !p.name.includes(p.details.size) && (
+                        <>{highlighted(p.details.size, query)} · </>
+                      )}
                     {rub(p.unit_price_rub)} · Остаток {p.stock}{" "}
                     {unitLabel(p.details)}
                   </button>
@@ -92,19 +112,69 @@ function Picker({ add }: { add: (p: Product) => void }) {
   );
 }
 
+function PriceFields({
+  quantity,
+  price,
+  maxQuantity,
+  amount = false,
+  setQuantity,
+  setPrice,
+}: {
+  quantity: number;
+  price: number;
+  maxQuantity: number;
+  amount?: boolean;
+  setQuantity: (q: number) => void;
+  setPrice: (p: number) => void;
+}) {
+  return (
+    <div className="sale-fields">
+      <label>
+        Количество
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={maxQuantity}
+          value={quantity || ""}
+          onChange={(e) => setQuantity(Number(e.target.value))}
+        />
+      </label>
+      <label>
+        {amount && quantity === 1 ? "Сумма, руб." : "Цена за ед., руб."}
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          placeholder="0"
+          value={price || ""}
+          onChange={(e) => setPrice(Number(e.target.value))}
+        />
+      </label>
+    </div>
+  );
+}
+
 export function SaleDialog({
   initial,
+  startWithoutStock = false,
   close,
   done,
 }: {
   initial: Product | null;
   close: () => void;
-  done: (id: string) => void;
+  startWithoutStock?: boolean;
+  done: (id: string, textDay?: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [key] = useState(() => crypto.randomUUID());
   const [items, setItems] = useState(() => (initial ? [line(initial)] : []));
   const [picking, setPicking] = useState(!initial);
+  const [withoutStock, setWithoutStock] = useState(startWithoutStock);
+  const [name, setName] = useState("");
+  const [day, setDay] = useState(today);
+  const [quantity, setQuantity] = useState(1);
+  const [price, setPrice] = useState(0);
   const [channel, setChannel] = useState("direct");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
@@ -114,18 +184,29 @@ export function SaleDialog({
     d.showModal();
     return () => d.close();
   }, []);
-  const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const total = withoutStock
+    ? quantity * price
+    : items.reduce((sum, i) => sum + i.price * i.quantity, 0);
   const valid =
-    items.length > 0 &&
     Number.isSafeInteger(total) &&
-    items.every(
-      (i) =>
-        i.quantity >= 1 &&
-        i.quantity <= Math.min(10000, i.product.stock) &&
-        i.price >= 1 &&
-        Number.isInteger(i.quantity) &&
-        Number.isInteger(i.price),
-    );
+    (withoutStock
+      ? name.trim() !== "" &&
+        day !== "" &&
+        day <= today() &&
+        Number.isInteger(quantity) &&
+        quantity >= 1 &&
+        quantity <= 10000 &&
+        Number.isInteger(price) &&
+        price >= 1
+      : items.length > 0 &&
+        items.every(
+          (i) =>
+            i.quantity >= 1 &&
+            i.quantity <= Math.min(10000, i.product.stock) &&
+            i.price >= 1 &&
+            Number.isInteger(i.quantity) &&
+            Number.isInteger(i.price),
+        ));
   async function sell() {
     if (!valid || busy) return;
     setBusy(true);
@@ -135,18 +216,29 @@ export function SaleDialog({
         key,
         channel,
         comment,
-        items: items.map((i) => ({
-          product_id: i.product.id,
-          quantity: i.quantity,
-          unit_price_rub: i.price,
-        })),
+        ...(withoutStock
+          ? {
+              text_item: {
+                name: name.trim(),
+                day,
+                quantity,
+                unit_price_rub: price,
+              },
+            }
+          : {
+              items: items.map((i) => ({
+                product_id: i.product.id,
+                quantity: i.quantity,
+                unit_price_rub: i.price,
+              })),
+            }),
       });
-      done(result.request_id);
+      done(result.request_id, withoutStock ? day : undefined);
     } catch (e) {
       setError(
         e instanceof APIError && e.status < 500
           ? e.message
-          : "Результат не подтверждён. Повторите в этом окне с теми же данными, чтобы избежать двойного списания.",
+          : "Результат не подтверждён. Повторите в этом окне с теми же данными, чтобы не записать продажу дважды.",
       );
       setBusy(false);
     }
@@ -173,6 +265,24 @@ export function SaleDialog({
         </button>
       </div>
       <fieldset disabled={busy}>
+        <div className="sale-mode" role="group" aria-label="Способ оформления">
+          {[
+            { label: "Из каталога", text: false },
+            { label: "Без списания", text: true },
+          ].map(({ label, text }) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={withoutStock === text}
+              onClick={() => {
+                setWithoutStock(text);
+                setError("");
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="sale-fields">
           <label>
             Канал продажи
@@ -190,91 +300,116 @@ export function SaleDialog({
             </select>
           </label>
         </div>
-        {items.map((i, index) => {
-          const p = i.product;
-          const update = (change: Partial<typeof i>) =>
-            setItems(items.map((x) => (x === i ? { ...i, ...change } : x)));
-          return (
-            <div key={p.id} className="sale-line">
-              <strong>{p.name}</strong>
-              <div className="sale-stock">
-                {p.details?.sku && p.details.sku + " · "}Остаток {p.stock}{" "}
-                {unitLabel(p.details)}
-                {i.quantity > 0 &&
-                  i.quantity <= p.stock &&
-                  Number.isInteger(i.quantity) &&
-                  " → " + (p.stock - i.quantity) + " " + unitLabel(p.details)}
-              </div>
-              <div className="sale-fields">
-                <label>
-                  Количество
-                  <input
-                    type="number"
-                    min={1}
-                    max={Math.min(10000, p.stock)}
-                    value={i.quantity || ""}
-                    onChange={(e) =>
-                      update({ quantity: Number(e.target.value) })
-                    }
+        {withoutStock ? (
+          <>
+            <label>
+              Описание продажи
+              <input
+                autoFocus
+                maxLength={300}
+                placeholder="Что продали или за что получили оплату"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <PriceFields
+              quantity={quantity}
+              price={price}
+              maxQuantity={10000}
+              amount
+              setQuantity={setQuantity}
+              setPrice={setPrice}
+            />
+            <label>
+              Дата продажи
+              <input
+                type="date"
+                max={today()}
+                value={day}
+                onChange={(e) => setDay(e.target.value)}
+              />
+            </label>
+          </>
+        ) : (
+          <>
+            {items.map((i, index) => {
+              const p = i.product;
+              const update = (change: Partial<typeof i>) =>
+                setItems(items.map((x) => (x === i ? { ...i, ...change } : x)));
+              return (
+                <div key={p.id} className="sale-line">
+                  <strong>{p.name}</strong>
+                  <div className="sale-stock">
+                    {p.details?.sku && p.details.sku + " · "}Остаток {p.stock}{" "}
+                    {unitLabel(p.details)}
+                    {i.quantity > 0 &&
+                      i.quantity <= p.stock &&
+                      Number.isInteger(i.quantity) &&
+                      " → " +
+                        (p.stock - i.quantity) +
+                        " " +
+                        unitLabel(p.details)}
+                  </div>
+                  <PriceFields
+                    quantity={i.quantity}
+                    price={i.price}
+                    maxQuantity={Math.min(10000, p.stock)}
+                    setQuantity={(quantity) => update({ quantity })}
+                    setPrice={(price) => update({ price })}
                   />
-                </label>
-                <label>
-                  Цена за ед., руб.
-                  <input
-                    type="number"
-                    min={1}
-                    value={i.price || ""}
-                    onChange={(e) => update({ price: Number(e.target.value) })}
-                  />
-                </label>
-              </div>
-              <div className="sale-actions">
-                <button
-                  type="button"
-                  aria-label={"Удалить " + p.name}
-                  onClick={() => {
-                    setItems(items.filter((_, n) => n !== index));
-                    if (items.length === 1) setPicking(true);
-                  }}
-                >
-                  Удалить
-                </button>
-                <strong
-                  className={
-                    i.quantity > p.stock ? "admin-stock-shortage" : undefined
-                  }
-                >
-                  {i.quantity > p.stock
-                    ? "Недостаточно товара"
-                    : rub(i.price * i.quantity)}
-                </strong>
-              </div>
-            </div>
-          );
-        })}
-        {picking && (
-          <Picker
-            add={(p) => {
-              const existing = items.find((i) => i.product.id === p.id);
-              setItems(
-                existing
-                  ? items.map((i) =>
-                      i === existing ? { ...i, quantity: i.quantity + 1 } : i,
-                    )
-                  : [...items, line(p)],
+                  <div className="sale-actions">
+                    <button
+                      type="button"
+                      aria-label={"Удалить " + p.name}
+                      onClick={() => {
+                        setItems(items.filter((_, n) => n !== index));
+                        if (items.length === 1) setPicking(true);
+                      }}
+                    >
+                      Удалить
+                    </button>
+                    <strong
+                      className={
+                        i.quantity > p.stock
+                          ? "admin-stock-shortage"
+                          : undefined
+                      }
+                    >
+                      {i.quantity > p.stock
+                        ? "Недостаточно товара"
+                        : rub(i.price * i.quantity)}
+                    </strong>
+                  </div>
+                </div>
               );
-              setPicking(false);
-            }}
-          />
-        )}
-        {items.length > 0 && (
-          <button
-            type="button"
-            disabled={items.length >= 100}
-            onClick={() => setPicking(!picking)}
-          >
-            {picking ? "Скрыть поиск" : "+ Добавить товар"}
-          </button>
+            })}
+            {picking && (
+              <Picker
+                add={(p) => {
+                  const existing = items.find((i) => i.product.id === p.id);
+                  setItems(
+                    existing
+                      ? items.map((i) =>
+                          i === existing
+                            ? { ...i, quantity: i.quantity + 1 }
+                            : i,
+                        )
+                      : [...items, line(p)],
+                  );
+                  setPicking(false);
+                }}
+              />
+            )}
+            {items.length > 0 && (
+              <button
+                type="button"
+                disabled={items.length >= 100}
+                onClick={() => setPicking(!picking)}
+              >
+                {picking ? "Скрыть поиск" : "+ Добавить товар"}
+              </button>
+            )}
+          </>
         )}
         <label>
           Комментарий
@@ -290,7 +425,11 @@ export function SaleDialog({
             Итого ·{" "}
             {Number.isSafeInteger(total) ? rub(total) : "Проверьте сумму"}
           </strong>
-          <small>При подтверждении товары сразу спишутся со склада.</small>
+          <small>
+            {withoutStock
+              ? "Остатки на складе не изменятся."
+              : "При подтверждении товары сразу спишутся со склада."}
+          </small>
         </div>
         {error && (
           <div className="admin-error" role="alert">
@@ -307,7 +446,11 @@ export function SaleDialog({
             disabled={!valid}
             onClick={() => void sell()}
           >
-            {busy ? "Списываем…" : "Продать и списать"}
+            {busy
+              ? "Сохраняем…"
+              : withoutStock
+                ? "Продать без списания"
+                : "Продать и списать"}
           </button>
         </div>
       </fieldset>
