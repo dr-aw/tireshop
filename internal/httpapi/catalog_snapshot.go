@@ -34,7 +34,7 @@ func catalogSnapshot(pool *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 		defer tx.Rollback(ctx)
-		rows, err := tx.Query(ctx, "SELECT "+productColumns+" FROM catalog.product_details p WHERE p.is_available ORDER BY "+publicCatalogOrder+" LIMIT 10001")
+		rows, err := tx.Query(ctx, "SELECT "+productColumns+" FROM "+catalogOrderSource+" WHERE p.is_available ORDER BY "+publicCatalogOrder+" LIMIT 10001")
 		if err != nil {
 			httpcommon.Fail(w, 503, "unavailable", "Экспорт временно недоступен")
 			return

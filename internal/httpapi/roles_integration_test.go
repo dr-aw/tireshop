@@ -85,6 +85,7 @@ func TestStaffRoles(t *testing.T) {
 	call("POST", "users", create, 409)
 	call("POST", "login", `{"username":"staff","password":"abcdefghijklmno"}`, 200)
 	operator := cookie
+	call("PUT", "products/order", "{}", 403)
 	const report = "finance?from=2025-03-01&to=2025-03-31"
 	const ledger = "expenses?from=2025-03-01&to=2025-03-31"
 	const expense = `{"id":"00000000-0000-4000-8000-000000000072","day":"2025-03-15","amount_rub":1200,"category":"shipping","comment":"Example"}`
@@ -171,6 +172,7 @@ func TestStaffRoles(t *testing.T) {
 	call("POST", "login", `{"username":"staff","password":"abcdefghijklmno"}`, 401)
 	call("POST", "login", `{"username":"staff","password":"111111111111111"}`, 200)
 	viewer := cookie
+	call("PUT", "products/order", "{}", 403)
 	call("GET", report, "", 403)
 	call("GET", ledger, "", 403)
 	call("POST", "expenses", expense, 403)

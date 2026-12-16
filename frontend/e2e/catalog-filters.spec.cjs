@@ -1,4 +1,4 @@
-const { test, expect } = require(process.env.PLAYWRIGHT_TEST_MODULE);
+const { test, expect } = require("./catalog-admin.cjs");
 
 test("catalog filters paginate on the server, restore URL history and keep the cart", async ({
   page,
@@ -134,17 +134,8 @@ test("catalog filters paginate on the server, restore URL history and keep the c
 });
 
 test("administrator filters the same catalog through the protected endpoint", async ({
-  page,
+  catalogPage: page,
 }) => {
-  await page.goto("/administrator");
-  await page.getByLabel("Логин", { exact: true }).fill("browser-admin");
-  await page
-    .getByLabel("Пароль", { exact: true })
-    .fill("synthetic-test-password");
-  await page.getByRole("button", { name: "Войти", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Каталог и остатки", exact: true })
-    .click();
   await page.getByRole("button", { name: "Шины", exact: true }).click();
   const filters = page.locator(".admin-filter-panel");
   await filters.locator("summary").click();
@@ -174,18 +165,8 @@ test("administrator filters the same catalog through the protected endpoint", as
 });
 
 test("typed editor derives tyre dimensions and clears them when changing kind", async ({
-  page,
+  catalogPage: page,
 }) => {
-  await page.goto("/administrator");
-  await page.getByLabel("Логин", { exact: true }).fill("browser-admin");
-  await page
-    .getByLabel("Пароль", { exact: true })
-    .fill("synthetic-test-password");
-  await page.getByRole("button", { name: "Войти", exact: true }).click();
-  await page.getByRole("heading", { name: "Продажи" }).waitFor();
-  await page
-    .getByRole("button", { name: "Каталог и остатки", exact: true })
-    .click();
   await page.getByRole("button", { name: "Шины", exact: true }).click();
   const filters = page.locator(".admin-filter-panel");
   await filters.locator("summary").click();
