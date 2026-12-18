@@ -11,6 +11,8 @@
 | --- | :---: | :---: | :---: | :---: |
 | Режим в сводке `repository` | `feature` | `integrate` | `verify` | `verify` |
 | Поиск секретов и сверка версий миграций | ✅ | ✅ | ✅ | ✅ |
+| Номер версии и русское описание | ✅ | ✅ | ✅ | ✅ |
+| Рост версии и неизменность истории выпусков | ❌ | ❌ | ✅ | ✅ |
 | Проверка workflows и скриптов CI | ✅ | ✅ | ❌ | ❌ |
 | Go-тесты с race detector, lint, govulncheck | 🔎 | ❌ | ❌ | ❌ |
 | TypeScript, Prettier, bun audit | 🔎 | ❌ | ❌ | ❌ |
@@ -26,7 +28,8 @@
 | Сохранение `api-release.json` для текущего SHA | ❌ | ✅ | ❌ | ✅ |
 | Автослияние агентского PR в dev | ⚙️ | ❌ | ❌ | ❌ |
 | Создание или обновление релизного PR | ❌ | ⚙️ | ❌ | ❌ |
-| Тег выпуска, миграции production, Cloud Run и /ready | ❌ | ❌ | ❌ | ⚙️ |
+| Тег `vX.Y.Z` и GitHub Release после успешного CI | ❌ | ❌ | ❌ | ✅ |
+| Тег `production/<SHA>`, миграции production, Cloud Run и /ready | ❌ | ❌ | ❌ | ⚙️ |
 | Публикация витрины в Yandex | ❌ | ❌ | ❌ | ⚙️ |
 
 **Когда CI повторяется.** Таблица описывает успешную цепочку с совпадающими
@@ -39,8 +42,8 @@
 - `AGENT_DELIVERY_ENABLED` включает выполнение задачи, независимое ревью
   до открытия PR, исправление ошибок CI и автоматизацию PR. В `main` сливает владелец.
 - `GITOPS_ENABLED` включает автоматический выпуск API. В ручном режиме
-  для Deploy Cloud Run используйте ID успешного CI на `main`.
+  для Deploy Cloud Run используйте тег версии или ID успешного CI на `main`.
 - `YANDEX_STATIC_DEPLOY_ENABLED` включает автопубликацию витрины.
   С GitOps она ждёт готовности API, без него может стартовать сразу при push в `main`.
 
-[Workflow CI](.github/workflows/ci.yml) · [Порядок выпуска](docs/guides/deployment.md) · [Подключение App](docs/guides/agent-delivery.md)
+[Версии и changelog](docs/guides/releases.md) · [Workflow CI](.github/workflows/ci.yml) · [Порядок выпуска](docs/guides/deployment.md) · [Подключение App](docs/guides/agent-delivery.md)

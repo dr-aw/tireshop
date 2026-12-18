@@ -1,10 +1,25 @@
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+const project = new URL("../", import.meta.url);
+const notes = execFileSync("bash", ["scripts/release-notes.sh"], {
+  cwd: project,
+  encoding: "utf8",
+});
 
 // The CLI is versioned by mise. API targets can be replaced by the test harness.
 export default {
   // Avoid a dependency discovery reload when the editor opens its first preview.
   optimizeDeps: { include: ["react-dom/server"] },
   define: {
+    __APP_RELEASE__: JSON.stringify({
+      version: readFileSync(new URL("VERSION", project), "utf8").trim(),
+      changes: notes
+        .trimEnd()
+        .split("\n")
+        .map((line) => line.slice(2)),
+    }),
     __PUBLIC_MEDIA_BASE__: JSON.stringify(
       process.env.VITE_MEDIA_BASE_URL || "",
     ),

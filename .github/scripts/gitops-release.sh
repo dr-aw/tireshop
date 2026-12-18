@@ -33,12 +33,12 @@ case "${1:?record, resolve, migrate, check, ready, failed or storefront}" in
     ' "$GITHUB_EVENT_PATH" >/dev/null
     gh api "$repo/actions/runs/$CI_RUN_ID/jobs?filter=latest&per_page=100" > "$release_dir/jobs.json"
     bash .github/scripts/release-policy.sh
-    jq -ec --arg run "$CI_RUN_ID" --slurpfile policy "$policy" \
+    jq -ec --arg run "$CI_RUN_ID" --arg version "$(<VERSION)" --slurpfile policy "$policy" \
       --arg tree "$(git rev-parse 'HEAD^{tree}')" --slurpfile jobs "$release_dir/jobs.json" '
       def passed($job; $step): any($jobs[0].jobs[];
         .name==$job and .conclusion=="success" and
         any(.steps[]; .name==$step and .conclusion=="success"));
-      select(.tree==$tree and .migrations==$policy[0].migrations and
+      select(.tree==$tree and .version==$version and .migrations==$policy[0].migrations and
         (.images|keys)==["catalog","exchange","requests"]) |
       if .source then
         select(passed("repository"; "Verify dev release") and
@@ -47,7 +47,7 @@ case "${1:?record, resolve, migrate, check, ready, failed or storefront}" in
       else
         select(passed("integration"; "Staging"))
       end |
-      {schema_version,commit,tree,source,images,ci_run_id:$run,migrations}
+      {schema_version,version,commit,tree,source,images,ci_run_id:$run,migrations}
     ' "$manifest" > "$release_dir/tag.json"
     existing=$(gh api "$repo/git/matching-refs/tags/$tag" --jq 'length')
     if [[ "$existing" == 0 ]]; then
@@ -61,9 +61,9 @@ case "${1:?record, resolve, migrate, check, ready, failed or storefront}" in
     object=$(gh api "$repo/git/ref/tags/$tag" --jq '.object | select(.type=="tag") | .sha')
     [[ "$object" =~ ^[0-9a-f]{40}$ ]]
     gh api "$repo/git/tags/$object" | jq -e --arg tag "$tag" --arg sha "$sha" \
-      --slurpfile policy "$policy" '
+      --arg version "$(<VERSION)" --slurpfile policy "$policy" '
       select(.tag==$tag and .object.type=="commit" and .object.sha==$sha) |
-      .message | fromjson | select(.migrations==$policy[0].migrations and
+      .message | fromjson | select(.version==$version and .migrations==$policy[0].migrations and
         (.ci_run_id | test("^[0-9]+$")) and (.images|keys)==["catalog","exchange","requests"])
     ' > "$manifest"
     bash .github/scripts/cloud-run-release.sh validate

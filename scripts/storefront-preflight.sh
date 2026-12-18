@@ -17,8 +17,8 @@ jq -e '.materials | type == "array"' "$snapshot" >/dev/null || { echo "Public sn
 version=$(jq -er '.version | select(test("^[a-f0-9]{64}$"))' "$snapshot")
 incremental=false
 if [[ "${FORCE_BUILD:-false}" != true ]] && jq -e \
-  --arg inputs "${STOREFRONT_INPUTS:?}" --arg origin "$SITE_ORIGIN" --arg media "${VITE_MEDIA_BASE_URL:-}" '
-    .schema_version == 2 and .build_inputs == $inputs and .origin == $origin and .media == $media
+  --arg release "$(<VERSION)" --arg inputs "${STOREFRONT_INPUTS:?}" --arg origin "$SITE_ORIGIN" --arg media "${VITE_MEDIA_BASE_URL:-}" '
+    .schema_version == 2 and .release == $release and .build_inputs == $inputs and .origin == $origin and .media == $media
     and (.templates.store | type == "string") and (.templates.info | type == "string")
     and (.fingerprints | type == "object")
   ' "$previous" >/dev/null; then

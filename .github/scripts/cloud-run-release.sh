@@ -6,10 +6,37 @@ release_dir="${RUNNER_TEMP:?Actions temporary directory required}/cloud-run-rele
 manifest="$release_dir/api-release.json"
 approved_plan="$release_dir/release.tfplan"
 
+select_release() {
+  local record='' attempt=''
+  if [[ "${CI_RUN_ID:-}" == v* ]]; then
+    record=$(bash .github/scripts/version-tag.sh resolve "$CI_RUN_ID")
+    CI_RUN_ID=$(jq -er .run <<< "$record")
+    attempt=$(jq -er .attempt <<< "$record")
+  fi
+  fetch_release "$attempt"
+  if [[ -n "$record" ]]; then
+    jq -es --argjson tag "$record" '
+      length==1 and .[0].commit==$tag.commit and .[0].version==$tag.version
+    ' "$manifest" >/dev/null || {
+      echo 'The CI artifact does not match the selected release tag.' >&2
+      return 1
+    }
+  fi
+  printf 'CI %s · попытка %s · `%s`\n\n' "$CI_RUN_ID" \
+    "$(jq -r .run_attempt "$release_dir/ci-run.json")" "$(jq -r .commit "$manifest")" >> "$GITHUB_STEP_SUMMARY"
+  echo "CI_RUN_ID=$CI_RUN_ID" >> "$GITHUB_ENV"
+}
+
 fetch_release() {
   [[ "${CI_RUN_ID:?Set the source CI run ID}" =~ ^[1-9][0-9]*$ ]]
+  local pinned=${1:-}
+  local endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID"
+  if [[ -n "$pinned" ]]; then
+    [[ "$pinned" =~ ^[1-9][0-9]*$ ]]
+    endpoint+="/attempts/$pinned"
+  fi
   mkdir -p "$release_dir"
-  gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" > "$release_dir/ci-run.json"
+  gh api "$endpoint" > "$release_dir/ci-run.json"
   if ! jq -e --arg repo "$GITHUB_REPOSITORY" '
     .path == ".github/workflows/ci.yml" and .head_branch == "main" and
     .head_repository.full_name == $repo and .status == "completed" and
@@ -21,10 +48,11 @@ fetch_release() {
 
   local attempt commit
   attempt=$(jq -er '.run_attempt | numbers' "$release_dir/ci-run.json")
+  [[ -z "$pinned" || "$attempt" == "$pinned" ]]
   commit=$(jq -er '.head_sha | select(test("^[a-f0-9]{40}$"))' "$release_dir/ci-run.json")
   if ! gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" \
     --name "api-release-$CI_RUN_ID-$attempt" --dir "$release_dir"; then
-    echo 'This CI attempt has no release artifact. Run CI on main to publish fresh images.' >&2
+    echo 'Release artifact unavailable or expired. Check the selected CI attempt. Tags are never moved.' >&2
     return 1
   fi
 
@@ -39,7 +67,9 @@ fetch_release() {
 
 validate_release() {
   local commit=$1
-  jq -e --arg commit "$commit" --arg repo "ghcr.io/${GITHUB_REPOSITORY,,}" '
+  jq -es --arg commit "$commit" --arg repo "ghcr.io/${GITHUB_REPOSITORY,,}" '
+    select(length==1) | .[0] |
+    ((has("version") | not) or (.version | test("^[0-9]+[.][0-9]+[.][0-9]+$"))) and
     .schema_version == 2 and .commit == $commit and
     (.images | type == "object" and length > 0) and
     all(.images | to_entries[]; (.key | test("^[a-z][a-z0-9-]*$")) and (.value | type == "string") and
@@ -139,7 +169,7 @@ plan_release() {
   mv "$candidate_plan" "$approved_plan"
 
   {
-    printf '### Cloud Run release plan\n\n'
+    printf '### Cloud Run · %s\n\n' "$(jq -r 'if .version then "tireshop v"+.version else "legacy release" end' "$manifest")"
     printf 'CI run %s, commit `%s`\n\n' "$CI_RUN_ID" "$(jq -r '.commit' "$manifest")"
     jq -nr --slurpfile current "$current_images" --slurpfile release "$release_images" '
       $release[0].images | to_entries[] |
@@ -166,6 +196,7 @@ apply_release() {
 }
 
 case "${1:-}" in
+  select) select_release ;;
   fetch) fetch_release ;;
   validate) validate_release "${GITHUB_SHA:?}" ;;
   plan|apply)
@@ -176,5 +207,5 @@ case "${1:-}" in
       apply_release
     fi
     ;;
-  *) echo 'Usage: cloud-run-release.sh fetch|validate|plan|apply' >&2; exit 2 ;;
+  *) echo 'Usage: cloud-run-release.sh select|fetch|validate|plan|apply' >&2; exit 2 ;;
 esac

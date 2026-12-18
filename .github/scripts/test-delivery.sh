@@ -7,6 +7,8 @@ export RUNNER_TEMP="$fixture" GITHUB_ENV="$fixture/env" GITHUB_STEP_SUMMARY="$fi
 export GITHUB_REPOSITORY=fixture/shop GITHUB_SERVER_URL=https://github.invalid APP_SLUG=fixture
 export GITHUB_SHA=$(printf '%040d' 1) GITHUB_REF=refs/heads/main GITHUB_EVENT_NAME=workflow_run
 export GITHUB_EVENT_PATH="$fixture/event" PUBLISH_TOKEN=fixture TAG_TOKEN=fixture
+export VERSION_TAG="v$(<VERSION)" TAG_OBJECT
+TAG_OBJECT=$(printf '%040d' 4)
 export DEV=$(printf '%040d' 2)
 cat > "$fixture/gh" <<'SH'
 #!/usr/bin/env bash
@@ -15,6 +17,7 @@ case "$*" in
   'api repos/fixture/shop/actions/workflows/ci.yml --jq .id') echo 4 ;;
   'api repos/fixture/shop/actions/runs/9')
     jq --argjson attempt "${ATTEMPT:-1}" '.workflow_run | .run_attempt=$attempt' "$GITHUB_EVENT_PATH" ;;
+  'api repos/fixture/shop/actions/runs/9/attempts/1') jq '.workflow_run' "$GITHUB_EVENT_PATH" ;;
   'api repos/fixture/shop/actions/runs/9/jobs?'*) cat "$RUNNER_TEMP/jobs" ;;
   'api repos/fixture/shop/git/ref/heads/dev --jq .object.sha') echo "$DEV" ;;
   'api repos/fixture/shop/git/ref/heads/main --jq .object.sha') echo "${CURRENT_MAIN:-$GITHUB_SHA}" ;;
@@ -28,13 +31,34 @@ case "$*" in
   'api --method PUT repos/fixture/shop/pulls/5/merge -f sha='"$GITHUB_SHA"' -f merge_method=merge')
     touch "$RUNNER_TEMP/merged"
     echo '{"merged":true}' ;;
+  "api repos/fixture/shop/contents/VERSION?ref=$DEV "*) base64 VERSION ;;
   'api repos/fixture/shop/compare/main...'*) echo '{"ahead_by":1,"commits":[{"sha":"abc","commit":{"message":"Merge"}}],"files":[]}' ;;
   'api repos/fixture/shop/pulls?state=closed&base=dev&'*)
     echo '[{"number":5,"merged_at":"today","user":{"login":"fixture[bot]"},"merge_commit_sha":"abc","title":"Задача","body":"Тесты @fixture"}]' ;;
   'api repos/fixture/shop/pulls?state=open&base=main&head=fixture:dev'*) ;;
   'api repos/fixture/shop/pulls -f base=main -f head=dev '*) touch "$RUNNER_TEMP/opened" ;;
-  'run download 9 --repo fixture/shop --name api-release-9-1 --dir '*)
+  'run download 9 --repo fixture/shop --name api-release-9-'[12]' --dir '*)
+    [[ -z "${MISSING:-}" ]]
+    echo "$7" > "$RUNNER_TEMP/download"
     cp "$RUNNER_TEMP/api.json" "${!#}/api-release.json" ;;
+  'api repos/fixture/shop/git/matching-refs/tags/v'*)
+    if [[ -f "$RUNNER_TEMP/ref" ]]; then
+      jq -n --arg tag "$VERSION_TAG" '[{ref:("refs/tags/"+$tag)}]'
+    else echo '[]'; fi ;;
+  'api repos/fixture/shop/git/tags -f tag=v'*)
+    echo "${6#message=}" > "$RUNNER_TEMP/tag-message"
+    echo "$TAG_OBJECT" ;;
+  'api repos/fixture/shop/git/refs -f ref=refs/tags/v'*)
+    echo "$4" >> "$RUNNER_TEMP/ref" ;;
+  "api repos/fixture/shop/git/ref/tags/$VERSION_TAG "*)
+    test -s "$RUNNER_TEMP/ref"
+    echo "$TAG_OBJECT" ;;
+  "api repos/fixture/shop/git/tags/$TAG_OBJECT")
+    jq -n --arg tag "$VERSION_TAG" --arg sha "${TAG_TARGET:-$GITHUB_SHA}" --rawfile message "$RUNNER_TEMP/tag-message" \
+      '{tag:$tag,object:{type:"commit",sha:$sha},message:$message}' ;;
+  "release view $VERSION_TAG "*) test -s "$RUNNER_TEMP/published" ;;
+  "release create $VERSION_TAG --repo fixture/shop --verify-tag "*)
+    cat "${!#}" >> "$RUNNER_TEMP/published" ;;
   'api repos/fixture/shop/git/matching-refs/tags/'*) if [[ -f "$RUNNER_TEMP/saved" ]]; then echo 1; else echo 0; fi ;;
   'api repos/fixture/shop/git/tags -f tag=production/'*)
     cp "$RUNNER_TEMP/cloud-run-release/tag.json" "$RUNNER_TEMP/saved"
@@ -82,13 +106,45 @@ test ! -e "$fixture/opened"
 echo '{"jobs":[{"name":"CI result","conclusion":"success"},{"name":"integration","conclusion":"success","steps":[{"name":"Staging","conclusion":"success"}]}]}' > "$fixture/jobs"
 bash .github/scripts/promote.sh
 test -e "$fixture/opened"
+grep -Fq "Что нового в tireshop $VERSION_TAG" "$fixture/release.md"
 grep -Fq '#5 Задача' "$fixture/release.md"
 if grep -Fq '@fixture' "$fixture/release.md"; then exit 1; fi
 event "$GITHUB_SHA" push main
-jq -n --arg commit "$GITHUB_SHA" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
+jq -n --arg commit "$GITHUB_SHA" --arg version "$(<VERSION)" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
   --slurpfile policy deploy/environments/production.json --arg digest "$(printf '%064d' 3)" '
-  {schema_version:2,commit:$commit,tree:$tree,migrations:$policy[0].migrations,images:(["catalog","exchange","requests"] |
+  {schema_version:2,version:$version,commit:$commit,tree:$tree,migrations:$policy[0].migrations,images:(["catalog","exchange","requests"] |
    map({key:.,value:("ghcr.io/fixture/shop/"+.+"@sha256:"+$digest)}) | from_entries)}' > "$fixture/api.json"
+(
+  export CI_RUN_ID=9 CI_ATTEMPT=1
+  CURRENT_MAIN=stale reject version-tag publish
+  CI_ATTEMPT=2 reject version-tag publish
+  test ! -e "$fixture/ref"
+  bash .github/scripts/version-tag.sh publish
+  cp "$fixture/tag-message" "$fixture/first-message"
+  ATTEMPT=2 CI_ATTEMPT=2 bash .github/scripts/version-tag.sh publish
+  cmp "$fixture/first-message" "$fixture/tag-message"
+  [[ $(wc -l < "$fixture/ref") == 1 ]]
+  [[ $(grep -Fc 'CI 9 · попытка 1' "$fixture/published") == 1 ]]
+  bash scripts/release-notes.sh > "$fixture/expected"
+  head -n "$(wc -l < "$fixture/expected")" "$fixture/published" | diff "$fixture/expected" -
+  TAG_TARGET="$DEV" reject version-tag publish
+  export ATTEMPT=2
+  bash .github/scripts/cloud-run-release.sh select
+  [[ $(<"$fixture/download") == api-release-9-2 ]]
+  export CI_RUN_ID="$VERSION_TAG"
+  bash .github/scripts/cloud-run-release.sh select
+  [[ $(<"$fixture/download") == api-release-9-1 ]]
+  grep -Fq 'CI 9 · попытка 1' "$GITHUB_STEP_SUMMARY"
+  grep -Fxq CI_RUN_ID=9 "$GITHUB_ENV"
+  MISSING=1 reject cloud-run-release select
+  TAG_TARGET="$DEV" reject cloud-run-release select
+)
+cp "$fixture/api.json" "$fixture/valid"
+jq '.version="0.0.0"' "$fixture/valid" > "$fixture/api.json"
+CI_RUN_ID="$VERSION_TAG" reject cloud-run-release select
+CI_RUN_ID=9 CI_ATTEMPT=1 reject version-tag publish
+reject gitops-release record
+mv "$fixture/valid" "$fixture/api.json"
 CURRENT_MAIN=stale reject gitops-release record
 test ! -e "$fixture/tagged"
 cp "$fixture/api.json" "$fixture/direct"

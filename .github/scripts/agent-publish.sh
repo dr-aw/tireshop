@@ -17,7 +17,7 @@ case "${1:?check or publish}" in
             echo 'Add a new migration instead of changing an existing one.' >&2
             exit 1
           fi ;;
-        cmd/*.go|internal/*.go|frontend/src/*|frontend/e2e/*|frontend/ssg-tests/*|deploy/environments/production.json|docs/*.md|README.md|PLANS.md) ;;
+        cmd/*.go|internal/*.go|frontend/src/*|frontend/e2e/*|frontend/ssg-tests/*|deploy/environments/production.json|docs/*.md|README.md|PLANS.md|VERSION|CHANGELOG.md) ;;
         *) echo 'Change outside the agent publishing policy.' >&2; exit 1 ;;
       esac
       if [[ -e "$path" || -L "$path" ]]; then

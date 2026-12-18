@@ -8,6 +8,7 @@ export GITHUB_STEP_SUMMARY="$fixture/summary" GITHUB_SERVER_URL=https://github.i
 mkdir -p "$fixture/repo/deploy" "$fixture/repo/.github" "$fixture/bin"
 cp -r .github/scripts .github/api-services.txt "$fixture/repo/.github/"
 cp -r deploy/environments deploy/api.Dockerfile "$fixture/repo/deploy/"
+cp VERSION "$fixture/repo/"
 cd "$fixture/repo"
 git init -q -b main
 git config user.email ci@example.invalid
@@ -103,8 +104,8 @@ GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=main PR_HEAD_REPO=fork/shop plan 
 plan verify false
 export SOURCE=$(sed -n 's/^source=//p' "$fixture/plan")
 bash .github/scripts/verify-dev.sh
-jq -e --arg sha "$GITHUB_SHA" --slurpfile dev "$fixture/dev.json" '
-  .commit==$sha and .source.commit==$dev[0].commit and .source.attempt==3 and
+jq -e --arg sha "$GITHUB_SHA" --arg version "$(<VERSION)" --slurpfile dev "$fixture/dev.json" '
+  .version==$version and .commit==$sha and .source.commit==$dev[0].commit and .source.attempt==3 and
   .images==$dev[0].images' "$fixture/api-release.json" >/dev/null
 reject() {
   if bash .github/scripts/verify-dev.sh > "$fixture/rejection.log" 2>&1; then
@@ -116,7 +117,7 @@ RESULT=failure reject
 STAGE=skipped reject
 REPO=fork/shop reject
 MISSING=1 reject
-for filter in '.commit="other"' '.tree="other"' '.migrations.requests=0' 'del(.images.catalog)' \
+for filter in '.version="other"' '.commit="other"' '.tree="other"' '.migrations.requests=0' 'del(.images.catalog)' \
   '.images.exchange=.images.requests' '.images.catalog="untrusted:tag"'; do
   FILTER="$filter" reject
 done

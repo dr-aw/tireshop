@@ -32,8 +32,8 @@ echo 'Checking the release artifact, tree, migrations and image references'
 gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "api-release-$run-$attempt" --dir "$dir"
 GITHUB_SHA="$SOURCE" bash .github/scripts/cloud-run-release.sh validate
 manifest="$dir/api-release.json"
-jq -es --arg tree "$tree" --slurpfile policy deploy/environments/production.json '
-  length==1 and (.[0] | .tree==$tree and .migrations==$policy[0].migrations and
+jq -es --arg tree "$tree" --arg version "$(<VERSION)" --slurpfile policy deploy/environments/production.json '
+  length==1 and (.[0] | .tree==$tree and .version==$version and .migrations==$policy[0].migrations and
     (.images|keys)==["catalog","exchange","requests"])
 ' "$manifest" >/dev/null
 export DOCKER_CONFIG="$RUNNER_TEMP/registry"
@@ -48,7 +48,7 @@ done < <(jq -r '.images[]' "$manifest")
 gh api "$repo/actions/runs/$run" | jq -e --argjson attempt "$attempt" '
   .run_attempt==$attempt and .status=="completed" and .conclusion=="success"' >/dev/null
 jq --arg sha "$GITHUB_SHA" --argjson run "$run" --argjson attempt "$attempt" '
-  {schema_version,commit:$sha,tree,migrations,images,
+  {schema_version,version,commit:$sha,tree,migrations,images,
    source:{commit:.commit,run_id:$run,attempt:$attempt}}
 ' "$manifest" > "$RUNNER_TEMP/api-release.json"
 printf '\nVerified [dev CI %s, attempt %s](%s/%s/actions/runs/%s/attempts/%s) · `%s` · tree `%s`\n' \
