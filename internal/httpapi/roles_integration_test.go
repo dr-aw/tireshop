@@ -73,6 +73,8 @@ func TestStaffRoles(t *testing.T) {
 		}
 		return string(out)
 	}
+	call("GET", "tasks", "", 401)
+	call("GET", "debts", "", 401)
 	call("POST", "login", `{"username":"roles-admin","password":"synthetic-test-password"}`, 200)
 	admin := cookie
 	call("POST", "users", `{"username":"staff","role":"admin","password":"abcdefghijklmno"}`, 403)
@@ -85,6 +87,7 @@ func TestStaffRoles(t *testing.T) {
 	call("POST", "users", create, 409)
 	call("POST", "login", `{"username":"staff","password":"abcdefghijklmno"}`, 200)
 	operator := cookie
+	testBusinessHTTP(t, call, func() { cookie = admin }, func() { cookie = operator })
 	call("PUT", "products/order", "{}", 403)
 	const report = "finance?from=2025-03-01&to=2025-03-31"
 	const ledger = "expenses?from=2025-03-01&to=2025-03-31"
@@ -172,6 +175,14 @@ func TestStaffRoles(t *testing.T) {
 	call("POST", "login", `{"username":"staff","password":"abcdefghijklmno"}`, 401)
 	call("POST", "login", `{"username":"staff","password":"111111111111111"}`, 200)
 	viewer := cookie
+	for _, path := range []string{"calendar", "tasks", "tasks/1", "debts", "debts/1"} {
+		call("GET", path, "", 403)
+	}
+	for _, path := range []string{"tasks", "debts"} {
+		call("POST", path, "{}", 403)
+		call("POST", path+"/search", "{}", 403)
+		call("PUT", path+"/1", "{}", 403)
+	}
 	call("PUT", "products/order", "{}", 403)
 	call("GET", report, "", 403)
 	call("GET", ledger, "", 403)

@@ -1,0 +1,331 @@
+.administrator .admin-nav button.nav-more {
+  display: none;
+}
+@media (max-width: 1050px) {
+  .admin-nav .nav-long {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .administrator .admin-nav button.nav-secondary {
+    display: none;
+  }
+  .administrator .admin-nav button.nav-more {
+    display: flex;
+  }
+}
+@media (min-width: 561px) and (max-width: 760px) {
+  .administrator .admin-nav:has(> button:nth-child(6)) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+.business-more,
+.business-pair {
+  display: grid;
+  gap: 10px;
+}
+.business-more {
+  margin-top: 16px;
+}
+.business-more button,
+.business-sale,
+.business-actions,
+.business-tools,
+.business-meta,
+.business-links,
+.business-tabs,
+.business-total {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.business-more button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--surface);
+}
+.business,
+.business-sale,
+.business-form {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.business .admin-heading {
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.business .admin-heading-actions {
+  width: auto;
+  flex-wrap: nowrap;
+}
+.business .admin-heading-actions button.admin-primary {
+  white-space: nowrap;
+}
+.business-tabs {
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.administrator .business-tabs button {
+  font-size: 16px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  border-radius: 0;
+  padding: 8px 0;
+  color: var(--muted);
+}
+.administrator .business-tabs button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.business-tools {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.business-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 300px;
+}
+.business-search svg {
+  position: absolute;
+  left: 12px;
+  color: var(--muted);
+}
+.administrator .business-search input {
+  padding-left: 38px;
+  font-size: 14px;
+  min-height: 42px;
+}
+.business-section {
+  padding: 0 16px;
+  min-width: 0;
+}
+.administrator .business-section h3 {
+  font-size: 16px;
+  margin: 0;
+  padding: 12px 0 6px;
+}
+.business-total {
+  justify-content: space-between;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.business-total strong {
+  font-size: 18px;
+  margin-left: 6px;
+}
+.business-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.business-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 0;
+}
+.business-row + .business-row {
+  border-top: 1px solid var(--line);
+}
+.business-text {
+  flex: 1;
+  min-width: 0;
+}
+.business-text p,
+.business-empty,
+.business-meta,
+.business-date,
+.business-late,
+.business-balance small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.business-text p {
+  margin: 3px 0;
+  white-space: pre-wrap;
+}
+.business-meta:not(:empty) {
+  margin: 4px 0;
+  gap: 4px 12px;
+}
+.business-meta a {
+  color: var(--focus);
+  text-underline-offset: 2px;
+}
+.business-tag {
+  padding: 2px 7px;
+  background: var(--hover);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: bold;
+}
+.administrator .business-row :is(.business-title, .task-check),
+.administrator .business-links button {
+  background: none;
+  border: none;
+  border-radius: 4px;
+  padding: 0;
+  text-align: left;
+}
+.administrator .business-row .business-title {
+  font-size: 16px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.business-title:hover,
+.business-links button:hover {
+  text-decoration: underline;
+}
+.administrator .business-row .task-check {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  width: 38px;
+  min-height: 40px;
+  flex: none;
+  margin: -7px -6px;
+}
+.administrator [data-done="true"] .task-check,
+.business-paid {
+  color: var(--theme-success, #117555);
+}
+.administrator [data-done="true"] .business-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.business-late,
+.business-overdue summary,
+.business-row [role="alert"] {
+  color: var(--theme-danger, #bd2131);
+}
+.business-overdue summary {
+  padding: 6px 0;
+  cursor: pointer;
+  font-weight: bold;
+}
+.business-date,
+.business-late {
+  display: block;
+}
+.business-balance {
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+  max-width: 46%;
+  text-align: right;
+}
+.business-balance strong {
+  font-size: 17px;
+}
+.business-balance button {
+  padding: 7px 12px;
+}
+.business-links {
+  gap: 4px 16px;
+  margin-top: 5px;
+}
+.administrator .business-links button {
+  color: var(--focus);
+  min-height: 32px;
+}
+.business-sale {
+  margin-bottom: 12px;
+}
+.business-actions {
+  justify-content: flex-end;
+}
+.business-day {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.business-day > .business-section:first-child {
+  grid-column: 1/-1;
+}
+.business-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.administrator .business-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 12px 0 0;
+  min-width: 0;
+}
+.business-form input[type="date"] {
+  min-height: 44px;
+}
+.business-conflict {
+  display: grid;
+  gap: 6px;
+}
+@media (max-width: 800px) {
+  .business-day {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .business-section {
+    padding: 0 12px;
+  }
+  .business .admin-heading-actions button.admin-primary {
+    padding: 8px 10px;
+  }
+  .business-tabs {
+    gap: 18px;
+  }
+  .administrator .business-tabs button {
+    font-size: 15px;
+  }
+  .administrator .business-row .business-title,
+  .business-balance strong {
+    font-size: 15px;
+  }
+  .business-row {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .business-row:not(.debt-row) > .business-text {
+    flex-basis: calc(100% - 42px);
+  }
+  .business-row:not(.debt-row) > :last-child {
+    margin-left: 34px;
+  }
+  .business-meta,
+  .business-text p,
+  .business-late,
+  .business-date,
+  .business-balance small {
+    font-size: 13px;
+  }
+  .business .admin-categories button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .business-tools .admin-categories {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .business-tools .admin-categories:has(button:nth-child(3):last-child) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .business-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 380px) {
+  .business .admin-heading-actions {
+    gap: 5px;
+  }
+  .business .admin-heading-actions button.admin-primary {
+    font-size: 13px;
+    padding: 6px;
+  }
+  .administrator .business-search input {
+    font-size: 13px;
+  }
+}

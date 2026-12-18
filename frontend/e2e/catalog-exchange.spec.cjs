@@ -10,6 +10,7 @@ test("publishes a selected workbook row and downloads both snapshots", async ({
     .getByLabel("Пароль", { exact: true })
     .fill("synthetic-test-password");
   await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await page.getByRole("button", { name: "Ещё", exact: true }).click();
   await page.getByRole("button", { name: "Обмен XLSX" }).click();
   await page
     .locator("input[type=file]")

@@ -1,11 +1,6 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
-import { CalendarDays, Download, Plus, RefreshCw, X } from "lucide-react";
+import { Modal } from "./admin-modal";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { CalendarDays, Download, Plus, RefreshCw } from "lucide-react";
 import { api, APIError } from "./admin-api";
 import type { Session } from "./admin-settings";
 import { channels, SaleDialog } from "./admin-sale";
@@ -65,44 +60,6 @@ type Props = {
   openSales: (period: Period, channel: string) => void;
   expired: () => void;
 };
-
-function Modal({
-  title,
-  close,
-  children,
-  busy = false,
-}: {
-  title: string;
-  close: () => void;
-  children: ReactNode;
-  busy?: boolean;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current!;
-    d.showModal();
-    return () => d.close();
-  }, []);
-  return (
-    <dialog
-      className="account-dialog"
-      ref={ref}
-      aria-label={title}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) close();
-      }}
-    >
-      <div className="account-row">
-        <h2>{title}</h2>
-        <button disabled={busy} aria-label="Закрыть окно" onClick={close}>
-          <X size={18} />
-        </button>
-      </div>
-      {children}
-    </dialog>
-  );
-}
 
 function ExpenseDialog({
   expense,

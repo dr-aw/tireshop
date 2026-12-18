@@ -13,6 +13,7 @@ async function newArticle(page, upload, role = "admin") {
     return route.fulfill({ json });
   });
   await page.goto("/administrator");
+  if (page.viewportSize().width <= 560) await button(page, "Ещё").click();
   await button(page, "Материалы").click();
   await button(page, "Новая статья").click();
   const editor = page.getByRole("textbox", { name: "Описание", exact: true });
