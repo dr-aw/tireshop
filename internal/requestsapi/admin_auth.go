@@ -209,3 +209,16 @@ func (a adminGate) routes(mux *http.ServeMux) {
 		httpcommon.WriteJSON(w, 200, map[string]bool{"ok": true})
 	}))
 }
+
+func (a adminGate) operatorRoutes(mux *http.ServeMux) func(string, func(http.ResponseWriter, *http.Request, httpcommon.Session)) {
+	return func(pattern string, fn func(http.ResponseWriter, *http.Request, httpcommon.Session)) {
+		mux.HandleFunc(pattern, a.protect(func(w http.ResponseWriter, r *http.Request, actor httpcommon.Session) {
+			if actor.Role != "admin" && actor.Role != "operator" {
+				httpcommon.Forbidden(w)
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			fn(w, r, actor)
+		}))
+	}
+}

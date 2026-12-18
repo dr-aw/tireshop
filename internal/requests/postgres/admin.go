@@ -128,7 +128,7 @@ func (s *Store) AdminList(ctx context.Context, offset int, statuses []string, ch
 	rows, err := tx.Query(ctx, `SELECT `+adminColumns+`,
  to_char(coalesce(sold_at,created_at) AT TIME ZONE 'Asia/Irkutsk','YYYY-MM-DD') FROM requests.requests
 		WHERE (COALESCE(cardinality($2::text[]), 0) = 0 OR status = ANY($2::text[])) AND ($3='' OR channel=$3)
-        AND ($4::date IS NULL OR (coalesce(sold_at,created_at) >= ($4::date::timestamp AT TIME ZONE 'Asia/Irkutsk')
+        AND ($4::date IS NULL OR ((status != 'delivered' OR sold_at IS NOT NULL) AND coalesce(sold_at,created_at) >= ($4::date::timestamp AT TIME ZONE 'Asia/Irkutsk')
         AND coalesce(sold_at,created_at) < (($5::date+1)::timestamp AT TIME ZONE 'Asia/Irkutsk')))
 		ORDER BY coalesce(sold_at,created_at) DESC,request_id DESC LIMIT 51 OFFSET $1`, offset, statuses, channel, start, end)
 	if err != nil {
