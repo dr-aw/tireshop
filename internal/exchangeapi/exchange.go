@@ -31,7 +31,6 @@ type exchangeServer struct {
 	catalog, session, token string
 	origins                 []string
 	busy                    chan struct{}
-	wake                    chan struct{}
 }
 type Preview struct {
 	Missing   []string `json:"missingColumns,omitempty"`
@@ -55,7 +54,7 @@ type exchangeFault struct {
 
 func (e exchangeFault) Error() string { return e.message }
 
-func Exchange(ctx context.Context, pool *pgxpool.Pool, origins []string) (http.Handler, error) {
+func Exchange(pool *pgxpool.Pool, origins []string) (http.Handler, error) {
 	path := os.Getenv("EXCHANGE_TOKEN_FILE")
 	if path == "" {
 		path = "/run/secrets/exchange_token"
@@ -64,7 +63,7 @@ func Exchange(ctx context.Context, pool *pgxpool.Pool, origins []string) (http.H
 	if err != nil || strings.TrimSpace(string(raw)) == "" {
 		return nil, errors.New("exchange token file missing or empty")
 	}
-	s := &exchangeServer{pool: pool, client: &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, token: strings.TrimSpace(string(raw)), catalog: strings.TrimRight(os.Getenv("EXCHANGE_CATALOG_URL"), "/"), session: os.Getenv("ADMIN_SESSION_URL"), origins: origins, busy: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
+	s := &exchangeServer{pool: pool, client: &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, token: strings.TrimSpace(string(raw)), catalog: strings.TrimRight(os.Getenv("EXCHANGE_CATALOG_URL"), "/"), session: os.Getenv("ADMIN_SESSION_URL"), origins: origins, busy: make(chan struct{}, 1)}
 	if s.catalog == "" {
 		s.catalog = "http://127.0.0.1:8081"
 	}
@@ -80,7 +79,6 @@ func Exchange(ctx context.Context, pool *pgxpool.Pool, origins []string) (http.H
 	mux.HandleFunc("POST "+exchangePrefix+"/imports/{id}/apply", s.protect(s.apply))
 	mux.HandleFunc("POST "+exchangePrefix+"/exports", s.protect(s.snapshotExport))
 	mux.HandleFunc("GET "+exchangePrefix+"/exports/{id}/{kind}", s.protect(s.download))
-	go s.worker(ctx)
 	return httpcommon.Secure(mux), nil
 }
 
@@ -216,10 +214,6 @@ func (s *exchangeServer) upload(w http.ResponseWriter, r *http.Request, actor st
 	if err != nil {
 		return err
 	}
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
 	httpcommon.WriteJSON(w, 202, map[string]any{"id": id, "pending": true})
 	return nil
 }
@@ -254,14 +248,26 @@ func (s *exchangeServer) latest(w http.ResponseWriter, r *http.Request, actor st
 }
 func (s *exchangeServer) preview(w http.ResponseWriter, r *http.Request, actor string) error {
 	j, err := s.load(r, actor)
-	if err == nil && (j.state == "queued" || j.state == "working") {
-		httpcommon.WriteJSON(w, 202, map[string]any{"id": j.ID, "pending": true})
-		return nil
+	if err != nil {
+		return err
 	}
-	if err == nil {
-		httpcommon.WriteJSON(w, 200, j.Preview)
+	if j.state == "queued" || j.state == "working" {
+		// Request-based CPU is available while the admin waits for the preview.
+		err = s.processImport(r.Context(), j.ID, actor)
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpcommon.WriteJSON(w, 202, map[string]any{"id": j.ID, "pending": true})
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		j, err = s.load(r, actor)
+		if err != nil {
+			return err
+		}
 	}
-	return err
+	httpcommon.WriteJSON(w, 200, j.Preview)
+	return nil
 }
 func stale() error {
 	return exchangeFault{409, "Состояние изменилось. Обновите сравнение."}

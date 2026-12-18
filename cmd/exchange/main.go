@@ -17,7 +17,7 @@ func main() {
 	}
 }
 
-func newHandler(ctx context.Context, pool *pgxpool.Pool) (http.Handler, func(), error) {
-	handler, err := exchangeapi.Exchange(ctx, pool, runtimeapp.Origins())
+func newHandler(_ context.Context, pool *pgxpool.Pool) (http.Handler, func(), error) {
+	handler, err := exchangeapi.Exchange(pool, runtimeapp.Origins())
 	return handler, nil, err
 }

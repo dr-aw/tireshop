@@ -101,7 +101,7 @@ run "exchange_prepares_secrets_without_starting_worker" {
   }
 }
 
-run "exchange_uses_isolated_runtime_and_keeps_cpu" {
+run "exchange_uses_isolated_runtime_and_request_based_billing" {
   command = plan
   variables {
     deploy_services          = true
@@ -120,9 +120,9 @@ run "exchange_uses_isolated_runtime_and_keeps_cpu" {
       output.service_images == var.images &&
       google_cloud_run_v2_service.api["exchange"].scaling[0].min_instance_count == 0 &&
       google_cloud_run_v2_service.api["exchange"].scaling[0].max_instance_count == 1 &&
-      !google_cloud_run_v2_service.api["exchange"].template[0].containers[0].resources[0].cpu_idle
+      google_cloud_run_v2_service.api["exchange"].template[0].containers[0].resources[0].cpu_idle
     )
-    error_message = "The exchange background worker must scale to zero with CPU available while alive."
+    error_message = "Exchange must use request-based billing and scale between zero and one instance."
   }
   assert {
     condition = alltrue([
