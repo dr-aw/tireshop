@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "migrations": {
-    "catalog": 14,
-    "requests": 9,
+    "catalog": 15,
+    "requests": 11,
     "exchange": 1
   }
 }

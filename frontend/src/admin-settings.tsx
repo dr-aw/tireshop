@@ -42,9 +42,10 @@ type Screen = keyof typeof titles;
 const roles = ["admin", "operator", "viewer"] as const;
 const permissions: [string, readonly Session["role"][]][] = [
   ["Просмотр каталога", roles],
-  ["Изменение товаров и фотографий", ["admin"]],
+  ["Изменение товаров, фотографий и порядка витрины", ["admin"]],
   ["Просмотр продаж и заявок", roles],
   ["Оформление продаж и обработка заявок", ["admin", "operator"]],
+  ["Дела, долги и календарь", ["admin", "operator"]],
   ["Финансы, статистика и графики", ["admin", "operator"]],
   ["Внесение и отмена своих расходов", ["admin", "operator"]],
   ["Отмена чужих расходов", ["admin"]],

@@ -57,6 +57,7 @@ test("page editor separates legacy content from settings and shows revision hist
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/administrator");
+  await page.getByRole("button", { name: "Ещё", exact: true }).click();
   await page.getByRole("button", { name: "Материалы", exact: true }).click();
   const sections = page.getByRole("navigation", { name: "Разделы материалов" });
   const blog = sections.getByRole("button", { name: "Блог", exact: true });
@@ -539,6 +540,7 @@ test("administrator edits stock and request, dispatches once and retains history
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await page.getByRole("button", { name: "Ещё", exact: true }).click();
   await page.getByRole("button", { name: "Материалы", exact: true }).click();
   await page.getByRole("button", { name: "О нас", exact: true }).click();
   await expect(page.getByLabel("Заголовок", { exact: true })).toHaveValue(
@@ -658,6 +660,7 @@ test("administrator edits stock and request, dispatches once and retains history
 
 async function checkPublishedPageSettings(page) {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Ещё", exact: true }).click();
   await page.getByRole("button", { name: "Материалы", exact: true }).click();
   const tabs = page.getByRole("navigation", { name: "Разделы материалов" });
   await tabs.getByRole("button", { name: "О нас", exact: true }).click();

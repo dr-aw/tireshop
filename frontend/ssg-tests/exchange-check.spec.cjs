@@ -79,6 +79,8 @@ for (const width of [360, 1280]) {
       return route.fulfill({ json: preview });
     });
     await page.goto("/administrator");
+    if (width <= 560)
+      await page.getByRole("button", { name: "Ещё", exact: true }).click();
     await page.getByRole("button", { name: "Обмен XLSX" }).click();
     await page
       .getByRole("button", { name: "Скачать товары в продаже" })
@@ -155,6 +157,8 @@ for (const width of [360, 1280]) {
       page.getByRole("checkbox", { name: "Выбрать изменение для 001" }),
     ).toBeChecked();
     await page.reload();
+    if (width <= 560)
+      await page.getByRole("button", { name: "Ещё", exact: true }).click();
     await page.getByRole("button", { name: "Обмен XLSX" }).click();
     await expect(page.getByRole("searchbox")).toHaveValue("001");
     await expect(

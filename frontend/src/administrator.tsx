@@ -1,13 +1,18 @@
 import {
   Boxes,
+  ListChecks,
+  Ellipsis,
   ChartNoAxesCombined,
   FileSpreadsheet,
   LogOut,
   Newspaper,
+  Pin,
   Plus,
   ReceiptText,
   RefreshCw,
 } from "lucide-react";
+import { AdminBusiness, initialBusiness, SaleDebt } from "./admin-business";
+import { Modal } from "./admin-modal";
 import { AdminFinance, initialFinance } from "./admin-finance";
 import { dateLabel, rub, type Period } from "./finance-data";
 import { PasswordField } from "./password-field";
@@ -50,6 +55,7 @@ import {
 import { AdminPhotoUpload } from "./admin-photo-upload";
 import { AdminPhotos, type AdminPhoto } from "./admin-photos";
 
+import { StorefrontOrderDialog } from "./admin-storefront-order";
 import { SaleDialog, channels } from "./admin-sale";
 export type Product = {
   photos?: AdminPhoto[];
@@ -63,6 +69,7 @@ export type Product = {
   available: boolean;
   version: number;
 };
+type ListedProduct = Product & { pinned_position?: number };
 type Item = {
   unit_label?: string;
   product_id: string;
@@ -191,13 +198,27 @@ export function Administrator() {
   const [daily, setDaily] = useState<Daily>({});
   const [requests, setRequests] = useState<Request[]>([]);
   const [sale, setSale] = useState<Product | null | undefined>(undefined);
+  const [business, setBusiness] = useState(initialBusiness);
+  const [more, setMore] = useState(false);
+  const [calendarOrigin, setCalendarOrigin] = useState<string>();
+  const [debtOrigin, setDebtOrigin] = useState(false);
+  const mainList = tab === "requests" || tab === "products";
+  const expire = () => clearSession("Сессия завершена. Войдите снова.");
+  function showSection(section: string) {
+    setNotice("");
+    setError("");
+    setMore(false);
+    setDebtOrigin(false);
+    setTab(section);
+  }
   const [finance, setFinance] = useState(initialFinance);
   const [salesRange, setSalesRange] = useState<Period>();
   const [channel, setChannel] = useState("");
   const [requestStatuses, setRequestStatuses] = useState<string[]>([]);
   const [requestHasMore, setRequestHasMore] = useState(false);
   const [createdCount, setCreatedCount] = useState(0);
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<ListedProduct[]>([]);
+  const [orderProduct, setOrderProduct] = useState<Product | null>();
   const [choices, setChoices] = useState<Product[]>([]);
   const [offset, setOffset] = useState(0);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -236,9 +257,14 @@ export function Administrator() {
 
   function clearSession(message = "") {
     setSession(null);
+    setBusiness(initialBusiness());
+    setCalendarOrigin(undefined);
+    setDebtOrigin(false);
+    setMore(false);
     setSalesRange(undefined);
     setFinance(initialFinance());
     setSale(undefined);
+    setOrderProduct(undefined);
     setChannel("");
     setTab("requests");
     setDetail(null);
@@ -298,6 +324,7 @@ export function Administrator() {
     setRequestStatuses(filters);
     setChannel(source);
     setSalesRange(period ?? undefined);
+    if (!period) setCalendarOrigin(undefined);
     setOffset(start);
     setTab("requests");
   }
@@ -319,7 +346,7 @@ export function Administrator() {
       sort: order.sort,
       direction: order.direction,
     });
-    const data = await api<{ items: Product[]; total: number }>(
+    const data = await api<{ items: ListedProduct[]; total: number }>(
       `products?${params}`,
     );
     setProducts(data.items);
@@ -467,6 +494,20 @@ export function Administrator() {
           </form>
         ) : (
           <>
+            {admin && orderProduct !== undefined && (
+              <StorefrontOrderDialog
+                initial={orderProduct}
+                close={() => setOrderProduct(undefined)}
+                expired={expire}
+                done={() => {
+                  setOrderProduct(undefined);
+                  void run(async () => {
+                    setNotice("Порядок витрины сохранён");
+                    await load("products", offset);
+                  });
+                }}
+              />
+            )}
             {sale !== undefined && !viewer && (
               <SaleDialog
                 initial={sale}
@@ -496,6 +537,7 @@ export function Administrator() {
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
+                    setDebtOrigin(false);
                     await load("requests", 0);
                     setProduct(null);
                   })
@@ -509,6 +551,16 @@ export function Administrator() {
                   </span>
                 )}
               </button>
+              {!viewer && (
+                <button
+                  disabled={busy}
+                  aria-pressed={tab === "business"}
+                  onClick={() => showSection("business")}
+                >
+                  <ListChecks aria-hidden="true" />
+                  Задачи
+                </button>
+              )}
               <button
                 aria-label="Каталог и остатки"
                 aria-pressed={tab === "products"}
@@ -517,6 +569,7 @@ export function Administrator() {
                   void run(async () => {
                     await load("products", 0);
                     setDetail(null);
+                    setDebtOrigin(false);
                   })
                 }
               >
@@ -529,33 +582,28 @@ export function Administrator() {
                 <button
                   disabled={busy}
                   aria-pressed={tab === "finance"}
-                  onClick={() => {
-                    setError("");
-                    setNotice("");
-                    setTab("finance");
-                  }}
+                  onClick={() => showSection("finance")}
                 >
                   <ChartNoAxesCombined aria-hidden="true" />
                   Финансы
                 </button>
               )}
               <button
+                className={viewer ? undefined : "nav-secondary"}
                 aria-pressed={tab === "materials"}
-                onClick={() => setTab("materials")}
+                disabled={busy}
+                onClick={() => showSection("materials")}
               >
                 <Newspaper aria-hidden="true" />
                 Материалы
               </button>
               {!viewer && (
                 <button
+                  className="nav-secondary"
                   aria-label="Обмен XLSX"
                   aria-pressed={tab === "exchange"}
                   disabled={busy}
-                  onClick={() => {
-                    setError("");
-                    setNotice("");
-                    setTab("exchange");
-                  }}
+                  onClick={() => showSection("exchange")}
                 >
                   <FileSpreadsheet aria-hidden="true" />
                   <span>
@@ -563,19 +611,81 @@ export function Administrator() {
                   </span>
                 </button>
               )}
+              {!viewer && (
+                <button
+                  className="nav-more"
+                  aria-haspopup="dialog"
+                  aria-pressed={tab === "materials" || tab === "exchange"}
+                  disabled={busy}
+                  onClick={() => setMore(true)}
+                >
+                  <Ellipsis aria-hidden="true" />
+                  Ещё
+                </button>
+              )}
             </nav>
+            {more && !viewer && (
+              <Modal title="Ещё" close={() => setMore(false)}>
+                <div className="business-more">
+                  <button
+                    aria-pressed={tab === "materials"}
+                    onClick={() => showSection("materials")}
+                  >
+                    <Newspaper aria-hidden="true" />
+                    Материалы
+                  </button>
+                  <button
+                    aria-pressed={tab === "exchange"}
+                    onClick={() => showSection("exchange")}
+                  >
+                    <FileSpreadsheet aria-hidden="true" />
+                    Обмен XLSX
+                  </button>
+                </div>
+              </Modal>
+            )}
+            {tab === "business" && !viewer && (
+              <AdminBusiness
+                location={business}
+                change={setBusiness}
+                expired={expire}
+                openSales={(day) =>
+                  void run(async () => {
+                    await loadRequests(0, ["delivered"], "", {
+                      from: day,
+                      to: day,
+                    });
+                    setCalendarOrigin(day);
+                    setDetail(null);
+                    setProduct(null);
+                    window.scrollTo(0, 0);
+                  })
+                }
+                openRequest={(id) =>
+                  void run(async () => {
+                    await openRequest(id);
+                    setProduct(null);
+                    setTab("requests");
+                    setDebtOrigin(true);
+                    window.scrollTo(0, 0);
+                  })
+                }
+              />
+            )}
             {tab === "finance" && !viewer && (
               <AdminFinance
                 session={session}
                 filters={finance}
                 change={setFinance}
-                expired={() => clearSession("Сессия завершена. Войдите снова.")}
+                expired={expire}
                 openSales={(period, channel) =>
                   void run(async () => {
                     await loadRequests(0, ["delivered"], channel, {
                       from: period.from,
                       to: period.to,
                     });
+                    setCalendarOrigin(undefined);
+                    setDebtOrigin(false);
                     setDetail(null);
                     setProduct(null);
                     window.scrollTo(0, 0);
@@ -603,9 +713,7 @@ export function Administrator() {
             <div
               className="admin-heading"
               data-section={tab}
-              hidden={
-                tab === "finance" || tab === "exchange" || tab === "materials"
-              }
+              hidden={!mainList}
             >
               <div>
                 <h1>{tab === "requests" ? "Продажи" : "Каталог и остатки"}</h1>
@@ -623,11 +731,7 @@ export function Administrator() {
               </div>
               <div className="admin-heading-actions">
                 <button
-                  hidden={
-                    tab === "finance" ||
-                    tab === "exchange" ||
-                    tab === "materials"
-                  }
+                  hidden={!mainList}
                   className="admin-refresh"
                   aria-label="Обновить данные"
                   title="Обновить данные"
@@ -730,6 +834,15 @@ export function Administrator() {
                     settings={settings}
                     change={changeSettings}
                   />
+                  {admin && (
+                    <button
+                      className="admin-order-button"
+                      disabled={busy}
+                      onClick={() => setOrderProduct(null)}
+                    >
+                      <Pin size={16} aria-hidden="true" /> Порядок витрины
+                    </button>
+                  )}
                   <p className="admin-result-count">
                     Найдено: <strong>{productTotal}</strong>
                   </p>
@@ -752,8 +865,20 @@ export function Administrator() {
                       Все даты
                     </button>
                     {!viewer && (
-                      <button disabled={busy} onClick={() => setTab("finance")}>
-                        Вернуться к финансам
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          if (calendarOrigin)
+                            setBusiness({
+                              view: "calendar",
+                              day: calendarOrigin,
+                            });
+                          showSection(calendarOrigin ? "business" : "finance");
+                        }}
+                      >
+                        {calendarOrigin
+                          ? "Вернуться к календарю"
+                          : "Вернуться к финансам"}
                       </button>
                     )}
                   </div>
@@ -820,13 +945,7 @@ export function Administrator() {
             )}
             <div
               className="admin-card admin-table-wrap"
-              hidden={
-                !!detail ||
-                !!product ||
-                tab === "finance" ||
-                tab === "exchange" ||
-                tab === "materials"
-              }
+              hidden={!!detail || !!product || !mainList}
             >
               <table
                 className={
@@ -920,7 +1039,7 @@ export function Administrator() {
                           </tr>
                         </Fragment>
                       ))
-                    : products.map((p) => (
+                    : products.map(({ pinned_position, ...p }) => (
                         <tr
                           key={p.id}
                           className={
@@ -934,6 +1053,43 @@ export function Administrator() {
                           <TableCells product={p} settings={settings} />
                           <td>
                             <div className="sale-actions">
+                              {admin &&
+                                (pinned_position ||
+                                  (p.available && p.stock > 0)) && (
+                                  <button
+                                    className="admin-pin"
+                                    disabled={busy}
+                                    title={
+                                      pinned_position
+                                        ? "Порядок витрины"
+                                        : "Поставить первым на витрине"
+                                    }
+                                    aria-label={
+                                      (pinned_position
+                                        ? "Закреплено на месте " +
+                                          pinned_position
+                                        : "Поставить первым на витрине") +
+                                      ": " +
+                                      p.name
+                                    }
+                                    onClick={() =>
+                                      setOrderProduct(
+                                        pinned_position ? null : p,
+                                      )
+                                    }
+                                  >
+                                    <Pin
+                                      size={16}
+                                      fill={
+                                        pinned_position
+                                          ? "currentColor"
+                                          : "none"
+                                      }
+                                      aria-hidden="true"
+                                    />
+                                    {pinned_position}
+                                  </button>
+                                )}
                               {!viewer && p.available && p.stock > 0 && (
                                 <button
                                   className="sell"
@@ -965,13 +1121,7 @@ export function Administrator() {
             </div>
             <div
               className="admin-pagination"
-              hidden={
-                !!detail ||
-                !!product ||
-                tab === "finance" ||
-                tab === "exchange" ||
-                tab === "materials"
-              }
+              hidden={!!detail || !!product || !mainList}
             >
               <button
                 disabled={busy || offset === 0}
@@ -994,12 +1144,16 @@ export function Administrator() {
             </div>
             {tab === "requests" && detail && (
               <RequestEditor
+                expired={expire}
                 readOnly={viewer}
                 key={`${detail.request.id}:${detail.request.version}`}
                 detail={detail}
                 products={choices}
                 busy={busy}
-                close={() => setDetail(null)}
+                close={() => {
+                  setDetail(null);
+                  if (debtOrigin) showSection("business");
+                }}
                 save={(body) =>
                   void run(async () => {
                     try {
@@ -1282,6 +1436,7 @@ function ItemName({ item }: { item: Item }) {
 }
 
 function RequestEditor({
+  expired,
   readOnly,
   detail,
   products,
@@ -1289,6 +1444,7 @@ function RequestEditor({
   close,
   save,
 }: {
+  expired: () => void;
   readOnly: boolean;
   detail: Detail;
   products: Product[];
@@ -1346,6 +1502,11 @@ function RequestEditor({
           value={r.seller ? (r.sold_at ?? r.created_at) : r.created_at}
         />
       </p>
+      {!readOnly &&
+        r.sold_at &&
+        (r.status === "delivered" || r.status === "cancelled") && (
+          <SaleDebt sale={r} expired={expired} />
+        )}
       <p className="admin-comment">
         {r.seller ? "Комментарий" : "Комментарий покупателя"}:{" "}
         {r.comment || "—"}

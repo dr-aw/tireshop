@@ -114,6 +114,8 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 	uploadRoutes(mux, pool, protect, worker)
 	materialRoutes(mux, pool, protect)
 	registerExchange(mux, pool, protect)
+	mux.HandleFunc("GET /api/admin/products/order", protect(readStorefrontOrder(pool)))
+	mux.HandleFunc("PUT /api/admin/products/order", protect(saveStorefrontOrder(pool)))
 	mux.HandleFunc("GET /api/admin/products", protect(func(w http.ResponseWriter, r *http.Request) {
 
 		query, err := parseCatalogQuery(r.URL.Query(), true)
@@ -127,18 +129,22 @@ func catalogAdmin(mux *http.ServeMux, pool *pgxpool.Pool, sessionURL string, ori
 			return
 		}
 		args := append(query.Args, query.Limit, query.Offset)
-		rows, err := pool.Query(r.Context(), "SELECT product_id::text,name,unit_price_rub,is_available,stock,version,"+catalogdata.Select("p")+",(SELECT coalesce(jsonb_agg(jsonb_build_object('id',source_sha256,'url',webp_path) ORDER BY position),'[]'::jsonb) FROM catalog.product_images i WHERE i.product_id=p.product_id) FROM catalog.product_details p WHERE "+query.Where+" ORDER BY "+query.Order+fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)-1, len(args)), args...)
+		rows, err := pool.Query(r.Context(), "SELECT product_id::text,name,unit_price_rub,is_available,stock,version,pin.position,"+catalogdata.Select("p")+",(SELECT coalesce(jsonb_agg(jsonb_build_object('id',source_sha256,'url',webp_path) ORDER BY position),'[]'::jsonb) FROM catalog.product_images i WHERE i.product_id=p.product_id) FROM "+catalogOrderSource+" WHERE "+query.Where+" ORDER BY "+query.Order+fmt.Sprintf(" LIMIT $%d OFFSET $%d", len(args)-1, len(args)), args...)
 
 		if err != nil {
 			httpdberror.Write(w, err)
 			return
 		}
 		defer rows.Close()
-		items := []adminProduct{}
+		type listedProduct struct {
+			adminProduct
+			PinnedPosition *int `json:"pinned_position,omitempty"`
+		}
+		items := []listedProduct{}
 		for rows.Next() {
-			var p adminProduct
+			var p listedProduct
 			var raw, photos []byte
-			if err := rows.Scan(&p.ID, &p.Name, &p.UnitPriceRub, &p.Available, &p.Stock, &p.Version, &raw, &photos); err != nil {
+			if err := rows.Scan(&p.ID, &p.Name, &p.UnitPriceRub, &p.Available, &p.Stock, &p.Version, &p.PinnedPosition, &raw, &photos); err != nil {
 				httpdberror.Write(w, err)
 				return
 			}

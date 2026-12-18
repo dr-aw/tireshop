@@ -11,16 +11,7 @@ import (
 
 func (a adminGate) financeRoutes(mux *http.ServeMux) {
 	store := postgres.New(a.pool)
-	route := func(pattern string, fn func(http.ResponseWriter, *http.Request, httpcommon.Session)) {
-		mux.HandleFunc(pattern, a.protect(func(w http.ResponseWriter, r *http.Request, actor httpcommon.Session) {
-			if actor.Role != "admin" && actor.Role != "operator" {
-				httpcommon.Forbidden(w)
-				return
-			}
-			w.Header().Set("Cache-Control", "no-store")
-			fn(w, r, actor)
-		}))
-	}
+	route := a.operatorRoutes(mux)
 	route("GET /api/admin/finance", func(w http.ResponseWriter, r *http.Request, _ httpcommon.Session) {
 		p, ok := reportPeriod(w, r)
 		if !ok {

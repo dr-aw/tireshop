@@ -150,7 +150,11 @@ try {
   const initial = JSON.parse(
     /id="page-data" type="application\/json">(.*?)<\/script>/.exec(catalog)[1],
   );
-  assert.equal(initial.products[0].id, photographed.id);
+  // An administrator can put a product without photos first.
+  assert.deepEqual(
+    initial.products.map((p) => p.id),
+    [product.id, photographed.id],
+  );
   assert(catalog.includes(`src="${mediaBase}/media/synthetic.webp"`));
   const productHTML = await readFile(
     `${dist}/products/${photographed.id}.html`,
