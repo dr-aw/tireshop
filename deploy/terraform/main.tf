@@ -174,7 +174,7 @@ resource "google_cloud_run_v2_service" "api" {
       ports { container_port = 10000 }
       resources {
         limits            = { cpu = "1", memory = each.key == "catalog" && var.photo_uploads != null ? "2Gi" : "512Mi" }
-        cpu_idle          = each.key != "exchange"
+        cpu_idle          = true
         startup_cpu_boost = true
       }
       dynamic "env" {
