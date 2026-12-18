@@ -44,8 +44,12 @@ case $(jq -r .event "$RUNNER_TEMP/ci.json") in
     gh api "$repo/compare/main...$sha" > "$comparison"
     jq -e '.ahead_by > 0 and .status!="behind"' "$comparison" >/dev/null || exit 0
     gh api "$repo/pulls?state=closed&base=dev&sort=updated&direction=desc&per_page=100" > "$RUNNER_TEMP/tasks.json"
+    version=$(gh api "$repo/contents/VERSION?ref=$sha" --jq '.content' | base64 --decode)
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
     body="$RUNNER_TEMP/release.md"
     {
+      printf '[Что нового в tireshop v%s](%s/%s/blob/%s/CHANGELOG.md)\n\n' \
+        "$version" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$sha"
       printf 'Проверен dev `%s` · [CI и staging](%s/%s/actions/runs/%s)\n\n' \
         "$sha" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$run"
       printf 'Пройдены проверки трёх API, карточки, повторной заявки и экспорта XLSX.\n\n'

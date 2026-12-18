@@ -1,5 +1,17 @@
 const { test, expect } = require(process.env.PLAYWRIGHT_TEST_MODULE);
 
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
+const version = readFileSync(
+  resolve(__dirname, "../../VERSION"),
+  "utf8",
+).trim();
+const changes = readFileSync(resolve(__dirname, "../../CHANGELOG.md"), "utf8")
+  .split(/^## /m)[1]
+  .split("\n")
+  .filter((line) => line.startsWith("- "))
+  .map((line) => line.slice(2));
+
 for (const width of [320, 390, 1280]) {
   test(`staff can move from a request to catalog editing at ${width}px`, async ({
     page,
@@ -50,6 +62,20 @@ for (const width of [320, 390, 1280]) {
     await page.goto("/administrator");
     await expect(page.getByText(order.customer_name)).toBeVisible();
     await fits();
+    const name = `Что нового в версии ${version}`;
+    const release = page.getByRole("button", { name });
+    await expect(release).toHaveText(`v${version}`);
+    await expect(release).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".admin-brand a")).toHaveText("tireshop");
+    await expect(page.getByRole("button", { name: "Выйти" })).toBeInViewport({
+      ratio: 1,
+    });
+    await release.click();
+    const dialog = page.getByRole("dialog", { name });
+    await expect(dialog.getByRole("listitem")).toHaveText(changes);
+    await fits();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
     const nav = page.getByRole("navigation", {
       name: "Разделы администрирования",
     });

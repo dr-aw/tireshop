@@ -36,8 +36,8 @@ while read -r service; do
   images=$(jq -c --arg service "$service" --arg digest "$digest" '.[$service] = $digest' <<< "$images")
   printf '%s: `%s`\n\n' "$service" "$digest" >> "$GITHUB_STEP_SUMMARY"
 done < .github/api-services.txt
-jq -e --arg commit "$GITHUB_SHA" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
+jq -e --arg commit "$GITHUB_SHA" --arg tree "$(git rev-parse 'HEAD^{tree}')" --arg version "$(<VERSION)" \
   --slurpfile policy deploy/environments/production.json '
   select(keys==["catalog","exchange","requests"]) |
-  {schema_version:2,commit:$commit,tree:$tree,migrations:$policy[0].migrations,images:.}
+  {schema_version:2,version:$version,commit:$commit,tree:$tree,migrations:$policy[0].migrations,images:.}
 ' <<< "$images" > "$manifest"

@@ -23,6 +23,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const release = (await readFile(resolve(root, "../VERSION"), "utf8")).trim();
 const outputRoot = process.env.SSG_BUILD_ROOT || root;
 const target = resolve(outputRoot, "dist-next");
 const origin = process.env.SITE_ORIGIN || "http://localhost:5173";
@@ -136,6 +137,7 @@ for (const m of materials) {
 const headerPhone = getHeaderPhone(materials);
 type Templates = { store: string; info: string };
 type BuildState = {
+  release?: string;
   schema_version: number;
   build_inputs: string;
   origin: string;
@@ -156,6 +158,7 @@ const previousState: BuildState | undefined = process.env
   : undefined;
 const incremental =
   previousState?.schema_version === 2 &&
+  previousState.release === release &&
   previousState.build_inputs === buildInputs &&
   previousState.origin === origin &&
   previousState.media === media &&
@@ -356,6 +359,7 @@ await writeFile(
   JSON.stringify(
     {
       schema_version: 2,
+      release,
       build_inputs: buildInputs,
       snapshot: snap.version,
       generated_at: snap.generated_at,

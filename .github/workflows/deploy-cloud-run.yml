@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       ci_run_id:
-        description: Successful CI run ID from main (leave empty for settings)
+        description: Release tag (v1.0.0) or successful main CI run ID (empty for settings)
         required: false
         type: string
       mode:
@@ -97,9 +97,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CI_RUN_ID: ${{ inputs.ci_run_id }}
-        run: |
-          bash .github/scripts/cloud-run-release.sh fetch
-          echo "CI_RUN_ID=$CI_RUN_ID" >> "$GITHUB_ENV"
+        run: bash .github/scripts/cloud-run-release.sh select
       - name: Resolve pinned production tag
         if: github.event_name != 'workflow_dispatch'
         env:

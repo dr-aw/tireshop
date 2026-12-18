@@ -269,6 +269,7 @@ try {
   const marker = JSON.parse(
     await readFile(join(dist, "publication.json"), "utf8"),
   );
+  assert.equal(marker.release, (await readFile("VERSION", "utf8")).trim());
   assert.equal(marker.incremental, true);
   assert.equal(marker.code, "new-commit");
   assert.equal(marker.build_inputs, "fixture-inputs");
@@ -328,6 +329,7 @@ try {
   }
   for (const incompatible of [
     { ...marker, schema_version: 1 },
+    { ...marker, release: "old" },
     { ...marker, build_inputs: "older-inputs" },
   ]) {
     await writeFile(prior, JSON.stringify(incompatible));
