@@ -54,7 +54,7 @@ for (const width of [320, 390, 1280]) {
       name: "Разделы администрирования",
     });
     const tabs = nav.getByRole("button");
-    await expect(tabs).toHaveCount(5);
+    await expect(tabs).toHaveCount(width <= 560 ? 5 : 6);
     expect(
       await tabs.evaluateAll(
         (buttons) => new Set(buttons.map((b) => b.offsetTop)).size,

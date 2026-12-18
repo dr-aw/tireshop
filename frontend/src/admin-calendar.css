@@ -1,0 +1,412 @@
+.admin-calendar {
+  --calendar-surface: var(--surface, #fff);
+  --calendar-border: var(--line, #dbe1e9);
+  --calendar-muted: var(--muted, #596679);
+  --calendar-raised: var(--hover, #f1f5fa);
+  --calendar-focus: var(--focus, #3973c6);
+  --calendar-positive: var(--theme-success, #117555);
+  --calendar-negative: var(--theme-danger, #bd2131);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-calendar .calendar-month,
+.admin-calendar .calendar-summary {
+  border: 1px solid var(--calendar-border);
+  border-radius: 12px;
+  background: var(--calendar-surface);
+}
+
+.admin-calendar .calendar-month {
+  overflow: hidden;
+}
+
+.admin-calendar
+  :is(
+    .calendar-toolbar,
+    .calendar-navigation,
+    .calendar-today,
+    .calendar-date,
+    .calendar-legend,
+    .calendar-legend > span,
+    .calendar-status,
+    .calendar-day-heading,
+    .calendar-summary
+  ) {
+  display: flex;
+  align-items: center;
+}
+
+.admin-calendar
+  :is(
+    .calendar-toolbar,
+    .calendar-status,
+    .calendar-day-heading,
+    .calendar-summary
+  ) {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-calendar .calendar-toolbar {
+  padding: 12px;
+}
+
+.admin-calendar .calendar-navigation {
+  gap: 6px;
+}
+
+.admin-calendar :is(.calendar-navigation, .calendar-day-heading) h2 {
+  margin: 0;
+}
+
+.admin-calendar .calendar-navigation h2 {
+  min-width: 142px;
+  font-size: 19px;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.admin-calendar .calendar-navigation button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+
+.admin-calendar .calendar-today {
+  gap: 8px;
+  color: var(--calendar-muted);
+  font-size: 12px;
+}
+
+.admin-calendar
+  :is(.calendar-today, .calendar-status, .calendar-summary)
+  button {
+  min-height: 36px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+
+.admin-calendar
+  :is(
+    .calendar-navigation,
+    .calendar-today,
+    .calendar-status,
+    .calendar-summary
+  )
+  button:hover {
+  background: var(--calendar-raised);
+}
+
+.admin-calendar .calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid var(--calendar-border);
+}
+
+.admin-calendar .calendar-weekdays {
+  padding-block: 6px;
+  background: var(--calendar-raised);
+  color: var(--calendar-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.admin-calendar .calendar-week [role="gridcell"] {
+  display: flex;
+  min-width: 0;
+  min-height: 73px;
+}
+
+.admin-calendar .calendar-week [role="gridcell"]:not(:last-child) {
+  border-inline-end: 1px solid var(--calendar-border);
+}
+
+.admin-calendar .calendar-week [role="gridcell"]:nth-child(n + 6) {
+  background-color: color-mix(in srgb, var(--calendar-raised) 50%, transparent);
+}
+
+.admin-calendar .calendar-blank {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--calendar-border) 40%, transparent) 5px 6px
+  );
+}
+
+.admin-calendar button.calendar-day {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1.2;
+  text-align: start;
+}
+
+.admin-calendar button.calendar-day:hover {
+  background: var(--calendar-raised);
+}
+
+.admin-calendar [aria-selected="true"] button.calendar-day {
+  border-radius: 6px;
+  background: color-mix(
+    in srgb,
+    var(--calendar-focus) 9%,
+    var(--calendar-surface)
+  );
+  box-shadow: inset 0 0 0 2px var(--calendar-focus);
+}
+
+.admin-calendar button.calendar-day:focus-visible {
+  outline-offset: -5px;
+}
+
+.admin-calendar .calendar-date {
+  justify-content: space-between;
+  gap: 1px;
+  min-height: 18px;
+}
+
+.admin-calendar [aria-current="date"] .calendar-date b {
+  color: var(--calendar-focus);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.admin-calendar .calendar-amount {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.admin-calendar .calendar-positive {
+  color: var(--calendar-positive);
+}
+
+.admin-calendar .calendar-negative {
+  color: var(--calendar-negative);
+}
+
+.admin-calendar .calendar-muted {
+  color: var(--calendar-muted);
+  font-weight: 400;
+}
+
+.admin-calendar .calendar-ring {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke-width: 2;
+}
+
+.admin-calendar .calendar-ring-track {
+  stroke: var(--calendar-muted);
+}
+
+.admin-calendar .calendar-partial .calendar-ring-track {
+  stroke: color-mix(
+    in srgb,
+    var(--calendar-focus) 24%,
+    var(--calendar-surface)
+  );
+  stroke-width: 3;
+}
+.admin-calendar .calendar-ring-arc {
+  stroke-width: 3;
+  stroke: var(--calendar-focus);
+}
+
+.admin-calendar .calendar-ring-complete {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--calendar-positive);
+  color: var(--calendar-surface);
+}
+
+.admin-calendar .calendar-ring-complete svg {
+  width: 75%;
+  height: 75%;
+}
+
+.admin-calendar .calendar-legend {
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--calendar-border);
+  color: var(--calendar-muted);
+  font-size: 12px;
+}
+
+.admin-calendar .calendar-legend > span {
+  gap: 4px;
+}
+
+.admin-calendar .calendar-status {
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-top: 1px solid var(--calendar-border);
+  color: var(--calendar-negative);
+  font-size: 13px;
+}
+
+.admin-calendar .calendar-status p {
+  margin: 0;
+}
+
+.admin-calendar .calendar-day-heading {
+  margin: 14px 0 8px;
+}
+
+.admin-calendar .calendar-day-heading h2 {
+  font-size: 18px;
+}
+
+.admin-calendar .calendar-day-heading > span {
+  color: var(--calendar-muted);
+  font-size: 13px;
+  text-align: end;
+}
+
+.admin-calendar .calendar-summary {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 12px;
+}
+
+.admin-calendar .calendar-summary dl {
+  display: grid;
+  flex: 1 1 320px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.admin-calendar .calendar-summary dt {
+  color: var(--calendar-muted);
+  font-size: 12px;
+}
+
+.admin-calendar .calendar-summary dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 615px) {
+  .admin-calendar .calendar-toolbar {
+    padding: 8px;
+  }
+
+  .admin-calendar .calendar-navigation h2 {
+    min-width: 114px;
+    font-size: 16px;
+  }
+
+  .admin-calendar .calendar-week [role="gridcell"] {
+    min-height: 60px;
+  }
+
+  .admin-calendar button.calendar-day {
+    padding: 7px 4px;
+    font-size: 14px;
+  }
+
+  .admin-calendar .calendar-ring {
+    width: 13px;
+    height: 13px;
+  }
+
+  .admin-calendar .calendar-amount {
+    font-size: 12px;
+  }
+
+  .admin-calendar .calendar-summary dd {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 460px) {
+  .admin-calendar .calendar-navigation {
+    gap: 3px;
+  }
+
+  .admin-calendar .calendar-navigation button {
+    width: 32px;
+    height: 34px;
+  }
+
+  .admin-calendar .calendar-today {
+    flex-direction: column;
+    gap: 1px;
+    font-size: 11px;
+  }
+
+  .admin-calendar .calendar-today button {
+    min-height: 32px;
+    padding: 3px 7px;
+    font-size: 12px;
+  }
+
+  .admin-calendar button.calendar-day {
+    padding: 7px 2px;
+    font-size: 13px;
+  }
+
+  .admin-calendar .calendar-amount {
+    font-size: 11px;
+    text-align: center;
+    letter-spacing: -0.25px;
+  }
+
+  .admin-calendar .calendar-sign-space {
+    display: none;
+  }
+
+  .admin-calendar .calendar-legend {
+    gap: 5px 8px;
+    padding: 8px 6px;
+    font-size: 11px;
+  }
+
+  .admin-calendar .calendar-day-heading h2 {
+    font-size: 16px;
+  }
+
+  .admin-calendar .calendar-day-heading > span {
+    font-size: 12px;
+  }
+
+  .admin-calendar .calendar-summary dd {
+    font-size: 13px;
+  }
+  .admin-calendar .calendar-summary {
+    padding: 8px;
+  }
+}
+
+@media (forced-colors: active) {
+  .admin-calendar [aria-selected="true"] button.calendar-day {
+    border: 2px solid Highlight;
+  }
+
+  .admin-calendar .calendar-ring-arc {
+    stroke: Highlight;
+  }
+
+  .admin-calendar .calendar-ring-complete {
+    border: 1px solid CanvasText;
+  }
+}
