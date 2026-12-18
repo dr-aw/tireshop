@@ -177,7 +177,7 @@ func TestBrowserE2E(t *testing.T) {
 	cs := httptest.NewServer(Catalog(catalog))
 	defer cs.Close()
 	t.Setenv("EXCHANGE_CATALOG_URL", cs.URL)
-	handler, err := exchangeapi.Exchange(t.Context(), exchangeTestPool(t), []string{origin})
+	handler, err := exchangeapi.Exchange(exchangeTestPool(t), []string{origin})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/xuri/excelize/v2"
@@ -59,7 +58,7 @@ func TestWorkbookExchange(t *testing.T) {
 	cs := httptest.NewServer(Catalog(catalog))
 	defer cs.Close()
 	t.Setenv("EXCHANGE_CATALOG_URL", cs.URL)
-	handler, err := exchangeapi.Exchange(t.Context(), pool, []string{origin})
+	handler, err := exchangeapi.Exchange(pool, []string{origin})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +147,7 @@ func TestWorkbookExchange(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	upload := func() {
+	upload := func(recoverLease bool) {
 		t.Helper()
 		var waiting struct {
 			ID      string `json:"id"`
@@ -157,32 +156,25 @@ func TestWorkbookExchange(t *testing.T) {
 		if err := json.Unmarshal(call("POST", base+"/imports", "application/octet-stream", book, 202), &waiting); err != nil {
 			t.Fatal(err)
 		}
-		deadline := time.Now().Add(10 * time.Second)
-		for time.Now().Before(deadline) {
-			req, _ := http.NewRequest("GET", base+"/imports/"+waiting.ID, nil)
-			req.AddCookie(cookie)
-			res, err := http.DefaultClient.Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			b, err := io.ReadAll(res.Body)
-			res.Body.Close()
-			if err != nil {
-				t.Fatal(err)
-			}
-			switch res.StatusCode {
-			case 200:
-				decode(b)
-				return
-			case 202:
-				time.Sleep(10 * time.Millisecond)
-			default:
-				t.Fatalf("preview %d %s", res.StatusCode, b)
-			}
+		if !waiting.Pending || waiting.ID == "" {
+			t.Fatal("expected a queued upload")
 		}
-		t.Fatal("comparison timed out")
+		target := base + "/imports/" + waiting.ID
+		if recoverLease {
+			setLease := func(duration string) {
+				t.Helper()
+				_, err := pool.Exec(t.Context(), `UPDATE exchange.imports SET state='working',lease_until=now()+$2::text::interval WHERE id=$1`, waiting.ID, duration)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			setLease("2 minutes")
+			call("GET", target, "", nil, 202)
+			setLease("-1 second")
+		}
+		decode(call("GET", target, "", nil, 200))
 	}
-	upload()
+	upload(true)
 	if !slices.Equal(j.Missing, []string{"Описание"}) {
 		t.Fatal(j.Missing)
 	}
@@ -268,7 +260,7 @@ func TestWorkbookExchange(t *testing.T) {
 			t.Fatal("archived or hidden product exported", code)
 		}
 	}
-	upload()
+	upload(false)
 	target = base + "/imports/" + j.ID
 	var restoreKey string
 	for _, r := range j.Rows {
@@ -305,7 +297,7 @@ func TestWorkbookExchange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	upload()
+	upload(false)
 	target = base + "/imports/" + j.ID
 	restoreKey = ""
 	for _, row := range j.Rows {
