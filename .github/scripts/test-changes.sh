@@ -26,6 +26,12 @@ back=$'backend=true\nfrontend=false\ninfra=false\nmarkdown=false'
 app=$'backend=true\nfrontend=true\ninfra=false\nmarkdown=false'
 all=$'backend=true\nfrontend=true\ninfra=true\nmarkdown=true'
 check unchanged "$initial" "$none"
+for file in VERSION CHANGELOG.md; do
+  echo fixture > "$file"
+  git add "$file"
+  git commit -qm version
+  check "$file" HEAD^ $'backend=false\nfrontend=true\ninfra=false\nmarkdown=true'
+done
 check manual '' "$all"
 check missing-base 0000000000000000000000000000000000000000 "$all"
 paths=(frontend/src/style.css frontend/bun.lock frontend/e2e/test.cjs

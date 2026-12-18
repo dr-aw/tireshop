@@ -119,7 +119,7 @@
 :root[data-theme="dark"] .filter-fields select,
 :root[data-theme="dark"] .filter-range legend,
 :root[data-theme="dark"] .administrator,
-:root[data-theme="dark"] .admin-header > a,
+:root[data-theme="dark"] .admin-brand > a,
 :root[data-theme="dark"] .administrator input,
 :root[data-theme="dark"] .administrator select,
 :root[data-theme="dark"] .administrator textarea,
@@ -174,7 +174,7 @@
 }
 
 :root[data-theme="dark"] .catalog-specs summary,
-:root[data-theme="dark"] .admin-header > a span,
+:root[data-theme="dark"] .admin-brand > a span,
 :root[data-theme="dark"] .admin-product-link:hover,
 :root[data-theme="dark"] .administrator .admin-stock-shortage {
   color: var(--theme-danger);

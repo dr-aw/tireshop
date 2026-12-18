@@ -184,6 +184,7 @@ async function countCreatedRequests(
 
 export function Administrator() {
   const [session, setSession] = useState<Session | null>(null);
+  const [showRelease, setShowRelease] = useState(false);
   const user = session?.username;
   const admin = session?.role === "admin";
   const viewer = session?.role === "viewer";
@@ -415,9 +416,20 @@ export function Administrator() {
       }}
     >
       <header className="admin-header">
-        <a href="/">
-          tire<span>shop</span>
-        </a>
+        <div className="admin-brand">
+          <a href="/">
+            tire<span>shop</span>
+          </a>
+          <button
+            className="admin-version"
+            aria-haspopup="dialog"
+            aria-label={`Что нового в версии ${__APP_RELEASE__.version}`}
+            title="Что нового"
+            onClick={() => setShowRelease(true)}
+          >
+            v{__APP_RELEASE__.version}
+          </button>
+        </div>
         {session ? (
           <span className="admin-username" title={user}>
             <UserIcon />
@@ -455,6 +467,18 @@ export function Administrator() {
           )}
         </div>
       </header>
+      {showRelease && (
+        <Modal
+          title={`Что нового в версии ${__APP_RELEASE__.version}`}
+          close={() => setShowRelease(false)}
+        >
+          <ul className="admin-changes">
+            {__APP_RELEASE__.changes.map((change, index) => (
+              <li key={index}>{change}</li>
+            ))}
+          </ul>
+        </Modal>
+      )}
       <main className="admin-main">
         {error && (
           <div className="admin-error" role="alert">

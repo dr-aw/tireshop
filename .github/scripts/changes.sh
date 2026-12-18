@@ -20,6 +20,8 @@ else
         full_check ;;
       docs/contracts/*)
         backend=true frontend=true markdown=true ;;
+      VERSION|CHANGELOG.md)
+        frontend=true markdown=true ;;
       *.md|.rumdl.toml)
         markdown=true ;;
       frontend/*|scripts/render-static-build.sh|scripts/timeweb-static-build.sh|scripts/storefront-*.sh|scripts/catalog-*.mjs)

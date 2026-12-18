@@ -24,8 +24,8 @@ chmod +x "$fixture/bin/"*
 export PATH="$fixture/bin:$PATH"
 version=$(printf '%064d' 1)
 jq -n --arg version "$version" '{version:$version,materials:[]}' > "$fixture/catalog"
-jq -n --arg v "$version" --arg i "$STOREFRONT_INPUTS" --arg o "$SITE_ORIGIN" '{
-  schema_version:2,snapshot:$v,build_inputs:$i,code:"earlier-commit",origin:$o,
+jq -n --arg release "$(<VERSION)" --arg v "$version" --arg i "$STOREFRONT_INPUTS" --arg o "$SITE_ORIGIN" '{
+  schema_version:2,release:$release,snapshot:$v,build_inputs:$i,code:"earlier-commit",origin:$o,
   media:"",templates:{store:"store",info:"info"},fingerprints:{}
 }' > "$fixture/compatible"
 check() {
@@ -45,7 +45,7 @@ check full
 cp "$fixture/compatible" "$fixture/marker"
 check skip
 FORCE_BUILD=true check full
-for change in '.schema_version=1' '.build_inputs="old"' '.origin="old"' '.media="old"' 'del(.templates)' '{pending:true}'; do
+for change in 'del(.release)' '.release="old"' '.schema_version=1' '.build_inputs="old"' '.origin="old"' '.media="old"' 'del(.templates)' '{pending:true}'; do
   jq "$change" "$fixture/compatible" > "$fixture/marker"
   check full
 done
