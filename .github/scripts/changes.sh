@@ -30,7 +30,7 @@ else
         backend=true ;;
       scripts/*)
         backend=true frontend=true ;;
-      deploy/terraform/*|deploy/monitoring/*)
+      deploy/terraform/*|deploy/monitoring/*|deploy/yandex/*|deploy/environments/cloud-run.json|deploy/drift.sh)
         infra=true ;;
       .pre-commit-config.yaml|.vscode/*)
         # Repository checks below still run; these do not affect runtime builds.

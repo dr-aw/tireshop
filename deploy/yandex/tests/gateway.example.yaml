@@ -5,6 +5,30 @@ info:
   title: Tireshop import fixture
   version: '1.0'
 paths:
+  /api/catalog/revision:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://catalog.example.invalid/api/catalog/revision
+      responses:
+        default:
+          description: Serving Cloud Run revision
+  /api/requests/revision:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://requests.example.invalid/api/requests/revision
+      responses:
+        default:
+          description: Serving Cloud Run revision
+  /api/exchange/revision:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://exchange.example.invalid/api/exchange/revision
+      responses:
+        default:
+          description: Serving Cloud Run revision
   /api/admin/exchange:
     x-yc-apigateway-any-method:
       x-yc-apigateway-integration:

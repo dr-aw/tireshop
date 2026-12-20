@@ -91,3 +91,15 @@ run "require_export" {
 
   expect_failures = [var.gateway_spec_path]
 }
+
+run "revision_routes" {
+  command = plan
+  assert {
+    condition = alltrue([
+      for service in ["catalog", "requests", "exchange"] :
+      yamldecode(file(var.gateway_spec_path)).paths["/api/${service}/revision"].get["x-yc-apigateway-integration"].url ==
+      "https://${service}.example.invalid/api/${service}/revision"
+    ])
+    error_message = "Revision probes must reach their own services."
+  }
+}

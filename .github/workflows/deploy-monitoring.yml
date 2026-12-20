@@ -1,13 +1,15 @@
 name: Deploy monitoring
 
 on:
+  schedule:
+    - cron: "23 4 * * *"
   workflow_dispatch:
     inputs:
       mode:
         description: Prepare Cloud Shell setup, review the plan or apply on main
         type: choice
         default: setup
-        options: [setup, plan, apply]
+        options: [setup, plan, apply, drift]
 
 permissions: {}
 
@@ -47,7 +49,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   monitoring:
-    if: github.ref == 'refs/heads/main' && (inputs.mode == 'plan' || inputs.mode == 'apply')
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (inputs.mode == 'plan' || inputs.mode == 'apply' || inputs.mode == 'drift' ||
+       (github.event_name == 'schedule' && vars.MONITORING_DRIFT_ENABLED == 'true'))
     environment: monitoring
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -71,7 +76,7 @@ jobs:
           service_account: tireshop-monitoring@tireshop-513806.iam.gserviceaccount.com
       - name: Check plan and optionally apply it
         env:
-          MODE: ${{ inputs.mode }}
+          MODE: ${{ github.event_name == 'schedule' && 'drift' || inputs.mode }}
           TF_STATE_BUCKET: ${{ vars.MONITORING_STATE_BUCKET }}
           GRAFANA_URL: ${{ vars.GRAFANA_URL }}
           GRAFANA_AUTH: ${{ secrets.GRAFANA_AUTH }}

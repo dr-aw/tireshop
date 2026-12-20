@@ -142,5 +142,5 @@ mise exec -- terraform -chdir=deploy/yandex providers lock \
   в [отдельном workflow](static-storefront.md#публикация-в-yandex).
 - Управление Gateway ожидает поддержку импорта провайдером и проверку
   сохранения доменов, сертификатов, сетевых настроек и OpenAPI. Удалённый
-  backend, CI для этого Terraform-проекта, управление ACL и политиками,
+  backend, управление ACL и политиками,
   сервисными аккаунтами, ключами, CDN и DNS требуют отдельных решений.

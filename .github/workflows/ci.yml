@@ -71,7 +71,7 @@ jobs:
           MODE: ${{ steps.changes.outputs.mode }}
         run: |
           tools=(gitleaks)
-          if [[ "$MODE" != verify ]]; then tools+=(rumdl actionlint shellcheck); fi
+          if [[ "$MODE" != verify ]]; then tools+=(rumdl actionlint shellcheck node); fi
           bash .github/scripts/setup-ci.sh "${tools[@]}"
       - name: Check workflow syntax and GitHub expressions
         if: steps.changes.outputs.mode != 'verify'
@@ -85,8 +85,11 @@ jobs:
         if: steps.changes.outputs.mode != 'verify'
         run: |
           mise run scripts:lint
+          mise exec -- node --test deploy/github/policy.test.mjs
           bash .github/scripts/test-changes.sh
           bash .github/scripts/test-storefront-preflight.sh
+          bash .github/scripts/test-verify-gateway.sh
+          bash .github/scripts/test-rollback.sh
           bash .github/scripts/test-ci-promotion.sh
           bash .github/scripts/test-version.sh
           mise exec -- bash .github/scripts/test-delivery.sh

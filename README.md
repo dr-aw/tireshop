@@ -10,6 +10,8 @@
 [Задачи](docs/guides/development.md#задачи-долги-и-календарь) включают
 общие дела сотрудников, долги покупателей и календарь с сальдо за каждый день.
 
+[Подключение GitOps](docs/guides/gitops.md) · [Этапы CI/CD](CI-CD.md) · [Импорт Yandex Cloud](docs/guides/yandex.md)
+
 ## Архитектура и инструменты
 
 | Компонент | Для чего используется |
@@ -24,7 +26,7 @@
 | mise | Версии инструментов в `mise.toml`/`mise.lock`, команды проекта |
 | Docker Compose | Локальная PostgreSQL и Linux dev container |
 | GitHub Actions + GHCR | Проверки и публикация образов трёх сервисов |
-| Yandex Object Storage + Cloud Run + Aiven | Статика, два API и PostgreSQL соответственно |
+| Yandex Object Storage + Cloud Run + Aiven | Статика, три API и PostgreSQL соответственно |
 
 Каждый API запускается независимо и изменяет только свои данные. Для проверки
 цены заявки читают ограниченное SQL-представление каталога. Backend проверяет

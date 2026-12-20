@@ -364,7 +364,8 @@ terraform plan -lock-timeout=60s -var-file=production.tfvars -var-file=import-im
 Оба режима настройки работают при включённом GitOps и используют общую
 очередь с релизами. Они не запускают миграции и публикацию витрины.
 
-В **Settings → Environments → production → GCP_TF_PRODUCTION_TFVARS** убери
+После [переноса настроек в Git](gitops.md#2-перенести-настройки-cloud-run) меняй
+их через PR. До переноса в **production → GCP_TF_PRODUCTION_TFVARS** убери
 только блок `images`. Сохрани актуальные настройки всех сервисов. Удали блок
 и из рабочих копий `production.tfvars`. Обновлять SHA вручную больше не нужно.
 
@@ -509,7 +510,7 @@ gcloud projects add-iam-policy-binding "$project" \
 повторите workflow в режиме `plan`. При повторном 403 проверьте, что секрет
 существует в указанном проекте и роль выдана аккаунту из workflow. Если
 Terraform построил план и показал изменения инфраструктуры, сверьте
-production state и `GCP_TF_PRODUCTION_TFVARS` перед выпуском образов.
+production state и актуальные настройки Cloud Run перед выпуском образов.
 
 Если Terraform управляет бакетом фотографий, создай роль для чтения его
 метаданных и IAM. Если эта роль уже создана, достаточно привязки:
@@ -531,7 +532,7 @@ gcloud storage buckets add-iam-policy-binding "gs://$project-product-media" \
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | Полное имя провайдера из команды `describe` |
 | `GCP_DEPLOY_SERVICE_ACCOUNT` | `tireshop-deploy@tireshop-513806.iam.gserviceaccount.com` |
 | `GCP_TF_STATE_BUCKET` | Имя существующего бакета state без `gs://` |
-| `GCP_TF_PRODUCTION_TFVARS` | Содержимое действующего `production.tfvars` без `images`, паролей и ключей |
+| `GCP_TF_PRODUCTION_TFVARS` | До переноса в Git — содержимое действующего `production.tfvars` без `images`, паролей и ключей |
 
 Workflow сам подставляет `images` из state и выбранного релиза. Остальные
 переменные должны совпадать с рабочим окружением. Для приватных GHCR packages

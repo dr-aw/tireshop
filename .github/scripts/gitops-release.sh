@@ -16,7 +16,7 @@ verify_head() {
   }
 }
 verify_head
-case "${1:?record, resolve, migrate, check, ready, failed or storefront}" in
+case "${1:?record, resolve, migrate, check, pending, ready, failed or storefront}" in
   record)
     [[ "$GITHUB_EVENT_NAME" == workflow_run ]]
     jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$sha" '
@@ -61,9 +61,9 @@ case "${1:?record, resolve, migrate, check, ready, failed or storefront}" in
     object=$(gh api "$repo/git/ref/tags/$tag" --jq '.object | select(.type=="tag") | .sha')
     [[ "$object" =~ ^[0-9a-f]{40}$ ]]
     gh api "$repo/git/tags/$object" | jq -e --arg tag "$tag" --arg sha "$sha" \
-      --arg version "$(<VERSION)" --slurpfile policy "$policy" '
+      --arg tree "$(git rev-parse 'HEAD^{tree}')" --arg version "$(<VERSION)" --slurpfile policy "$policy" '
       select(.tag==$tag and .object.type=="commit" and .object.sha==$sha) |
-      .message | fromjson | select(.version==$version and .migrations==$policy[0].migrations and
+      .message | fromjson | select(.tree==$tree and .version==$version and .migrations==$policy[0].migrations and
         (.ci_run_id | test("^[0-9]+$")) and (.images|keys)==["catalog","exchange","requests"])
     ' > "$manifest"
     bash .github/scripts/cloud-run-release.sh validate
@@ -82,7 +82,7 @@ case "${1:?record, resolve, migrate, check, ready, failed or storefront}" in
     TMPDIR="$private" bash scripts/aiven-migrate.sh up-to "$catalog" "$requests" "$exchange"
     ;;
   check) ;;
-  ready|failed|storefront)
+  pending|ready|failed|storefront)
     current=$(gh api "$repo/commits/$sha/statuses?per_page=100" | jq -r '
       first(.[] | select(.context=="production/cloud-run")) |
       select(.creator.login=="github-actions[bot]") | .state')
@@ -91,6 +91,14 @@ case "${1:?record, resolve, migrate, check, ready, failed or storefront}" in
       exit 0
     fi
     state=success
+    if [[ "$1" == pending ]]; then
+      # Avoid creating two commit statuses every six hours on an unchanged release.
+      if [[ "$current" == success && "$GITHUB_EVENT_NAME" == schedule ]] &&
+        jq -es 'length==2 and .[0].images==.[1].images' "$release_dir"/{current,release}.tfvars.json >/dev/null; then
+        exit 0
+      fi
+      state=pending
+    fi
     if [[ "$1" == failed ]]; then state=failure; fi
     if [[ "$current" == "$state" ]]; then exit 0; fi
     gh api "$repo/statuses/$sha" -f state="$state" -f context=production/cloud-run \

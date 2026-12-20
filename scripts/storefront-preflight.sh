@@ -30,10 +30,10 @@ if [[ "${FORCE_BUILD:-false}" != true ]] && jq -e \
   if [[ "${CHECK_INTEGRITY:-false}" == true ]]; then
     objects="$RUNNER_TEMP/storefront-objects.json"
     storefront_objects > "$objects"
-    mismatch=$(jq -cr --slurpfile actual "$objects" '
-      first(.objects | to_entries[] | select($actual[0][.key] != .value) | .key) // ""
+    mismatch=$(jq -ca --slurpfile actual "$objects" '
+      first(.objects | to_entries[] | select($actual[0][.key] != .value) | .key) // null
     ' "$previous")
-    if [[ -n "$mismatch" ]]; then
+    if [[ "$mismatch" != null ]]; then
       printf 'Published storefront object missing or changed: %s\n' "$mismatch"
       intact=false
     fi

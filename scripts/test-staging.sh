@@ -59,7 +59,7 @@ services=(catalog requests exchange)
 for index in "${!services[@]}"; do
   service=${services[$index]}
   address="127.0.0.1:$((port+index+1))"
-  "${runtime[@]}" "HTTP_ADDR=$address" "${service^^}_PASSWORD_FILE=$stage/${service}_password" \
+  "${runtime[@]}" "HTTP_ADDR=$address" "K_REVISION=tireshop-$service-stage" "${service^^}_PASSWORD_FILE=$stage/${service}_password" \
     "${STAGING_BIN_DIR:-build}/$service" &
   pids+=("$!")
   curl -fs --retry 10 --retry-connrefused --retry-delay 1 --max-time 3 "http://$address/ready" |
@@ -78,6 +78,10 @@ pids+=("$!")
 curl -fs --retry 10 --retry-connrefused --retry-delay 1 --max-time 3 "$origin/" > "$stage/index"
 kill -0 "$!"
 grep -q 'Staging tyre' "$stage/index"
+for service in "${services[@]}"; do
+  curl -fsS --max-time 5 "$origin/api/$service/revision" |
+    jq -e --arg revision "tireshop-$service-stage" '.revision == $revision' >/dev/null
+done
 env -i "PATH=$PATH" "HOME=$HOME" bun frontend/scripts/staging-smoke.mjs "$origin" "$stage/admin"
 [[ $(psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM requests.requests') == 1 ]]
 echo 'PASS: staging APIs, storefront, idempotent checkout and XLSX export'
