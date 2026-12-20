@@ -224,8 +224,10 @@ jobs:
       - name: Exercise the migration Job worker on local PostgreSQL
         if: matrix.suite == 'integration'
         run: |
-          bash deploy/migrator/bundle.sh "$RUNNER_TEMP/migrator"
-          (cd "$RUNNER_TEMP/migrator" && bash .github/scripts/release-policy.sh)
+          mise run migrator:prepare
+          mkdir "$RUNNER_TEMP/migrator"
+          tar -xzf build/migrator-linux-amd64.tar.gz -C "$RUNNER_TEMP/migrator"
+          (cd "$RUNNER_TEMP/migrator" && bash .github/scripts/release-policy.sh && ./goose -version)
           mise run test:migrator
       - name: PostgreSQL migrations and API tests
         if: matrix.suite == 'integration'

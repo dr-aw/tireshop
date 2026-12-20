@@ -139,7 +139,9 @@ GitHub Actions → CI и staging → манифест релиза → GHCR
          Статика → Yandex Object Storage
 ```
 
-Владелец отдельно утверждает [образ мигратора](docs/guides/migration-job.md).
+Для сборки [образа мигратора](docs/guides/migration-job.md) выполните
+`mise run migrator:prepare` из копии с изменениями GitOps. Архив для Docker
+появится в `build/migrator-linux-amd64.tar.gz`. Владелец утверждает образ.
 GitHub запускает готовую Job без пароля БД. По расписанию Actions проверяет
 расхождения инфраструктуры без запуска миграций. До подключения GitOps
 миграции и выкладку API выполняет владелец, публикация статики независима.

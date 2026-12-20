@@ -8,21 +8,47 @@ Job хранит шаблон запуска контейнера. Каждый 
 
 ## 1. Попробовать локально
 
-В Linux dev container выполните из корня репозитория следующие команды.
+Проверьте ветку и путь в терминале dev container.
+
+```bash
+git branch --show-current
+git worktree list
+```
+
+В каждой рабочей копии свой `mise.toml`. Если в `/workspace` открыта
+другая ветка, а `feat/gitops-readiness` уже занята в `/workspace/.tmp/gitops`,
+перейдите в эту папку. Повторно переключать ветку не нужно.
+
+```bash
+cd /workspace/.tmp/gitops
+```
+
+Можно остаться в исходной папке и указать путь для одной команды
+через `mise -C /workspace/.tmp/gitops run test:migrator`.
+После слияния используйте любую копию с задачей `test:migrator`.
+Далее команды приведены для корня выбранной рабочей копии.
 
 ```bash
 mise run test:migrator
 mise run gitops:test
 mise run infra:check
-bash deploy/migrator/bundle.sh
+mise run migrator:prepare
 ```
 
 Первый тест создаёт одноразовую БД на postgres:5432. Найдите в выводе
 Pending, затем два успешных прохода и номера версий для catalog, requests
 и exchange. В конце ожидаются отказы при старой цели и попытке занять
-уже занятую блокировку. БД и роли удаляются. Второй тест имитирует
-ответы Google API, третий проверяет планы без облачных ключей.
-Последняя команда печатает SHA-256 входов мигратора.
+уже занятую блокировку. Итоговый код выхода 0 означает успех. БД и роли
+удаляются. Второй тест имитирует ответы Google API, третий проверяет
+планы без облачных ключей.
+
+Последняя команда собирает архив `build/migrator-linux-amd64.tar.gz`.
+Внутри Dockerfile, скрипты, целевые версии, SQL и Goose для linux/amd64.
+Это входные файлы для Docker. На ARM64 задача получает бинарник для целевой
+архитектуры по URL из mise.lock, сверяет SHA-256 и кладёт его в архив.
+В dev container для локальных тестов остаётся нативный Goose.
+Архив доступен на хосте в той же рабочей копии. Для вложенного worktree
+это `.tmp/gitops/build/migrator-linux-amd64.tar.gz` от корня проекта на хосте.
 
 [Скрипт Aiven](../../scripts/aiven-migrate.sh) предназначен только для
 доверенной среды владельца и Job. В dev container его не запускайте.
@@ -32,17 +58,108 @@ Pending, затем два успешных прохода и номера ве�
 Для ручного восстановления совместимого набора допустимы три числа
 в порядке catalog, requests, exchange. Два числа отклоняются. Down отсутствует.
 
-## 2. Подготовить ресурсы владельца
+## 2. Собрать образ для первой Job
 
-Далее работает владелец вне среды агента. Для ручной команды нужны psql 15+ и Goose из mise. Нужны проверенный коммит релиза,
-доверенный Linux amd64, Docker с BuildKit, gcloud, mise, jq и доступ Terraform
-через ADC. Проверьте проект и учётную запись. Не копируйте ключи в checkout.
+Для учебного запуска достаточно Docker с поддержкой linux/amd64, gcloud,
+доступа к тестовому проекту и архива из шага 1. Сборку и публикацию
+выполняет владелец на доверенном хосте. Не передавайте Docker socket,
+учётные данные Google или пароль Aiven в контейнер агента.
 
-- В проекте tireshop-513806 создайте приватный Docker-репозиторий
-  `migrations` в europe-west4, отдельный приватный версионируемый бакет
-  для state и секрет `tireshop-migration-password`. В консоли Secret Manager
-  добавьте пароль отдельного LOGIN `defaultdb_migration_login`. Сохраните
-  номер версии. Для CA используйте существующий `tireshop-ca`.
+Из корня основной рабочей копии **на хосте** задайте путь к архиву. Для
+обычной копии после слияния используйте `build/migrator-linux-amd64.tar.gz`.
+
+```bash
+set -euo pipefail
+archive=.tmp/gitops/build/migrator-linux-amd64.tar.gz
+bundle=$(tar -xOzf "$archive" ./bundle)
+[[ "$bundle" =~ ^[0-9a-f]{64}$ ]]
+docker build --pull --platform linux/amd64 -t "migrator:$bundle" \
+  -f deploy/migrator/Dockerfile - < "$archive"
+docker run --rm --platform linux/amd64 --network none --entrypoint /bin/bash "migrator:$bundle" -ec '
+  bash .github/scripts/release-policy.sh
+  psql --version
+  for schema in catalog requests exchange; do
+    goose -env none -dir "migrations/$schema" validate
+  done'
+```
+
+Здесь `-` передаёт Docker [архив через стандартный ввод](https://docs.docker.com/build/building/context/).
+Путь после `-f` относится к файлу внутри архива. Вторая команда запускает
+проверки без сети. На ARM для неё нужна эмуляция amd64 в Docker или хост
+с amd64. Запуск обычного entrypoint без секретов завершится ошибкой.
+
+## 3. Загрузить образ в Artifact Registry
+
+Проверьте активную учётную запись. Выберите проект с подключённым
+биллингом. Учебную Job удобнее создать в отдельном проекте.
+Выполняйте следующие шаги в той же Bash-сессии. Вводите свой ID проекта.
+
+```bash
+gcloud auth list --filter=status:ACTIVE
+read -rp 'Google Cloud project ID: ' project
+region=europe-west4
+repo="$region-docker.pkg.dev/${project:?}/migrations/migrator"
+```
+
+При первом подключении включите API и создайте приватный Docker-репозиторий.
+Если ресурсы уже подготовлены, пропустите соответствующие команды.
+
+```bash
+gcloud services enable run.googleapis.com artifactregistry.googleapis.com iam.googleapis.com --project="$project"
+gcloud artifacts repositories create migrations --repository-format=docker \
+  --location="$region" --project="$project"
+```
+
+После локальной проверки загрузите образ и получите его адрес по digest.
+Команда `configure-docker` добавляет помощник авторизации в настройки Docker.
+
+```bash
+gcloud auth configure-docker "$region-docker.pkg.dev"
+docker tag "migrator:$bundle" "$repo:$bundle"
+docker push "$repo:$bundle"
+digest=$(gcloud artifacts docker images describe "$repo:$bundle" \
+  --project="$project" --format='value(image_summary.digest)')
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+image="$repo@$digest"
+printf 'image = "%s"\nbundle = "%s"\n' "$image" "$bundle"
+```
+
+Хеш bundle описывает входы мигратора. Digest образа учитывает также ОС
+и пакеты. Сверьте его с выводом docker push.
+
+## 4. Первая учебная Job без базы
+
+Создайте отдельный сервисный аккаунт без ролей и секретов. Учебная Job
+переопределяет команду контейнера и только проверяет структуру миграций.
+Эти команды создают ресурсы GCP и расходуют квоту.
+
+```bash
+gcloud iam service-accounts create migration-demo --project="$project"
+gcloud run jobs create migration-demo --project="$project" --region="$region" \
+  --service-account="migration-demo@$project.iam.gserviceaccount.com" \
+  --image="$image" --command=/bin/bash --args=.github/scripts/release-policy.sh \
+  --tasks=1 --max-retries=0 --task-timeout=60s
+gcloud run jobs execute migration-demo --project="$project" --region="$region" --wait
+```
+
+В Cloud Run → Jobs → migration-demo откройте Executions и проверьте
+одну успешную задачу. Повторите только последнюю команду. Появится
+второе исполнение с собственным именем. После практики удалите учебную
+Job и её учётную запись через консоль. Проверьте, нужен ли ещё учебный
+образ в Artifact Registry. На этом учебный запуск завершён.
+
+## 5. Отдельно подключить production
+
+Для production владелец проверяет коммит, SQL, Dockerfile, скрипты и
+mise.lock и заново выполняет подготовку и сборку из доверенной чистой
+копии. Используйте шаги 1–3 с проектом `tireshop-513806`. Перед выдачей прав
+Job сверьте digest одобренной сборки. Для Terraform нужны mise и ADC.
+Для ручной команды Aiven нужны psql 15+ и Goose из mise.
+
+- Создайте отдельный приватный версионируемый бакет для state и секрет
+  `tireshop-migration-password`. В консоли Secret Manager добавьте пароль
+  отдельного LOGIN `defaultdb_migration_login`. Сохраните номер версии.
+  Для CA используйте существующий `tireshop-ca`.
 - Подготовьте [роли и схемы](gcp.md), включая [exchange](deployment.md).
   Проверьте восстановление и правила доступа Aiven. Используйте прямое
   TLS-подключение с verify-full. Для блокировки нужна постоянная сессия
@@ -52,59 +169,6 @@ Pending, затем два успешных прохода и номера ве�
   Проверка owner в [руководстве GitOps](gitops.md) ищет эти имена в production.
   Проверьте также унаследованные права на уровне проекта и организации.
 
-## 3. Собрать и проверить образ
-
-Перед сборкой просмотрите SQL, Dockerfile, скрипты и mise.lock в чистой
-копии одобренного коммита. Запускайте команды из корня в одной оболочке.
-
-```bash
-set -euo pipefail
-umask 077
-mise install --locked aqua:pressly/goose terraform
-work=$(mktemp -d)
-bundle=$(bash deploy/migrator/bundle.sh "$work/context")
-repo=europe-west4-docker.pkg.dev/tireshop-513806/migrations/migrator
-tag="$repo:$bundle"
-docker build --pull --platform linux/amd64 -t "$tag" \
-  -f "$work/context/deploy/migrator/Dockerfile" "$work/context"
-docker run --rm --network none --entrypoint /bin/bash "$tag" -ec '
-  bash .github/scripts/release-policy.sh
-  psql --version
-  for schema in catalog requests exchange; do
-    goose -env none -dir "migrations/$schema" validate
-  done'
-gcloud auth configure-docker europe-west4-docker.pkg.dev
-docker push "$tag"
-image=$(docker image inspect --format '{{json .RepoDigests}}' "$tag" |
-  jq -er --arg repo "$repo" 'map(select(startswith($repo+"@sha256:"))) | unique | select(length==1) | .[0]')
-printf 'image = "%s"\nbundle = "%s"\n' "$image" "$bundle"
-```
-
-Сборка копирует только нужные файлы и сверяет бинарник Goose с linux-x64
-из mise.lock. Хеш входов позволяет повторно использовать Job при изменении
-только API. Digest опубликованного образа закрепляет также ОС и пакеты.
-При обновлении базового образа проверьте новый digest даже с прежним bundle.
-
-## 4. Первая учебная Job без базы
-
-Для пробы создайте отдельный сервисный аккаунт `migration-demo` без ролей
-и секретов. Команда ниже только проверяет структуру файлов в образе.
-Она создаёт ресурсы GCP и расходует квоту.
-
-```bash
-gcloud run jobs create migration-demo --project=tireshop-513806 --region=europe-west4 \
-  --service-account=migration-demo@tireshop-513806.iam.gserviceaccount.com \
-  --image="$image" --command=/bin/bash --args=.github/scripts/release-policy.sh \
-  --tasks=1 --max-retries=0 --task-timeout=60s
-gcloud run jobs execute migration-demo --project=tireshop-513806 --region=europe-west4 --wait
-```
-
-В Cloud Run → Jobs → migration-demo откройте Executions и проверьте
-одну успешную задачу. Повтор создаёт новое исполнение той же Job.
-После практики удалите учебную Job и её учётную запись через консоль.
-
-## 5. Подключить мигратор
-
 [Отдельный проект Terraform](../../deploy/migrator/main.tf) применяет владелец.
 Укажите имя нового бакета в MIGRATOR_STATE_BUCKET. В локальный файл
 `deploy/migrator/production.tfvars` внесите две строки image и bundle
@@ -112,6 +176,9 @@ gcloud run jobs execute migration-demo --project=tireshop-513806 --region=europe
 Сами значения секретов не вводите. Проверьте план перед подтверждением.
 
 ```bash
+umask 077
+work=$(mktemp -d)
+mise install --locked terraform
 mise exec -- terraform -chdir=deploy/migrator init -lockfile=readonly \
   -backend-config="bucket=${MIGRATOR_STATE_BUCKET:?}"
 mise exec -- terraform -chdir=deploy/migrator plan -var-file=production.tfvars -out="$work/job.tfplan"
@@ -138,11 +205,15 @@ Viewer и Invoker. Исключите изменение Job, запуск с ov
 
 ## 6. Проверить выпуск и повтор
 
-После CI на main Actions сравнивает bundle с Job, передаёт etag без overrides
+После успешного CI на main событие workflow_run запускает
+[Deploy Cloud Run](../../.github/workflows/deploy-cloud-run.yml). При
+включённом GITOPS_ENABLED после проверок, фиксации тега и плана Terraform
+[скрипт запуска](../../.github/scripts/run-migrator.sh) вызывает Cloud Run API
+через curl с временным токеном Google из WIF. Он сравнивает bundle с Job, передаёт etag без overrides
 и ждёт завершения именно полученной операции до семи минут. В Summary
 должны появиться имя исполнения и хеш. В Cloud Run проверьте три строки
 PASS с версиями. Только после успеха разрешены API и публикация витрины.
-При изменении входных файлов заново выполните шаги 3 и 5.
+При изменении входных файлов повторите подготовку, сборку, публикацию и обновление Job.
 
 При ошибке соединения, таймауте или несовпадении версии сначала проверьте
 Execution и историю Goose. Отмена Actions не отменяет запущенную Job.

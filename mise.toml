@@ -92,6 +92,10 @@ depends = ["security:go"]
 description = "Build independent Go APIs"
 run = "mkdir -p build && go build -o build/catalog ./cmd/catalog && go build -o build/requests ./cmd/requests && go build -o build/exchange ./cmd/exchange"
 
+[tasks."migrator:prepare"]
+description = "Package the linux/amd64 migrator Docker build context without cloud access"
+run = "bash deploy/migrator/prepare.sh"
+
 [tasks."test:migrator"]
 description = "Exercise the Cloud Run migration worker on a disposable local database"
 run = "bash scripts/test-db.sh migrator"
