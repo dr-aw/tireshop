@@ -41,8 +41,6 @@ for (const name of ["storefront", "agent-publisher", "production"]) {
   responses[path + "/secrets?per_page=100"] = {
     secrets: [
       "AGENT_APP_PRIVATE_KEY",
-      "AIVEN_CA",
-      "AIVEN_MIGRATION_PASSWORD",
       "YANDEX_STATIC_ACCESS_KEY_ID",
       "YANDEX_STATIC_SECRET_ACCESS_KEY",
     ].map((name) => ({ name })),
@@ -87,7 +85,12 @@ for (const [label, edit] of Object.entries({
     ].branch_policies[0].type = "tag";
   },
   "missing secrets": (data) => {
-    data["/environments/production/secrets?per_page=100"].secrets = [];
+    data["/environments/storefront/secrets?per_page=100"].secrets = [];
+  },
+  "database secret in GitHub": (data) => {
+    data["/environments/production/secrets?per_page=100"].secrets.push({
+      name: "AIVEN_MIGRATION_PASSWORD",
+    });
   },
   "hidden bypass": (data) => {
     delete data["/rulesets/0"].bypass_actors;

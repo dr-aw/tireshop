@@ -174,10 +174,7 @@ cp "$fixture/reviews" "$fixture/agent-reviews"
 reject gitops-release storefront
 bash .github/scripts/gitops-release.sh ready
 bash .github/scripts/gitops-release.sh storefront
-echo '{"images":{"catalog":"same"}}' > "$fixture/cloud-run-release/current.tfvars.json"
-cp "$fixture/cloud-run-release/"{current,release}.tfvars.json
-GITHUB_EVENT_NAME=schedule bash .github/scripts/gitops-release.sh pending
-bash .github/scripts/gitops-release.sh storefront
+GITHUB_EVENT_NAME=schedule reject gitops-release migrate
 bash .github/scripts/gitops-release.sh pending
 reject gitops-release storefront
 bash .github/scripts/gitops-release.sh failed

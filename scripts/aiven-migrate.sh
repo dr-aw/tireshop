@@ -1,24 +1,31 @@
 #!/usr/bin/env bash
-# Trusted release runner or operator only. Uses the dedicated Aiven migration login.
+# Only the approved Job and a trusted operator target Aiven.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-command=${1:-status}
-services=(catalog requests)
-case "$command" in
+umask 077
+bash .github/scripts/release-policy.sh
+export MIGRATION_COMMAND=${1:-status}
+export MIGRATION_SERVICE="" MIGRATION_TARGETS
+MIGRATION_TARGETS=$(jq -c .migrations deploy/environments/production.json)
+case "$MIGRATION_COMMAND" in
   status|version)
-    if [[ $# -eq 2 && "$2" == exchange ]]; then
-      services=(exchange)
-    else
-      [[ $# -le 1 ]]
+    if (( $# > 1 )); then
+      [[ $# == 2 && "$2" =~ ^(catalog|requests|exchange)$ ]]
+      MIGRATION_SERVICE=$2
     fi
     ;;
   up-to)
-    [[ ( $# -eq 3 || $# -eq 4 ) && "$2" =~ ^[0-9]+$ && "$3" =~ ^[0-9]+$ && "${4:-0}" =~ ^[0-9]+$ ]] || {
-      echo 'Usage: aiven-migrate.sh up-to <catalog-version> <requests-version> [exchange-version]' >&2; exit 1;
-    }
-    if [[ $# -eq 4 ]]; then services+=(exchange); fi
+    if [[ $# == 4 ]]; then
+      [[ "$2" =~ ^[0-9]+$ && "$3" =~ ^[0-9]+$ && "$4" =~ ^[0-9]+$ ]]
+      MIGRATION_TARGETS=$(jq -ce --arg c "$2" --arg r "$3" --arg e "$4" '
+        . as $max | {catalog:($c|tonumber), requests:($r|tonumber), exchange:($e|tonumber)}
+        | select(all(to_entries[]; .value <= $max[.key]))' <<< "$MIGRATION_TARGETS")
+    elif [[ $# != 1 ]]; then
+      echo 'Usage: aiven-migrate.sh up-to [catalog-version requests-version exchange-version]' >&2
+      exit 1
+    fi
     ;;
-  *) echo 'Only status, version or up-to are supported; automatic down is prohibited.' >&2; exit 1 ;;
+  *) echo 'Only status, version or up-to are supported.' >&2; exit 1 ;;
 esac
 # Fixed target prevents a local script or inherited PG environment choosing a DB.
 export PGHOST=pg-2f7b3aad-snorchello-5783.g.aivencloud.com PGPORT=22201 PGDATABASE=defaultdb
@@ -39,21 +46,7 @@ ca_path=${PGSSLROOTCERT//\\/\\\\}
 ca_path=${ca_path//\'/\\\'}
 export GOOSE_DRIVER=postgres
 export GOOSE_DBSTRING="host=$PGHOST port=$PGPORT dbname=$PGDATABASE user=$PGUSER sslmode=verify-full sslrootcert='$ca_path' options='-c role=defaultdb_migrator' connect_timeout=10"
-for service in "${services[@]}"; do
-  args=("$command")
-  if [[ "$command" == up-to ]]; then
-    case "$service" in
-      catalog) args+=("$2") ;;
-      requests) args+=("$3") ;;
-      exchange) args+=("$4") ;;
-    esac
-  fi
-  # Diagnostic output never includes connection strings. Capture provider errors:
-  # they can contain server-provided text, so don't print them automatically.
-  migration_log=$(mktemp)
-  if ! mise exec -- goose -env none -dir "migrations/$service" -table "$service.goose_db_version" "${args[@]}" >"$migration_log" 2>&1; then
-    echo "Migration $command failed for $service. Private diagnostic file: $migration_log" >&2
-    exit 1
-  fi
-  echo "PASS: $service $command. Private diagnostic file: $migration_log"
-done
+if ! command -v goose >/dev/null; then
+  PATH="$(dirname "$(mise which goose)"):$PATH"
+fi
+bash deploy/migrator/locked.sh

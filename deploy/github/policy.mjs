@@ -134,7 +134,7 @@ export async function audit(get, owner = false) {
           "GCP_DEPLOY_SERVICE_ACCOUNT",
           "GCP_TF_STATE_BUCKET",
         ],
-        ["AIVEN_CA", "AIVEN_MIGRATION_PASSWORD"],
+        [],
       ],
       storefront: [
         ["SITE_ORIGIN", "VITE_MEDIA_BASE_URL", "YANDEX_STATIC_BUCKET"],
@@ -144,6 +144,12 @@ export async function audit(get, owner = false) {
     };
     for (const [i, kind] of ["variables", "secrets"].entries()) {
       const rows = (await get(path + "/" + kind + "?per_page=100"))[kind];
+      if (name === "production" && kind === "secrets") {
+        for (const key of ["AIVEN_CA", "AIVEN_MIGRATION_PASSWORD"]) {
+          if (rows.some((row) => row.name === key))
+            errors.push("Remove production/" + key);
+        }
+      }
       for (const key of required[name][i]) {
         const row = rows.find((r) => r.name === key);
         if (

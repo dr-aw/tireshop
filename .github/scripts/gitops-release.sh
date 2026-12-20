@@ -70,16 +70,8 @@ case "${1:?record, resolve, migrate, check, pending, ready, failed or storefront
     echo "CI_RUN_ID=$(jq -r .ci_run_id "$manifest")" >> "$GITHUB_ENV"
     ;;
   migrate)
-    umask 077
-    private=$(mktemp -d)
-    trap 'rm -rf "$private"' EXIT
-    export PGSSLROOTCERT="$private/ca.pem" MIGRATION_PASSWORD_FILE="$private/password"
-    printf '%s\n' "${AIVEN_CA:?Missing Aiven CA}" > "$PGSSLROOTCERT"
-    printf '%s' "${AIVEN_MIGRATION_PASSWORD:?Missing migration login}" > "$MIGRATION_PASSWORD_FILE"
-    unset AIVEN_CA AIVEN_MIGRATION_PASSWORD
-    bash .github/scripts/release-policy.sh
-    read -r catalog requests exchange < <(jq -r '.migrations | [.catalog,.requests,.exchange] | @tsv' "$policy")
-    TMPDIR="$private" bash scripts/aiven-migrate.sh up-to "$catalog" "$requests" "$exchange"
+    [[ "$GITHUB_EVENT_NAME" == workflow_run ]]
+    bash .github/scripts/run-migrator.sh
     ;;
   check) ;;
   pending|ready|failed|storefront)
@@ -92,11 +84,6 @@ case "${1:?record, resolve, migrate, check, pending, ready, failed or storefront
     fi
     state=success
     if [[ "$1" == pending ]]; then
-      # Avoid creating two commit statuses every six hours on an unchanged release.
-      if [[ "$current" == success && "$GITHUB_EVENT_NAME" == schedule ]] &&
-        jq -es 'length==2 and .[0].images==.[1].images' "$release_dir"/{current,release}.tfvars.json >/dev/null; then
-        exit 0
-      fi
       state=pending
     fi
     if [[ "$1" == failed ]]; then state=failure; fi

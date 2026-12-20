@@ -30,7 +30,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' || vars.YANDEX_STATIC_DEPLOY_ENABLED == 'true') &&
       (github.event_name != 'workflow_run' || (vars.GITOPS_ENABLED == 'true' &&
-        github.event.workflow_run.event != 'workflow_dispatch' && github.event.workflow_run.conclusion == 'success')) &&
+        github.event.workflow_run.event == 'workflow_run' && github.event.workflow_run.conclusion == 'success')) &&
       (github.event_name != 'push' || vars.GITOPS_ENABLED != 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 20

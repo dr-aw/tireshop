@@ -115,7 +115,40 @@ API, собирает витрину из снимка каталога и пр�
 Откройте и проверьте PR `dev → main`, снова выберите merge commit.
 При совпадении дерева CI на `main` сохранит проверенные digest в манифесте выпуска.
 Workflow Yandex сохраняет архив сборки витрины.
-Порядок релиза — миграции Aiven, API в Cloud Run, витрина в Yandex Object Storage за API Gateway.
+
+### Архитектура деплоя
+
+Система релизов связывает версию приложения, коммит, digest образов и
+целевые версии схем. Тег `vX.Y.Z` обозначает проверенную сборку. При
+включённом GitOps тег `production/<SHA>` фиксирует цель выкладки, а
+статус `production/cloud-run` показывает результат проверки API.
+
+```text
+GitHub Actions → CI и staging → манифест релиза → GHCR
+                                ↓
+                  Deploy Cloud Run через WIF
+                                ↓
+           Artifact Registry и Terraform plan
+                                ↓
+  Cloud Run Job → Secret Manager → три схемы в Aiven
+                                ↓
+          Terraform apply → три API Cloud Run
+                                ↓
+       /ready и ревизии через Yandex API Gateway
+                                ↓
+         Статика → Yandex Object Storage
+```
+
+Владелец отдельно утверждает [образ мигратора](docs/guides/migration-job.md).
+GitHub запускает готовую Job без пароля БД. По расписанию Actions проверяет
+расхождения инфраструктуры без запуска миграций. До подключения GitOps
+миграции и выкладку API выполняет владелец, публикация статики независима.
+
+В целевой архитектуре Cloud Workflows управляет порядком выпуска внутри
+GCP. Cloud Run API создаёт ревизии без трафика и переключает его после
+проверок. Terraform управляет инфраструктурой, Cloud Scheduler запускает
+периодическую сверку отдельной Job, Cloud Monitoring отслеживает ошибки.
+Этот переход ещё предстоит. Сегодня образы API обновляет Terraform из Actions.
 
 - [Редактор материалов, изображения и таблицы](docs/guides/development.md#редактор-материалов)
 - [Редактор материалов, публикация статей и страниц](docs/guides/deployment.md#выпуск-редактора-материалов)

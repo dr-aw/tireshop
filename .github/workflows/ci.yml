@@ -90,6 +90,7 @@ jobs:
           bash .github/scripts/test-storefront-preflight.sh
           bash .github/scripts/test-verify-gateway.sh
           bash .github/scripts/test-rollback.sh
+          bash .github/scripts/test-migrator.sh
           bash .github/scripts/test-ci-promotion.sh
           bash .github/scripts/test-version.sh
           mise exec -- bash .github/scripts/test-delivery.sh
@@ -220,6 +221,12 @@ jobs:
       - name: Check production DB bootstrap
         if: matrix.suite == 'integration'
         run: mise run test:bootstrap
+      - name: Exercise the migration Job worker on local PostgreSQL
+        if: matrix.suite == 'integration'
+        run: |
+          bash deploy/migrator/bundle.sh "$RUNNER_TEMP/migrator"
+          (cd "$RUNNER_TEMP/migrator" && bash .github/scripts/release-policy.sh)
+          mise run test:migrator
       - name: PostgreSQL migrations and API tests
         if: matrix.suite == 'integration'
         run: mise run test:integration

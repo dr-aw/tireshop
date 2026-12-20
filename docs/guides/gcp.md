@@ -3,9 +3,9 @@
 [Мониторинг Cloud Run, Grafana Cloud и почтовые алерты](monitoring.md)
 выпускаются через отдельный проект Terraform и окружение GitHub.
 
-Цель: два Go API в проекте `tireshop-513806`. Рабочие сервисы находятся в
+Три Go API работают в проекте `tireshop-513806`. Рабочие сервисы находятся в
 `europe-west4`, Artifact Registry и бакет фотографий — в `asia-southeast1`.
-frontend в Yandex Object Storage, PostgreSQL 18.6 в Aiven Singapore. Миграции ручные.
+frontend в Yandex Object Storage, PostgreSQL 18.6 в Aiven Singapore. Ручной режим описан ниже, для GitOps предусмотрена [Job](migration-job.md).
 Эти действия выполняет пользователь в своей доверенной Linux admin-среде
 (например Cloud Shell), не в dev/agent container. Не передавать Google/Aiven
 credentials агенту. Ни одна команда ниже ещё не выполнялась в облаке агентом.
@@ -613,8 +613,7 @@ Aiven administrator, с `sslmode=verify-full` и CA. Пароль админис
 Не использовать обычный ALTER ROLE ... PASSWORD с открытым паролем в DBeaver.
 
 Скрипт [aiven-migrate.sh](../../scripts/aiven-migrate.sh) запускает владелец
-либо доверенный workflow [GitOps](agent-delivery.md#автоматический-выпуск)
-из окружения `production`. Цель фиксирована: этот Aiven host, порт 22201, defaultdb,
+либо [Cloud Run Job](migration-job.md). Цель фиксирована: этот Aiven host, порт 22201, defaultdb,
 LOGIN `defaultdb_migration_login`. CA и пароль берутся из файлов. Пример путей
 ниже заменить своими; никаких production файлов в dev/agent не монтировать:
 
@@ -622,19 +621,18 @@ LOGIN `defaultdb_migration_login`. CA и пароль берутся из фай
 export PGSSLROOTCERT=/absolute/private/path/ca.pem
 export MIGRATION_PASSWORD_FILE=/absolute/private/path/migration-password
 bash scripts/aiven-migrate.sh status
-# Для новой пустой БД сверьте версии с выбранным коммитом.
-bash scripts/aiven-migrate.sh up-to 13 4
+# После подготовки всех трёх схем и проверки production.json.
+bash scripts/aiven-migrate.sh up-to
 bash scripts/aiven-migrate.sh status
 ```
 
-Runner сначала мигрирует catalog, затем requests. При ошибке не продолжает.
-Диагностика goose остаётся в приватном временном файле с правами 600; путь
-выводится без содержимого. Не публиковать сырые логи/URI. Проверить версии
-можно из DBeaver:
+Порядок — catalog, requests, exchange. При первой ошибке выпуск останавливается.
+Подробности провайдера в лог не попадают. Проверить историю можно из DBeaver:
 
 ```sql
 SELECT version_id, is_applied FROM catalog.goose_db_version ORDER BY id;
 SELECT version_id, is_applied FROM requests.goose_db_version ORDER BY id;
+SELECT version_id, is_applied FROM exchange.goose_db_version ORDER BY id;
 ```
 
 Это история применений, не просто максимальный номер версии. Миграции создают

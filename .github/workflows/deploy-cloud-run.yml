@@ -100,7 +100,7 @@ jobs:
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.mode != 'readiness' && (vars.GITOPS_ENABLED != 'true' || inputs.mode != 'apply')) ||
-       (vars.GITOPS_ENABLED == 'true' && needs.readiness.result == 'success' && (github.event_name == 'schedule' || needs.record.result == 'success')))
+       (vars.GITOPS_ENABLED == 'true' && needs.readiness.result == 'success' && needs.record.result == 'success'))
     concurrency:
       group: cloud-run-production
       cancel-in-progress: false
@@ -136,7 +136,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/gitops-release.sh resolve
       - name: Prepare locked Terraform
-        run: bash .github/scripts/setup-ci.sh terraform aqua:pressly/goose
+        run: bash .github/scripts/setup-ci.sh terraform
       - uses: ./.github/actions/cache-terraform
       - name: Authenticate to Google Cloud
         id: auth
@@ -160,12 +160,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/gitops-release.sh pending
-      - name: Apply forward migrations for the approved release
+      - name: Run the approved Cloud Run migration Job and wait for success
         if: github.event_name != 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-          AIVEN_MIGRATION_PASSWORD: ${{ secrets.AIVEN_MIGRATION_PASSWORD }}
-          AIVEN_CA: ${{ secrets.AIVEN_CA }}
+          CLOUD_RUN_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: bash .github/scripts/gitops-release.sh migrate
       - name: Apply manual release
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'apply'
@@ -195,7 +194,7 @@ jobs:
   scheduled-drift:
     if: >-
       github.ref == 'refs/heads/main' && github.event_name == 'schedule' &&
-      vars.CLOUD_RUN_DRIFT_ENABLED == 'true' && vars.GITOPS_ENABLED != 'true'
+      (vars.CLOUD_RUN_DRIFT_ENABLED == 'true' || vars.GITOPS_ENABLED == 'true')
     concurrency:
       group: cloud-run-production
       cancel-in-progress: false

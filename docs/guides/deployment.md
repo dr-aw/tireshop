@@ -26,7 +26,7 @@ requests, затем выпустите статику. Через Gateway пр�
 Для продаж по описанию сначала примените requests 00009. Миграция меняет
 ключ таблицы позиций, поэтому запланируйте короткую паузу для записи и
 проверьте резервную копию. Если catalog уже на 00014 и requests на 00008,
-в доверенной среде владельца выполните `bash scripts/aiven-migrate.sh up-to 14 9`
+в доверенной среде владельца выполните `bash scripts/aiven-migrate.sh up-to 14 9 1`
 по [руководству Aiven](gcp.md). Обновите API requests и статику до ввода
 первой продажи без списания. После этого для отката используйте версию API,
 которая умеет читать пустой `product_id`.
@@ -82,7 +82,7 @@ chmod 600 sales-2026-12-15.csv
 
 В доверенной среде проверьте версии по [руководству Aiven](gcp.md).
 Если catalog уже на 00013, а requests на 00003, выполните
-`bash scripts/aiven-migrate.sh up-to 13 4`. Миграция requests 00004 сохраняет
+`bash scripts/aiven-migrate.sh up-to 13 4 1`. Миграция requests 00004 сохраняет
 существующих администраторов. Схемы каталога и обмена для ролей не меняются.
 
 Затем обновите requests, catalog и exchange, после них опубликуйте frontend.
@@ -190,8 +190,7 @@ digest. Срок хранения бинарников и `frontend-<SHA>` с с
 
 1. Сверить версию, SHA и digest. Просмотреть новые SQL и целевые версии
    миграций в манифесте. Сделать backup и проверить восстановление.
-2. После bootstrap схем и ролей проверить `status` для catalog и requests,
-   затем `status exchange` для exchange. У каждой схемы своя таблица версий.
+2. После bootstrap схем и ролей проверить `status` для всех трёх схем. У каждой схемы своя таблица версий.
 3. Применить до выбранных версий через `up-to` в порядке catalog, requests, exchange,
    убедиться в успехе и повторно проверить status. Один оператор одновременно.
 4. Вручную развернуть изменившиеся API по выбранным digest, затем совместимую
@@ -333,7 +332,6 @@ Legacy HTTP-параметры обслуживает новый backend. Reques
 
    ```bash
    bash scripts/aiven-migrate.sh status
-   bash scripts/aiven-migrate.sh status exchange
    bash scripts/aiven-migrate.sh up-to 8 3 1
    bash scripts/aiven-migrate.sh status exchange
    ```
