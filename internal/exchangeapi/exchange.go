@@ -72,6 +72,7 @@ func Exchange(pool *pgxpool.Pool, origins []string) (http.Handler, error) {
 	}
 	mux := http.NewServeMux()
 	httpcommon.Health(mux, pool, exchangePrefix+"/ready")
+	httpcommon.Revision(mux, "/api/exchange/revision")
 	mux.HandleFunc("POST "+exchangePrefix+"/imports", s.protect(s.upload))
 	mux.HandleFunc("GET "+exchangePrefix+"/imports", s.protect(s.latest))
 	mux.HandleFunc("GET "+exchangePrefix+"/imports/{id}", s.protect(s.preview))
