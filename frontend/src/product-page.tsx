@@ -47,12 +47,6 @@ export function ProductPage({
   const details = p.details;
   const specs = details ? publicSpecifications(details) : [];
   const description = details?.description?.trim();
-  const battery = details?.kind === "battery";
-  const similar = (
-    <a className="similar-products" href={similarProducts(details)}>
-      Подобрать похожие
-    </a>
-  );
   return (
     <section className="product-page">
       <nav className="breadcrumbs">
@@ -83,7 +77,11 @@ export function ProductPage({
           {p.available && p.stock === 0 ? (
             <>
               <p>Продано</p>
-              <div className="product-page-actions">{similar}</div>
+              <div className="product-page-actions">
+                <a className="similar-products" href={similarProducts(details)}>
+                  Подобрать похожие
+                </a>
+              </div>
             </>
           ) : (
             <>
@@ -122,7 +120,6 @@ export function ProductPage({
                 Оплата на сайте не требуется. После заявки мы позвоним и
                 согласуем доставку или самовывоз.
               </p>
-              {battery && <div className="product-page-actions">{similar}</div>}
             </>
           )}
         </div>
