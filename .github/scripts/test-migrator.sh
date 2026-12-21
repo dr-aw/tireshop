@@ -12,6 +12,10 @@ curl() {
   [[ "$*" != *fixture* && "$(cat)" == 'Authorization: Bearer fixture' ]] || return 1
   case "$url" in
     "https://run.googleapis.com/v2/$JOB")
+      if [[ -f "$fixture_dir/reconciling" ]]; then
+        echo '{"reconciling":true}'
+        return
+      fi
       jq -n --arg bundle "${APPROVED:-$BUNDLE}" '
         {etag:"approved",terminalCondition:{state:"CONDITION_SUCCEEDED"},
          template:{taskCount:1,template:{containers:[{
@@ -29,12 +33,23 @@ curl() {
     *) return 1 ;;
   esac
 }
-sleep() { [[ "$1" == 5 ]]; }
-export -f curl sleep
+sleep() {
+  case "$1" in
+    5) ;;
+    15) mv "$fixture_dir/reconciling" "$fixture_dir/ready" ;;
+    *) exit 1 ;;
+  esac
+}
+gh() {
+  [[ "$*" == *"/git/ref/heads/main"* ]] || return 1
+  echo "${MAIN_HEAD:-$GITHUB_SHA}"
+}
+export -f curl sleep gh
 run() { bash .github/scripts/run-migrator.sh; }
 run
 grep -q tireshop-migrator-one "$GITHUB_STEP_SUMMARY"
 if APPROVED=wrong run; then exit 1; fi
+if APPROVED=$(printf '%064d' 1) run; then exit 1; fi
 if SPEC='.template.template.containers[0].command=["/bin/bash"]' run; then exit 1; fi
 if SPEC='.template.template.containers[0].image="demo:latest"' run; then exit 1; fi
 [[ $(wc -l < "$fixture_dir/requests") == 1 ]]
@@ -42,6 +57,17 @@ for change in '.error={code:1}' '.response.succeededCount=0' '.name="unrelated"'
   if MODIFY="$change" run; then exit 1; fi
 done
 [[ $(wc -l < "$GITHUB_STEP_SUMMARY") == 1 ]]
+(
+  export GITHUB_SHA GITHUB_REF=refs/heads/main GITHUB_REPOSITORY=example/shop RUNNER_TEMP="$fixture_dir"
+  GITHUB_SHA=$(printf '%040d' 1)
+  export MIGRATOR_WAIT_SECONDS=5
+  touch "$fixture_dir/reconciling"
+  run
+  [[ -f "$fixture_dir/ready" ]]
+  before=$(wc -l < "$fixture_dir/requests")
+  if MAIN_HEAD=stale run; then exit 1; fi
+  [[ $(wc -l < "$fixture_dir/requests") == "$before" ]]
+)
 
 # The production entrypoint runs only against this stub, with synthetic files.
 printf 'synthetic' > "$fixture_dir/dummy"

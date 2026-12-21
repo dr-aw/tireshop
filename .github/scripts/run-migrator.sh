@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Only the owner can provision/change this Job. Invoke without argument or env overrides.
+# The owner or approved Cloud Build promoter updates the Job. Never override it here.
 set -euo pipefail
 : "${CLOUD_RUN_TOKEN:?Missing short-lived WIF token}"
 bundle=$(bash deploy/migrator/bundle.sh)
@@ -10,18 +10,34 @@ api() {
   printf 'Authorization: Bearer %s\n' "$CLOUD_RUN_TOKEN" |
     curl -q -fsS --max-time 20 -H @- "https://run.googleapis.com/v2/$path" "$@"
 }
-spec=$(api "$job")
-etag=$(jq -er --arg bundle "$bundle" '
-  select(.reconciling != true and .terminalCondition.state=="CONDITION_SUCCEEDED") |
-  select(.template.taskCount==1 and (.template.template.containers|length)==1) |
-  .template.template.containers[0] as $container |
-  select((($container.command // []) | length)==0 and (($container.args // []) | length)==0) |
-  select($container.image | test("^europe-west4-docker[.]pkg[.]dev/tireshop-513806/migrations/migrator@sha256:[0-9a-f]{64}$")) |
-  select([$container.env[] | select(.name=="MIGRATION_BUNDLE").value]==[$bundle]) |
-  .etag | strings | select(length>0)' <<< "$spec") || {
-    echo 'Job not ready or migration inputs differ. Check the approved image and bundle.' >&2
+deadline=$((SECONDS + ${MIGRATOR_WAIT_SECONDS:-0}))
+while true; do
+  spec=$(api "$job")
+  if jq -e '.reconciling != true' <<< "$spec" >/dev/null; then
+    current=$(jq -er '
+      select(.terminalCondition.state=="CONDITION_SUCCEEDED") |
+      select(.template.taskCount==1 and (.template.template.containers|length)==1) |
+      .template.template.containers[0] as $container |
+      select((($container.command // []) | length)==0 and (($container.args // []) | length)==0) |
+      select($container.image | test("^europe-west4-docker[.]pkg[.]dev/tireshop-513806/migrations/migrator@sha256:[0-9a-f]{64}$")) |
+      [$container.env[] | select(.name=="MIGRATION_BUNDLE").value] |
+      select(length==1) | .[0] | strings | select(test("^[a-f0-9]{64}$"))' <<< "$spec") || {
+      echo 'Expected a ready migration Job with a pinned image and no overrides.' >&2
+      exit 1
+    }
+    if [[ "$current" == "$bundle" ]]; then break; fi
+  fi
+  if (( SECONDS >= deadline )); then
+    echo 'Migration inputs differ. Check Cloud Build approval and retry CI on current main.' >&2
     exit 1
-  }
+  fi
+  echo "Waiting for the approved Cloud Build image for bundle $bundle"
+  sleep 15
+done
+etag=$(jq -er '.etag | strings | select(length>0)' <<< "$spec")
+if [[ -n "${MIGRATOR_WAIT_SECONDS:-}" ]]; then
+  bash .github/scripts/gitops-release.sh check
+fi
 # Never retry an ambiguous POST. Track only its Operation, not the latest execution.
 result=$(api "$job:run" --json "$(jq -cn --arg etag "$etag" '{etag:$etag}')")
 operation=$(jq -er '.name | strings' <<< "$result")

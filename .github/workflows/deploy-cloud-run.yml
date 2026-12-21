@@ -105,7 +105,7 @@ jobs:
       group: cloud-run-production
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     environment: production
     permissions:
       actions: read
@@ -165,6 +165,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CLOUD_RUN_TOKEN: ${{ steps.auth.outputs.access_token }}
+          MIGRATOR_WAIT_SECONDS: '600'
         run: bash .github/scripts/gitops-release.sh migrate
       - name: Apply manual release
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'apply'

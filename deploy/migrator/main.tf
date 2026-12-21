@@ -104,7 +104,7 @@ resource "google_cloud_run_v2_job" "migrate" {
       timeout         = "300s"
       max_retries     = 0
       containers {
-        image = var.image
+        image = local.image
         # Override the write entrypoint even for an older image that lacks check.
         command = var.mode == "check" ? ["/bin/bash"] : []
         args    = var.mode == "check" ? ["-ec", "test \"$MIGRATION_BUNDLE\" = \"$(<bundle)\" && exec bash scripts/aiven-migrate.sh check"] : []
@@ -113,7 +113,7 @@ resource "google_cloud_run_v2_job" "migrate" {
         }
         env {
           name  = "MIGRATION_BUNDLE"
-          value = var.bundle
+          value = local.bundle
         }
         env {
           name  = "PGSSLROOTCERT"
@@ -165,8 +165,10 @@ output "mode" {
 
 output "inputs" {
   value = var.mode == "prepare" ? null : {
-    image    = var.image
-    bundle   = var.bundle
-    versions = var.versions
+    image                  = local.image
+    bundle                 = local.bundle
+    versions               = var.versions
+    cloud_build_repository = var.cloud_build_repository
+    pause_builds           = var.pause_builds
   }
 }

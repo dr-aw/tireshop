@@ -85,7 +85,7 @@ jobs:
         if: steps.changes.outputs.mode != 'verify'
         run: |
           mise run scripts:lint
-          mise exec -- node --test deploy/github/policy.test.mjs
+          mise exec -- node --test deploy/github/policy.test.mjs deploy/migrator/tests/promote.test.mjs
           bash .github/scripts/test-changes.sh
           bash .github/scripts/test-storefront-preflight.sh
           bash .github/scripts/test-verify-gateway.sh
@@ -228,6 +228,7 @@ jobs:
           mkdir "$RUNNER_TEMP/migrator"
           tar -xzf build/migrator-linux-amd64.tar.gz -C "$RUNNER_TEMP/migrator"
           (cd "$RUNNER_TEMP/migrator" && bash .github/scripts/release-policy.sh && ./goose -version)
+          mise exec -- bash .github/scripts/test-migrator-build.sh
           mise exec -- bash .github/scripts/test-migrator-demo.sh
           mise exec -- bash .github/scripts/test-migrator-production.sh
           mise run test:migrator

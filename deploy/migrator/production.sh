@@ -6,11 +6,14 @@ cd "$(dirname "$0")/../.."
 fail() { echo "$*" >&2; exit 1; }
 mode=${1:-}
 case "$mode" in
-  prepare|migrate|release) [[ $# == 1 ]] || fail "Unexpected arguments for $mode." ;;
+  cloud-build)
+    [[ $# == 3 && $2 =~ ^[a-zA-Z0-9_-]+$ && $3 =~ ^[a-zA-Z0-9_.-]+$ ]] ||
+      fail 'Usage: production.sh cloud-build CONNECTION REPOSITORY' ;;
+  prepare|migrate|release|pause) [[ $# == 1 ]] || fail "Unexpected arguments for $mode." ;;
   check)
     [[ $# == 4 && $2 =~ ^[1-9][0-9]*$ && $3 =~ ^[1-9][0-9]*$ && $4 =~ ^[a-f0-9]{64}$ ]] ||
       fail 'Usage: production.sh check PASSWORD_VERSION CA_VERSION ARCHIVE_SHA256' ;;
-  *) fail 'Usage: production.sh prepare | check PASSWORD_VERSION CA_VERSION ARCHIVE_SHA256 | migrate | release' ;;
+  *) fail 'Usage: production.sh prepare | check PASSWORD_VERSION CA_VERSION ARCHIVE_SHA256 | migrate | release | cloud-build CONNECTION REPOSITORY | pause' ;;
 esac
 
 project=tireshop-513806
@@ -27,7 +30,7 @@ trap cleanup EXIT
 # Keep the backend configuration and any state recovery files off the shared checkout.
 unset TF_DATA_DIR TF_CLI_ARGS TF_CLI_ARGS_apply TF_CLI_ARGS_init TF_CLI_ARGS_output
 export TF_WORKSPACE=default MISE_EXEC_AUTO_INSTALL=false
-cp deploy/migrator/main.tf deploy/migrator/.terraform.lock.hcl "$work/"
+cp deploy/migrator/{main.tf,cloud-build.tf,promote.mjs,.terraform.lock.hcl} "$work/"
 mise install --locked terraform
 tf() { mise exec -- terraform -chdir="$work" "$@"; }
 number=$(gcloud projects describe "$project" --format='value(projectNumber)')
@@ -55,8 +58,14 @@ enabled() {
   state=$(gcloud secrets versions describe "$2" --secret="$1" --project="$project" --format='value(state)')
   [[ "$state" == ENABLED ]] || fail "Version $2 of $1 is not enabled."
 }
+extra=()
 case "$mode" in
   check)
+    # Keep the existing triggers, disabled, across manual rotations.
+    if [[ $(tf output -raw mode) != prepare ]]; then
+      tf output -json inputs > "$work/inputs.auto.tfvars.json"
+    fi
+    extra=(-var-file=approved.tfvars -var=pause_builds=true)
     enabled tireshop-migration-password "$2"
     enabled tireshop-ca "$3"
     cp build/migrator-linux-amd64.tar.gz "$work/context.tar.gz"
@@ -79,11 +88,25 @@ case "$mode" in
     docker push "$repo:$bundle" 2>&1 | tee "$work/push.log"
     digest=$(awk '$2 == "digest:" {print $3}' "$work/push.log")
     [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail 'Missing push digest.'
-    cat > "$work/inputs.auto.tfvars" <<VARS
+    cat > "$work/approved.tfvars" <<VARS
 image = "$repo@$digest"
 bundle = "$bundle"
 versions = { password = "$2", ca = "$3" }
 VARS
+    ;;
+  cloud-build|pause)
+    [[ $(tf output -raw mode) == release ]] || fail 'Complete the owner release before managing Cloud Build.'
+    tf output -json inputs > "$work/inputs.auto.tfvars.json"
+    if [[ "$mode" == cloud-build ]]; then
+      uri=$(gcloud builds repositories describe "$3" --connection="$2" --region="$region" \
+        --project="$project" --format='value(remoteUri)')
+      [[ "${uri%.git}" == https://github.com/dr-aw/tireshop ]] || fail 'Unexpected GitHub repository.'
+      repo="projects/$project/locations/$region/connections/$2/repositories/$3"
+      extra=("-var=cloud_build_repository=$repo" -var=pause_builds=false)
+    else
+      extra=(-var=pause_builds=true)
+    fi
+    mode=release
     ;;
   migrate|release)
     previous=$(tf output -raw mode)
@@ -96,5 +119,5 @@ VARS
 esac
 
 # Terraform shows its plan and asks the owner before applying it.
-tf apply -lock-timeout=60s -var="mode=$mode"
+tf apply -lock-timeout=60s -var="mode=$mode" ${extra[@]+"${extra[@]}"}
 echo "Terraform completed ($mode). No Cloud Run execution was requested."

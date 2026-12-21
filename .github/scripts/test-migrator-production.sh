@@ -4,7 +4,7 @@ set -euo pipefail
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/deploy/migrator" "$fixture/build"
-cp deploy/migrator/{main.tf,.terraform.lock.hcl,production.sh} "$fixture/deploy/migrator/"
+cp deploy/migrator/{main.tf,cloud-build.tf,promote.mjs,.terraform.lock.hcl,production.sh} "$fixture/deploy/migrator/"
 cd "$fixture"
 export fake_hash
 fake_hash=$(printf '%064d' 1)
@@ -13,6 +13,7 @@ tar -czf build/migrator-linux-amd64.tar.gz ./bundle
 checksum=$(sha256sum build/migrator-linux-amd64.tar.gz | cut -d' ' -f1)
 gcloud() {
   case "$1 $2 $3" in
+    'builds repositories describe') echo "${remote:-https://github.com/dr-aw/tireshop.git}" ;;
     'projects describe tireshop-513806') echo 123 ;;
     'storage buckets describe')
       [[ -f bucket ]] || return 1
@@ -46,11 +47,12 @@ mise() {
       [[ "$*" != *auto-approve* && -f "$root/main.tf" ]]
       case "$7" in
         -var=mode=check)
-          grep -Fq "migrations/migrator@sha256:$fake_hash" "$root/inputs.auto.tfvars"
-          grep -Fq 'password = "2", ca = "1"' "$root/inputs.auto.tfvars" ;;
+          grep -Fq "migrations/migrator@sha256:$fake_hash" "$root/approved.tfvars"
+          grep -Fq 'password = "2", ca = "1"' "$root/approved.tfvars" ;;
         -var=mode=migrate|-var=mode=release)
           grep -Fq '"image":"fixed"' "$root/inputs.auto.tfvars.json" ;;
       esac
+      echo "$*" > applied
       echo "${7#-var=mode=}" > last ;;
     *) exit 1 ;;
   esac
@@ -69,4 +71,9 @@ if owner release; then exit 1; fi
 owner migrate
 owner release
 [[ $(cat last) == release ]]
+if remote=https://github.com/example/other owner cloud-build github wrong; then exit 1; fi
+owner cloud-build github dr-aw-tireshop
+grep -q 'connections/github/repositories/dr-aw-tireshop -var=pause_builds=false' applied
+owner pause
+grep -q -- '-var=pause_builds=true' applied
 echo 'PASS: owner provisioning, pinned check, migration and release without Job execution'
