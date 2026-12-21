@@ -31,6 +31,10 @@ trap 'exit 143' TERM
 createdb "$PGDATABASE"
 created=true
 bash scripts/db-bootstrap.sh
+if [[ "${1:-}" == migrator ]]; then
+  bash deploy/migrator/tests/local.sh
+  exit
+fi
 bash scripts/test-catalog-migration.sh
 bash scripts/test-diameter-migration.sh
 bash scripts/db-migrate.sh

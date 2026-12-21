@@ -80,8 +80,7 @@ validate_release() {
 
 plan_release() {
   : "${TF_STATE_BUCKET:?Set GCP_TF_STATE_BUCKET in the production environment}"
-  : "${TF_PRODUCTION_TFVARS:?Set GCP_TF_PRODUCTION_TFVARS in the production environment}"
-  local production_vars="$release_dir/production.tfvars"
+  local production_vars
   local current_images="$release_dir/current.tfvars.json"
   local release_images="$release_dir/release.tfvars.json"
   local candidate_plan="$release_dir/candidate.tfplan"
@@ -90,7 +89,7 @@ plan_release() {
   local -a services
   local images='{}'
 
-  printf '%s\n' "$TF_PRODUCTION_TFVARS" > "$production_vars"
+  production_vars=$(bash config.sh path "$release_dir")
   terraform init -input=false -lockfile=readonly -backend-config="bucket=$TF_STATE_BUCKET"
   terraform output -json service_images | jq -e '{images: .}' > "$current_images"
   if [[ "${GITOPS_RELEASE:-false}" == true ]]; then
@@ -101,20 +100,24 @@ plan_release() {
   fi
 
   # The release should start from a configuration that matches production.
-  local baseline_status=0
-  terraform plan -input=false -lock-timeout=60s -detailed-exitcode \
-    -var-file="$production_vars" -var-file="$current_images" || baseline_status=$?
-  case "$baseline_status" in
-    0) ;;
-    2)
-      echo 'The Terraform baseline has pending changes. Review the plan above with the current images.' >&2
-      return 1
-      ;;
-    *)
-      echo 'Terraform could not evaluate the baseline. See the error above and docs/guides/gcp.md.' >&2
-      return 1
-      ;;
-  esac
+  if [[ "${GITOPS_RELEASE:-false}" == true ]]; then
+    bash ../drift.sh "Cloud Run" -var-file="$production_vars" -var-file="$current_images"
+  else
+    local baseline_status=0
+    terraform plan -input=false -lock-timeout=60s -detailed-exitcode \
+      -var-file="$production_vars" -var-file="$current_images" || baseline_status=$?
+    case "$baseline_status" in
+      0) ;;
+      2)
+        echo 'The Terraform baseline has pending changes. Review the plan above with the current images.' >&2
+        return 1
+        ;;
+      *)
+        echo 'Terraform could not evaluate the baseline. See the error above and docs/guides/gcp.md.' >&2
+        return 1
+        ;;
+    esac
+  fi
 
   jq -e --slurpfile current "$current_images" '($current[0].images | keys) - (.images | keys) == []' "$manifest" >/dev/null || {
     echo 'The release is missing an enabled service.' >&2

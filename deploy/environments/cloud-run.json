@@ -1,0 +1,8 @@
+{
+  "project_id": "tireshop-513806",
+  "region": "asia-southeast1",
+  "cloud_run_region": "europe-west4",
+  "deploy_services": true,
+  "prepare_exchange": true,
+  "runtime": null
+}

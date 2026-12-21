@@ -16,7 +16,7 @@ verify_head() {
   }
 }
 verify_head
-case "${1:?record, resolve, migrate, check, ready, failed or storefront}" in
+case "${1:?record, resolve, migrate, check, pending, ready, failed or storefront}" in
   record)
     [[ "$GITHUB_EVENT_NAME" == workflow_run ]]
     jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$sha" '
@@ -61,28 +61,20 @@ case "${1:?record, resolve, migrate, check, ready, failed or storefront}" in
     object=$(gh api "$repo/git/ref/tags/$tag" --jq '.object | select(.type=="tag") | .sha')
     [[ "$object" =~ ^[0-9a-f]{40}$ ]]
     gh api "$repo/git/tags/$object" | jq -e --arg tag "$tag" --arg sha "$sha" \
-      --arg version "$(<VERSION)" --slurpfile policy "$policy" '
+      --arg tree "$(git rev-parse 'HEAD^{tree}')" --arg version "$(<VERSION)" --slurpfile policy "$policy" '
       select(.tag==$tag and .object.type=="commit" and .object.sha==$sha) |
-      .message | fromjson | select(.version==$version and .migrations==$policy[0].migrations and
+      .message | fromjson | select(.tree==$tree and .version==$version and .migrations==$policy[0].migrations and
         (.ci_run_id | test("^[0-9]+$")) and (.images|keys)==["catalog","exchange","requests"])
     ' > "$manifest"
     bash .github/scripts/cloud-run-release.sh validate
     echo "CI_RUN_ID=$(jq -r .ci_run_id "$manifest")" >> "$GITHUB_ENV"
     ;;
   migrate)
-    umask 077
-    private=$(mktemp -d)
-    trap 'rm -rf "$private"' EXIT
-    export PGSSLROOTCERT="$private/ca.pem" MIGRATION_PASSWORD_FILE="$private/password"
-    printf '%s\n' "${AIVEN_CA:?Missing Aiven CA}" > "$PGSSLROOTCERT"
-    printf '%s' "${AIVEN_MIGRATION_PASSWORD:?Missing migration login}" > "$MIGRATION_PASSWORD_FILE"
-    unset AIVEN_CA AIVEN_MIGRATION_PASSWORD
-    bash .github/scripts/release-policy.sh
-    read -r catalog requests exchange < <(jq -r '.migrations | [.catalog,.requests,.exchange] | @tsv' "$policy")
-    TMPDIR="$private" bash scripts/aiven-migrate.sh up-to "$catalog" "$requests" "$exchange"
+    [[ "$GITHUB_EVENT_NAME" == workflow_run ]]
+    bash .github/scripts/run-migrator.sh
     ;;
   check) ;;
-  ready|failed|storefront)
+  pending|ready|failed|storefront)
     current=$(gh api "$repo/commits/$sha/statuses?per_page=100" | jq -r '
       first(.[] | select(.context=="production/cloud-run")) |
       select(.creator.login=="github-actions[bot]") | .state')
@@ -91,6 +83,9 @@ case "${1:?record, resolve, migrate, check, ready, failed or storefront}" in
       exit 0
     fi
     state=success
+    if [[ "$1" == pending ]]; then
+      state=pending
+    fi
     if [[ "$1" == failed ]]; then state=failure; fi
     if [[ "$current" == "$state" ]]; then exit 0; fi
     gh api "$repo/statuses/$sha" -f state="$state" -f context=production/cloud-run \

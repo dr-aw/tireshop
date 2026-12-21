@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"os"
 	"regexp"
 	"time"
 
@@ -59,6 +60,20 @@ func Health(mux *http.ServeMux, pool *pgxpool.Pool, gatewayPath string) {
 	mux.HandleFunc("GET "+gatewayPath, ready)
 	mux.HandleFunc("GET /healthz", live)
 	mux.HandleFunc("GET /readyz", ready)
+}
+
+var revisionName = regexp.MustCompile(`^[a-z][a-z0-9.-]{0,62}$`)
+
+// Revision reports the Cloud Run revision handling the current request.
+func Revision(mux *http.ServeMux, path string) {
+	revision := os.Getenv("K_REVISION")
+	mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
+		if !revisionName.MatchString(revision) {
+			Fail(w, http.StatusServiceUnavailable, "revision_unavailable", "Ревизия недоступна")
+			return
+		}
+		WriteJSON(w, http.StatusOK, map[string]string{"revision": revision})
+	})
 }
 
 func Secure(next http.Handler) http.Handler {
