@@ -20,11 +20,50 @@ import (
 	"tireshop/internal/httpdberror"
 )
 
+type filterFormat int
+
+const (
+	textFilter filterFormat = iota
+	decimalFilter
+	batteryRatingFilter
+	batteryPolarityFilter
+	tyreWidthFilter
+)
+
 // Only these catalog-owned columns may be used in public filters or facets.
-var catalogFilterFields = []string{"brand", "model", "size", "condition", "production_year", "diameter", "width", "season", "load_index", "speed_index", "wheel_offset", "pcd", "wheel_type", "center_bore", "tyre_width", "aspect_ratio", "rim_diameter"}
-var numericCatalogFilters = map[string]bool{"production_year": true, "diameter": true, "width": true, "wheel_offset": true, "center_bore": true, "aspect_ratio": true, "rim_diameter": true}
-var tyreFilters = map[string]bool{"size": true, "tyre_width": true, "aspect_ratio": true, "rim_diameter": true, "season": true, "load_index": true, "speed_index": true, "tread_min": true, "tread_max": true}
-var wheelFilters = map[string]bool{"width": true, "wheel_offset": true, "pcd": true, "wheel_type": true, "center_bore": true}
+var catalogFilterFields = []struct {
+	name, kind string
+	format     filterFormat
+}{
+	{"brand", "", textFilter},
+	{"model", "", textFilter},
+	{"condition", "", textFilter},
+	{"production_year", "", decimalFilter},
+	{"diameter", "", decimalFilter},
+	{"size", catalogdata.KindTyre, textFilter},
+	{"season", catalogdata.KindTyre, textFilter},
+	{"load_index", catalogdata.KindTyre, textFilter},
+	{"speed_index", catalogdata.KindTyre, textFilter},
+	{"tyre_width", catalogdata.KindTyre, tyreWidthFilter},
+	{"aspect_ratio", catalogdata.KindTyre, decimalFilter},
+	{"rim_diameter", catalogdata.KindTyre, decimalFilter},
+	{"width", catalogdata.KindWheel, decimalFilter},
+	{"wheel_offset", catalogdata.KindWheel, decimalFilter},
+	{"pcd", catalogdata.KindWheel, textFilter},
+	{"wheel_type", catalogdata.KindWheel, textFilter},
+	{"center_bore", catalogdata.KindWheel, decimalFilter},
+	{"capacity_ah", catalogdata.KindBattery, batteryRatingFilter},
+	{"starting_current_a", catalogdata.KindBattery, batteryRatingFilter},
+	{"polarity", catalogdata.KindBattery, batteryPolarityFilter},
+	{"case_size", catalogdata.KindBattery, textFilter},
+	{"battery_type", catalogdata.KindBattery, textFilter},
+	{"country", catalogdata.KindBattery, textFilter},
+}
+
+var diameterSpecsTables = map[string]string{
+	catalogdata.KindTyre:  "catalog.tyre_specs",
+	catalogdata.KindWheel: "catalog.wheel_specs",
+}
 
 // Keep the public default identical to the build-time snapshot ordering.
 const catalogOrderSource = "catalog.product_details p LEFT JOIN catalog.storefront_pins pin USING(product_id)"
@@ -49,7 +88,7 @@ func parseCatalogQuery(values url.Values, admin bool) (catalogQuery, error) {
 	}
 	allowed := map[string]bool{"q": true, "kind": true, "sort": true, "direction": true, "limit": true, "offset": true, "price_min": true, "price_max": true, "tread_min": true, "tread_max": true, "in_stock": true, "radius": true, "tyre_size": true}
 	for _, f := range catalogFilterFields {
-		allowed[f] = true
+		allowed[f.name] = true
 	}
 	if admin {
 		allowed["visibility"] = true
@@ -79,7 +118,7 @@ func parseCatalogQuery(values url.Values, admin bool) (catalogQuery, error) {
 		q.Where += " AND " + fmt.Sprintf(sql, len(q.Args))
 	}
 	kind := values.Get("kind")
-	if kind != "" && kind != "tyre" && kind != "wheel" {
+	if kind != "" && !catalogdata.ValidKind(kind) {
 		return invalid()
 	}
 	if kind != "" {
@@ -87,12 +126,9 @@ func parseCatalogQuery(values url.Values, admin bool) (catalogQuery, error) {
 	}
 	// Match stored indexed dimensions, without applying functions to their columns.
 	if values.Get("radius") != "" || values.Get("diameter") != "" || values.Get("tyre_size") != "" {
-		if kind == "" || (values.Get("tyre_size") != "" && kind != "tyre") {
+		table := diameterSpecsTables[kind]
+		if table == "" || (values.Get("tyre_size") != "" && kind != catalogdata.KindTyre) {
 			return invalid()
-		}
-		table := "catalog.tyre_specs"
-		if kind == "wheel" {
-			table = "catalog.wheel_specs"
 		}
 		conditions := []string{}
 		for _, key := range []string{"radius", "diameter"} {
@@ -114,10 +150,8 @@ func parseCatalogQuery(values url.Values, admin bool) (catalogQuery, error) {
 		}
 		q.Where += " AND p.product_id IN (SELECT product_id FROM " + table + " WHERE " + strings.Join(conditions, " AND ") + ")"
 	}
-	for key := range values {
-		if values.Get(key) != "" && ((kind != "wheel" && wheelFilters[key]) || (kind != "tyre" && tyreFilters[key])) {
-			return invalid()
-		}
+	if kind != catalogdata.KindTyre && (values.Get("tread_min") != "" || values.Get("tread_max") != "") {
+		return invalid()
 	}
 	search := strings.TrimSpace(values.Get("q"))
 	if utf8.RuneCountInString(search) > 200 {
@@ -126,9 +160,12 @@ func parseCatalogQuery(values url.Values, admin bool) (catalogQuery, error) {
 	if search != "" {
 		// Search is a literal substring, not a user-supplied LIKE pattern.
 		search = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(search)
-		add("(p.name || ' ' || coalesce(p.sku,'') || ' ' || coalesce(p.size,'')) ILIKE $%d", "%"+search+"%")
+		add(`(CASE WHEN p.kind='battery' THEN concat_ws(' ', p.name, nullif(p.sku,''), nullif(p.brand,''), nullif(p.model,''),
+ p.capacity_ah, p.starting_current_a, nullif(p.polarity,''), nullif(p.case_size,''), nullif(p.battery_type,''), nullif(p.country,''))
+ ELSE p.name || ' ' || coalesce(p.sku,'') || ' ' || coalesce(p.size,'') END) ILIKE $%d`, "%"+search+"%")
 	}
-	for _, field := range catalogFilterFields {
+	for _, filter := range catalogFilterFields {
+		field := filter.name
 		if field == "diameter" {
 			continue
 		}
@@ -136,10 +173,12 @@ func parseCatalogQuery(values url.Values, admin bool) (catalogQuery, error) {
 		if value == "" {
 			continue
 		}
-		if utf8.RuneCountInString(value) > 200 {
+		if utf8.RuneCountInString(value) > 200 || (filter.kind != "" && filter.kind != kind) {
 			return invalid()
 		}
-		if field == "tyre_width" {
+		condition := "p." + field + "=$%d"
+		switch filter.format {
+		case tyreWidthFilter:
 			parts := strings.Fields(value)
 			if len(parts) != 2 || (parts[1] != "mm" && parts[1] != "in") {
 				return invalid()
@@ -150,9 +189,7 @@ func parseCatalogQuery(values url.Values, admin bool) (catalogQuery, error) {
 			}
 			add("p.tyre_width=$%d", n)
 			add("p.tyre_width_unit=$%d", parts[1])
-			continue
-		}
-		if numericCatalogFilters[field] {
+		case decimalFilter:
 			n, e := strconv.ParseFloat(value, 64)
 			if e != nil || math.IsNaN(n) || math.IsInf(n, 0) || math.Abs(n) > 10000 {
 				return invalid()
@@ -160,15 +197,26 @@ func parseCatalogQuery(values url.Values, admin bool) (catalogQuery, error) {
 			if field == "production_year" && (n < 1900 || n > 2200 || n != math.Trunc(n)) {
 				return invalid()
 			}
-			if (field == "width" || field == "diameter" || field == "center_bore" || field == "rim_diameter" || field == "aspect_ratio") && n <= 0 {
+			if (field == "width" || field == "center_bore" || field == "rim_diameter" || field == "aspect_ratio") && n <= 0 {
 				return invalid()
 			}
 			if field == "aspect_ratio" && n > 100 {
 				return invalid()
 			}
-			add("p."+field+"=$%d", n)
-		} else {
-			add("p."+field+"=$%d", value)
+			add(condition, n)
+		case batteryRatingFilter:
+			n, err := strconv.Atoi(value)
+			if err != nil || n < 1 || n > catalogdata.MaxBatteryRating {
+				return invalid()
+			}
+			add(condition, n)
+		case batteryPolarityFilter:
+			if !catalogdata.ValidBatteryPolarity(value) {
+				return invalid()
+			}
+			add(condition, value)
+		default:
+			add(condition, value)
 		}
 	}
 	for _, rangeField := range []struct {
@@ -236,6 +284,11 @@ func parseCatalogQuery(values url.Values, admin bool) (catalogQuery, error) {
 		return invalid()
 	}
 	sorts := map[string]bool{"name": true, "unit_price_rub": true, "brand": true}
+	for _, field := range catalogFilterFields {
+		if field.format == batteryRatingFilter && field.kind == kind {
+			sorts[field.name] = true
+		}
+	}
 	if admin {
 		sorts["stock"] = true
 		sorts["is_available"] = true
@@ -272,9 +325,11 @@ func catalogFacets(pool *pgxpool.Pool, admin bool) http.HandlerFunc {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
+		kind := r.URL.Query().Get("kind")
 		columns := make([]string, 0, len(catalogFilterFields))
-		for _, field := range catalogFilterFields {
-			if (tyreFilters[field] && r.URL.Query().Get("kind") != "tyre") || (wheelFilters[field] && r.URL.Query().Get("kind") != "wheel") {
+		for _, filter := range catalogFilterFields {
+			field := filter.name
+			if (filter.kind != "" && filter.kind != kind) || (field == "diameter" && kind != "" && diameterSpecsTables[kind] == "") {
 				continue
 			}
 			expression := "p." + field
@@ -291,7 +346,7 @@ func catalogFacets(pool *pgxpool.Pool, admin bool) http.HandlerFunc {
 		defer rows.Close()
 		sets := map[string]map[string]bool{}
 		for _, f := range catalogFilterFields {
-			sets[f] = map[string]bool{}
+			sets[f.name] = map[string]bool{}
 		}
 		for rows.Next() {
 			var raw []byte
@@ -304,13 +359,13 @@ func catalogFacets(pool *pgxpool.Pool, admin bool) http.HandlerFunc {
 				httpdberror.Write(w, err)
 				return
 			}
-			for _, f := range catalogFilterFields {
-				v := details[f]
-				if v != nil {
-					s := fmt.Sprint(v)
-					if strings.TrimSpace(s) != "" {
-						sets[f][s] = true
-					}
+			for field, value := range details {
+				if value == nil {
+					continue
+				}
+				s := fmt.Sprint(value)
+				if strings.TrimSpace(s) != "" {
+					sets[field][s] = true
 				}
 			}
 		}
@@ -324,20 +379,20 @@ func catalogFacets(pool *pgxpool.Pool, admin bool) http.HandlerFunc {
 
 func sortedFacets(sets map[string]map[string]bool) map[string][]string {
 	result := map[string][]string{}
-	for field, values := range sets {
+	for _, field := range catalogFilterFields {
 		options := []string{}
-		for v := range values {
+		for v := range sets[field.name] {
 			options = append(options, v)
 		}
 		sort.Slice(options, func(i, j int) bool {
-			if numericCatalogFilters[field] {
+			if field.format == decimalFilter || field.format == batteryRatingFilter {
 				a, _ := strconv.ParseFloat(options[i], 64)
 				b, _ := strconv.ParseFloat(options[j], 64)
 				return a < b
 			}
 			return options[i] < options[j]
 		})
-		result[field] = options
+		result[field.name] = options
 	}
 	return result
 }

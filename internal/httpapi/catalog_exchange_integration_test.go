@@ -67,6 +67,8 @@ func TestCatalogExchange(t *testing.T) {
 	requireCode(request("GET", "snapshot", exchangecontract.Command{}, "", cookie, origin), 403)
 	requireCode(request("GET", "snapshot", exchangecontract.Command{}, token, "", origin), 401)
 	requireCode(request("POST", "apply", exchangecontract.Command{}, token, cookie, "https://wrong.example"), 403)
+	const batteryID = "c90f8554-242f-4e67-a8d5-8918c4e23200"
+	const batterySKU = "EXCHANGE-BATTERY"
 	snapshot := func() ([]exchangecontract.Product, map[string]int64) {
 		t.Helper()
 		w := request("GET", "snapshot", exchangecontract.Command{}, token, cookie, origin)
@@ -86,17 +88,64 @@ func TestCatalogExchange(t *testing.T) {
 		return out.Products, expected
 	}
 
+	if _, err := pool.Exec(ctx, `INSERT INTO catalog.products(product_id,name,sku,kind,unit_price_rub,stock)
+ VALUES($1,'Synthetic exchange fixture',$2,'wheel',800,3)`, batteryID, batterySKU); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), `DELETE FROM catalog.products WHERE product_id=$1`, batteryID); err != nil {
+			t.Error(err)
+		}
+	})
+	_, beforeMove := snapshot()
+	if beforeMove[batteryID] < 1 {
+		t.Fatal("wheel before category change is missing from the exchange snapshot")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE catalog.products SET kind='battery' WHERE product_id=$1`, batteryID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO catalog.battery_specs(product_id,capacity_ah) VALUES($1,75)`, batteryID); err != nil {
+		t.Fatal(err)
+	}
+	var batteryVersion int64
+	if err := pool.QueryRow(ctx, `SELECT version FROM catalog.products WHERE product_id=$1`, batteryID).Scan(&batteryVersion); err != nil {
+		t.Fatal(err)
+	}
+	products, expected := snapshot()
+	for _, p := range products {
+		if p.ID == batteryID || (p.Kind != "tyre" && p.Kind != "wheel") {
+			t.Fatalf("unexpected product in exchange snapshot: %+v", p)
+		}
+	}
+	blocked := exchangecontract.Command{ID: "c90f8554-242f-4e67-a8d5-8918c4e23201", Kind: "wheel", Expected: beforeMove,
+		Actions: []exchangecontract.Action{{Type: "disable", ID: batteryID}}}
+	requireCode(post(blocked), 409)
+	blocked.Expected = expected
+	requireCode(post(blocked), 422)
+	blocked.Actions[0].Type = "update"
+	requireCode(post(blocked), 422)
+	blocked.Kind = "battery"
+	requireCode(post(blocked), 422)
+
 	const sku = "EXCHANGE-0001"
 	const first = "c90f8554-242f-4e67-a8d5-8918c4e23301"
-	_, expected := snapshot()
 	row := map[string]string{
 		"Артикул": sku, "Название": "Synthetic wheel set", "Описание": "<h2>Шины</h2>\n<center><b>Описание</b></center>", "Место": "",
 		"Количество дисков в комплекте": "4", "Количество комплектов": "0", "Состояние": "used", "Цена(Руб)": "1200",
 		"Диаметр": "17", "Ширина": "7,50", "Вылет": "-12", "Сверловка": "5х100", "Тип": "литой", "Диаметр ЦО(Dia)": "", "Фото": "",
 	}
 	command := exchangecontract.Command{ID: first, Kind: "wheel", Expected: expected, Actions: []exchangecontract.Action{{Type: "add", Values: row}}}
+	row["Артикул"] = batterySKU
+	requireCode(post(command), 409)
+	row["Артикул"] = sku
 	requireCode(post(command), 200)
 	requireCode(post(command), 200)
+	var version int64
+	var capacity int
+	var available bool
+	if err := pool.QueryRow(ctx, `SELECT version,capacity_ah,is_available FROM catalog.product_details WHERE product_id=$1`, batteryID).Scan(&version, &capacity, &available); err != nil || version != batteryVersion || capacity != 75 || !available {
+		t.Fatalf("exchange affected battery: version=%d capacity=%d available=%v err=%v", version, capacity, available, err)
+	}
 	getWheel := func() (exchangecontract.Product, map[string]int64) {
 		t.Helper()
 		products, expected := snapshot()

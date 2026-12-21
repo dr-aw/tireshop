@@ -32,3 +32,28 @@ func TestCatalogQueryBindsInput(t *testing.T) {
 		t.Fatal(q.Args[0])
 	}
 }
+
+func TestCatalogQueryBatteryFilters(t *testing.T) {
+	for _, query := range []string{
+		"kind=battery&capacity_ah=0", "kind=battery&capacity_ah=60.5", "kind=battery&starting_current_a=10001",
+		"kind=battery&starting_current_a=1e3", "kind=battery&polarity=unknown", "kind=battery&diameter=16",
+		"kind=battery&radius=16", "kind=battery&rim_diameter=16", "kind=battery&tyre_size=205R16",
+		"kind=battery&tread_min=10", "kind=battery&width=7", "kind=wheel&capacity_ah=70",
+		"kind=tyre&case_size=L2", "capacity_ah=70",
+	} {
+		t.Run(query, func(t *testing.T) {
+			values, err := url.ParseQuery(query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, admin := range []bool{false, true} {
+				if _, err := parseCatalogQuery(values, admin); err == nil {
+					t.Errorf("accepted invalid filters (admin = %v)", admin)
+				}
+			}
+		})
+	}
+	if _, _, err := selectionQuery(url.Values{"kind": {"battery"}}); err == nil {
+		t.Fatal("allowed battery diameter selection")
+	}
+}
