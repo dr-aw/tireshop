@@ -15,6 +15,7 @@ type Selection = { diameters: Option[]; sizes: Option[] };
 export function DiameterIcon({ wheel = false }: { wheel?: boolean }) {
   return (
     <svg
+      className="diameter-icon"
       viewBox="0 0 48 48"
       aria-hidden="true"
       fill="none"
@@ -31,6 +32,22 @@ export function DiameterIcon({ wheel = false }: { wheel?: boolean }) {
       ) : (
         <circle cx="24" cy="24" r="3" fill="currentColor" stroke="none" />
       )}
+    </svg>
+  );
+}
+export function BatteryIcon() {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="5" y="14" width="38" height="26" rx="4" />
+      <path d="M11 14V8h8v6m10 0V8h8v6M12 27h10m-5-5v10m10-5h9" />
     </svg>
   );
 }
@@ -51,6 +68,7 @@ export function StorefrontSelection({
   params.sort();
   const query = params.toString();
   const kind = values.kind || "";
+  const hasSizes = kind === "tyre" || kind === "wheel";
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{
     query: string;
@@ -58,7 +76,7 @@ export function StorefrontSelection({
     error?: string;
   }>();
   useEffect(() => {
-    if (!kind) return;
+    if (!hasSizes) return;
     const controller = new AbortController();
 
     fetch(`/api/products/selection?${query}`, { signal: controller.signal })
@@ -85,7 +103,7 @@ export function StorefrontSelection({
           setResult({ query, error: "Не удалось загрузить подбор." });
       });
     return () => controller.abort();
-  }, [kind, query, revision]);
+  }, [hasSizes, query, revision]);
   const current = result?.query === query ? result : undefined;
   // Keep the focused choice mounted during a refresh within the same category.
   const previous = result && new URLSearchParams(result.query);
@@ -122,7 +140,7 @@ export function StorefrontSelection({
     legacy.push("width");
   return (
     <>
-      {kind && (
+      {hasSizes && (
         <section
           className="storefront-selection"
           aria-label="Подбор по размеру"

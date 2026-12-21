@@ -3,6 +3,7 @@ const { test, expect } = require(process.env.PLAYWRIGHT_TEST_MODULE);
 for (const [kind, label, checkout] of [
   ["tyre", "Шины", true],
   ["wheel", "Диски", false],
+  ["battery", "АКБ", false],
 ]) {
   test(`choosing ${kind} from a scrolled catalog keeps its results in view`, async ({
     page,
@@ -52,6 +53,11 @@ for (const [kind, label, checkout] of [
     await category.evaluate((link) => link.click());
     await expect(page).toHaveURL(new RegExp(`[?]kind=${kind}#catalog$`));
     await expect(page.locator(".product")).toHaveCount(2);
+    if (kind === "battery")
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+        "href",
+        /\/catalog\/batteries\/$/,
+      );
     await expect(toolbar).toBeInViewport();
     await expect(page.locator("#checkout")).not.toBeInViewport();
   });

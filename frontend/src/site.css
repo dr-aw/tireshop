@@ -847,14 +847,11 @@
   }
   .selection-categories .category-link {
     flex-direction: row;
-    min-height: 56px;
+    min-height: 44px;
   }
-  .selection-categories .category-link:first-child {
-    min-height: 40px;
-  }
-  .selection-categories .category-link:not(:first-child) svg {
-    width: 26px;
-    height: 26px;
+  .selection-categories .category-link svg {
+    width: 23px;
+    height: 23px;
   }
   .filters .catalog-filter-panel {
     margin-top: 8px;
@@ -1110,19 +1107,19 @@
   gap: clamp(12px, 2vw, 24px);
   margin: 16px 0 clamp(12px, 2vw, 24px);
 }
-.product-page-gallery > .wheel-art {
+.product-page-gallery > :is(.wheel-art, .battery-art) {
   aspect-ratio: 4/3;
   border-radius: 16px;
   border: 1px solid var(--line);
 }
 @media (min-width: 701px) and (max-width: 1040px) {
-  .product-page-gallery > .wheel-art,
+  .product-page-gallery > :is(.wheel-art, .battery-art),
   .product-page-gallery .catalog-photos {
     aspect-ratio: 1;
   }
 }
 @media (max-width: 700px) {
-  .product-page-gallery > .wheel-art,
+  .product-page-gallery > :is(.wheel-art, .battery-art),
   .product-page-gallery .catalog-photos {
     max-height: min(40svh, 330px);
   }

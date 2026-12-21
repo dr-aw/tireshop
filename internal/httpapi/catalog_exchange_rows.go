@@ -26,10 +26,11 @@ type exchangeQueryer interface {
 
 func exchangeSnapshot(ctx context.Context, db exchangeQueryer, kind string) ([]exchangecontract.Product, error) {
 	rows, err := db.Query(ctx, `SELECT p.product_id::text,p.kind,p.version,p.is_available,
- CASE p.kind WHEN 'tyre' THEN `+exchangeProjection("tyre")+` ELSE `+exchangeProjection("wheel")+` END
+ CASE p.kind WHEN 'tyre' THEN `+exchangeProjection("tyre")+` WHEN 'wheel' THEN `+exchangeProjection("wheel")+` END
  FROM catalog.product_details p
  LEFT JOIN catalog.source_rows src ON src.product_id=p.product_id
- WHERE $1='' OR p.kind=$1 ORDER BY p.kind,src.row_number NULLS LAST,p.sku,p.product_id`, kind)
+ WHERE p.kind IN ('tyre','wheel') AND ($1='' OR p.kind=$1)
+ ORDER BY p.kind,src.row_number NULLS LAST,p.sku,p.product_id`, kind)
 	if err != nil {
 		return nil, err
 	}

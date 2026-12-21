@@ -1133,7 +1133,7 @@ footer {
   overflow: hidden;
   background: white;
 }
-.product-page-gallery > .wheel-art {
+.product-page-gallery > :is(.wheel-art, .battery-art) {
   width: 100%;
   height: auto;
 }
@@ -1440,6 +1440,7 @@ footer {
 }
 .catalog-filter-panel .filter-brand,
 .catalog-filter-panel .filter-model,
+.catalog-filter-panel .filter-capacity_ah,
 .catalog-filter-panel .filter-price,
 .catalog-filter-panel .filter-stock,
 .catalog-filter-panel .filter-actions,
@@ -1554,7 +1555,7 @@ footer {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 74px;
+  min-height: 64px;
   padding: 8px 4px;
   font-weight: 700;
   font-size: 14px;
@@ -1563,33 +1564,28 @@ footer {
   background: var(--surface);
   color: inherit;
 }
-.selection-categories .category-link:first-child {
-  grid-column: 1/-1;
-  flex-direction: row;
-  gap: 8px;
-  min-height: 42px;
-}
 .selection-categories .category-link:is(:hover, .selected) {
   color: var(--accent-text);
   border-color: var(--accent-text);
   background: var(--accent-bg);
 }
 
-.category-link:not(:first-child) svg {
-  width: 34px;
-  height: 34px;
+.selection-categories .category-link svg {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
 }
 .diameter-option svg {
   width: 18px;
   height: 18px;
 }
-.wheel-art {
+:is(.wheel-art, .battery-art) {
   display: block;
   width: 100%;
   height: 100%;
   background: #f9fafb;
 }
-.product-image > .wheel-art {
+.product-image > :is(.wheel-art, .battery-art) {
   position: absolute;
   inset: 0;
 }
@@ -1612,12 +1608,12 @@ footer {
     transform-origin: center;
     transform-box: fill-box;
   }
-  .category-link.selected:not(:first-child) svg,
+  .category-link.selected .diameter-icon,
   .diameter-option[aria-pressed="true"] svg {
     animation: select-wheel 380ms ease-out;
   }
   @media (hover: hover) {
-    .category-link:not(:first-child):hover svg,
+    .category-link:hover .diameter-icon,
     .diameter-option:hover svg {
       rotate: 25deg;
       scale: 1.08;

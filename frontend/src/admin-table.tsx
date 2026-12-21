@@ -1,9 +1,11 @@
 import {
+  detailApplies,
   detailLabels,
   detailValue,
   unitLabel,
   type CatalogDetails,
 } from "./catalog-details";
+import { catalogKind } from "./catalog-kinds";
 import { ImageOff } from "lucide-react";
 import { rub } from "./finance-data";
 import { BasketPhoto } from "./basket-photo";
@@ -29,27 +31,13 @@ export const columns = [
   { key: "review_notes", label: "Замечания" },
 ];
 export function categoryColumns(kind: string) {
-  const tyre = [
-    "season",
-    "tread_percent",
-    "load_index",
-    "speed_index",
-    "tyre_width",
-    "aspect_ratio",
-    "rim_diameter",
-  ];
-  const wheel = [
-    "diameter",
-    "width",
-    "wheel_offset",
-    "pcd",
-    "wheel_type",
-    "center_bore",
-  ];
-  return columns.filter(
-    (c) =>
-      !(kind === "tyre" ? wheel : kind === "wheel" ? tyre : []).includes(c.key),
+  if (!kind) return columns;
+  const excluded = new Set<string>(
+    detailLabels
+      .filter(([key]) => !detailApplies(kind, key))
+      .map(([key]) => key),
   );
+  return columns.filter(({ key }) => !excluded.has(key));
 }
 export function readSettings(user: string, kind = ""): TableSettings {
   try {
@@ -236,7 +224,7 @@ export function TableCells({
         else if (key === "is_available")
           content = !p.available ? "Скрыт" : p.stock === 0 ? "Продано" : "Да";
         else if (key === "kind")
-          content = p.details?.kind === "wheel" ? "Диск" : "Шина";
+          content = catalogKind(p.details?.kind)?.singular ?? "—";
         else
           content = p.details
             ? (detailValue(p.details, key as keyof CatalogDetails) ?? "—")

@@ -1,8 +1,9 @@
 import { useEffect, useState, useRef, type FormEvent } from "react";
 
 export type FilterValues = Record<string, string>;
+const brand = ["brand", "Производитель"];
 const common = [
-  ["brand", "Производитель"],
+  brand,
   ["model", "Модель"],
   ["condition", "Состояние"],
   ["production_year", "Год выпуска"],
@@ -24,7 +25,10 @@ const wheel = [
   ["center_bore", "Ступица DIA, мм"],
   ["wheel_type", "Тип диска"],
 ];
-export const characteristicKeys = [...common, ...tyre, ...wheel].map(
+const capacity = ["capacity_ah", "Ёмкость, А·ч"];
+export const batteryFields = [brand, capacity];
+const categorySpecificFields = [...tyre, ...wheel, capacity];
+export const characteristicKeys = [...common, ...categorySpecificFields].map(
   ([key]) => key,
 );
 const ranges = [
@@ -43,11 +47,16 @@ export const filterKeys = [
   "without_photo",
 ];
 function categoryFields(kind: string) {
-  return kind === "tyre"
-    ? [...common.filter(([key]) => key !== "condition"), ...tyre]
-    : kind === "wheel"
-      ? wheel
-      : [];
+  switch (kind) {
+    case "tyre":
+      return [...common.filter(([key]) => key !== "condition"), ...tyre];
+    case "wheel":
+      return wheel;
+    case "battery":
+      return batteryFields;
+    default:
+      return [];
+  }
 }
 export function cleanCategoryFilters(values: FilterValues): FilterValues {
   const next = { ...values };
@@ -63,11 +72,11 @@ export function cleanCategoryFilters(values: FilterValues): FilterValues {
 }
 export function changeKind(values: FilterValues, kind: string): FilterValues {
   const next: FilterValues = { ...values, kind };
-  for (const [key] of [...tyre, ...wheel]) delete next[key];
-  if (!kind) {
+  for (const [key] of categorySpecificFields) delete next[key];
+  if (values.kind !== kind) {
     for (const [key] of common) delete next[key];
-    delete next.q;
   }
+  if (!kind) delete next.q;
   delete next.tread_min;
   delete next.tread_max;
   return cleanCategoryFilters(next);
@@ -92,7 +101,7 @@ export function CatalogFilters({
   const [revision, setRevision] = useState(0);
   const kind = values.kind || "";
   useEffect(() => {
-    if (!kind || (storefront && kind !== "wheel")) {
+    if (!kind || (storefront && kind !== "wheel" && kind !== "battery")) {
       setOptions({});
       setLoading(false);
       setError("");
@@ -111,10 +120,10 @@ export function CatalogFilters({
         return response.json();
       })
       .then((data) => {
-        if (!controller.signal.aborted) setOptions(data.options);
+        if (!controller.signal.aborted) setOptions(data.options ?? {});
       })
       .catch((e) => {
-        if (e.name !== "AbortError")
+        if (e.name !== "AbortError" && !controller.signal.aborted)
           setError("Не удалось загрузить значения фильтров.");
       })
       .finally(() => {
@@ -131,6 +140,7 @@ export function CatalogFilters({
         panel.current.open =
           !compact.matches ||
           kind === "wheel" ||
+          kind === "battery" ||
           Boolean(values.price_min || values.price_max);
     }
     update();
@@ -147,7 +157,9 @@ export function CatalogFilters({
   ];
   const fields = categoryFields(kind).filter(
     ([key]) =>
-      !storefront || ["pcd", "wheel_offset", "center_bore"].includes(key),
+      !storefront ||
+      kind === "battery" ||
+      ["pcd", "wheel_offset", "center_bore"].includes(key),
   );
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -157,7 +169,8 @@ export function CatalogFilters({
       if (storefront && primaryKeys.includes(key)) continue;
       delete next[key];
       const value = data.get(key);
-      if (typeof value === "string" && value.trim()) next[key] = value.trim();
+      if (typeof value === "string" && value.trim())
+        next[key] = key === "brand" ? value : value.trim();
     }
     apply(next);
   }
@@ -241,29 +254,34 @@ export function CatalogFilters({
               />
             </label>
           )}
-          {fields.map(([key, label]) => (
-            <label key={key} className={`filter-${key}`}>
-              {label}
-              <select
-                name={key}
-                aria-label={label}
-                defaultValue={values[key] || ""}
-                disabled={loading || !!error}
-              >
-                <option value="">Все</option>
-                {values[key] && !options[key]?.includes(values[key]) && (
-                  <option value={values[key]}>{values[key]}</option>
-                )}
-                {(options[key] || []).map((value) => (
-                  <option key={value} value={value}>
-                    {key === "tyre_width"
-                      ? value.replace(/ mm$/, " мм").replace(/ in$/, "″")
-                      : value}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
+          {fields.map(([key, label]) => {
+            const available = options[key] ?? [];
+            const selected = values[key];
+            const choices =
+              selected && !available.includes(selected)
+                ? [selected, ...available]
+                : available;
+            return (
+              <label key={key} className={`filter-${key}`}>
+                {label}
+                <select
+                  name={key}
+                  aria-label={label}
+                  defaultValue={selected || ""}
+                  disabled={loading || !!error}
+                >
+                  <option value="">Все</option>
+                  {choices.map((value) => (
+                    <option key={value} value={value}>
+                      {key === "tyre_width"
+                        ? value.replace(/ mm$/, " мм").replace(/ in$/, "″")
+                        : value}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          })}
           {range("price", "Цена, ₽", 1000000000)}
           {kind === "tyre" &&
             !storefront &&

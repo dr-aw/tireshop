@@ -31,7 +31,11 @@ function read(defaults: FilterValues = {}): FilterValues {
       ([key, value]) => keys.has(key) && value !== "",
     ),
   );
-  return cleanStorefrontFilters({ ...defaults, ...values });
+  return cleanStorefrontFilters({
+    ...defaults,
+    ...values,
+    ...(defaults.kind ? { kind: defaults.kind } : {}),
+  });
 }
 export function storefrontQuery(path: string) {
   return catalogRequest(cleanStorefrontFilters(routeFilters(path))).query;
@@ -54,6 +58,19 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
       location.pathname === "/cart/"
     )
       return;
+    const url = new URL(location.href);
+    const { kind: routeKind } = routeFilters(url.pathname);
+    for (const key of [...url.searchParams.keys()]) {
+      if (
+        (key === "kind" && routeKind) ||
+        (keys.has(key) &&
+          !Object.hasOwn(values, key) &&
+          !(values.diameter && (key === "radius" || key === "rim_diameter")))
+      )
+        url.searchParams.delete(key);
+    }
+    if (url.href !== location.href)
+      history.replaceState(history.state, "", url);
     const filtered = Object.keys(values).some(
       (k) =>
         !["kind", "page"].includes(k) &&
@@ -89,8 +106,9 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
     }
   }, [values, live, request.page]);
   function navigate(next: FilterValues, page = 1) {
+    const cleaned = cleanStorefrontFilters(next);
     const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(cleanStorefrontFilters(next)))
+    for (const [key, value] of Object.entries(cleaned))
       if (key !== "page" && value && !(key === "in_stock" && value === "true"))
         params.set(key, value);
     if (page > 1) params.set("page", String(page));

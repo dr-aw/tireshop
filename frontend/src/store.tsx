@@ -16,6 +16,7 @@ import { QuantityControl } from "./quantity-control";
 import { ProductPage } from "./product-page";
 import { BasketPhoto } from "./basket-photo";
 import { SiteHeader, SiteFooter } from "./site-shell";
+import { catalogKind, catalogKinds } from "./catalog-kinds";
 import {
   catalogMeta,
   categoryPath,
@@ -25,7 +26,11 @@ import {
 } from "./page-data";
 import { ProductGrid } from "./product-grid";
 import { PhoneInput, phoneNumber, displayPhone } from "./phone";
-import { DiameterIcon, StorefrontSelection } from "./storefront-selection";
+import {
+  BatteryIcon,
+  DiameterIcon,
+  StorefrontSelection,
+} from "./storefront-selection";
 import { changeStorefrontKind } from "./storefront-selection-state";
 import { storefrontQuery, useCatalogNavigation } from "./catalog-navigation";
 import { CatalogActiveFilters } from "./catalog-active-filters";
@@ -115,6 +120,14 @@ function readSaved(): { saved?: Saved; error?: string } {
 const productName = (name: string) =>
   name.replace(" — демонстрационный товар", "");
 
+const categories = [{ kind: "", label: "Все товары" }, ...catalogKinds];
+
+function productKind(name: string, kind?: string) {
+  if (kind) return kind;
+  if (/^(?:аккумулятор|акб)(?:\s|$)/i.test(name)) return "battery";
+  return name.startsWith("Диск") ? "wheel" : "tyre";
+}
+
 function Wheel({ rim = false }: { rim?: boolean }) {
   return (
     <svg className="wheel-art" viewBox="0 0 200 180" aria-hidden="true">
@@ -146,6 +159,29 @@ function Wheel({ rim = false }: { rim?: boolean }) {
           <circle r="4" fill="#292d32" />
         </g>
       </g>
+    </svg>
+  );
+}
+
+function ProductPlaceholder({ kind }: { kind: string }) {
+  if (kind === "tyre" || kind === "wheel")
+    return <Wheel rim={kind === "wheel"} />;
+  if (kind !== "battery") return null;
+  return (
+    <svg className="battery-art" viewBox="0 0 200 180" aria-hidden="true">
+      <ellipse cx="100" cy="150" rx="70" ry="9" fill="#e5e7eb" />
+      <rect x="49" y="45" width="18" height="17" rx="4" fill="#b91c1c" />
+      <rect x="132" y="45" width="18" height="17" rx="4" fill="#64748b" />
+      <rect x="36" y="61" width="128" height="81" rx="10" fill="#282e37" />
+      <rect x="32" y="58" width="136" height="19" rx="5" fill="#475569" />
+      <rect x="54" y="91" width="92" height="34" rx="4" fill="#e2e8f0" />
+      <path
+        d="M71 108h18m-9-9v18m31-9h18"
+        fill="none"
+        stroke="#334155"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -355,7 +391,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
               return [id, undefined] as const;
             }
             const product: Product = await response.json();
-            return [id, product.available ? (product.stock ?? 0) : 0] as const;
+            return [id, product] as const;
           } catch {
             valid = false;
             return [id, undefined] as const;
@@ -365,12 +401,20 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
       if (!controller.signal.aborted && current === sequence) {
         setStockConfirmed(valid);
         setStockError(!valid);
-        const remaining = new Map(stocks);
+        const byID = new Map(stocks);
         setCart((old) =>
-          old.map((line) => ({
-            ...line,
-            stock: remaining.get(line.product_id),
-          })),
+          old.map((line) => {
+            const product = byID.get(line.product_id);
+            return {
+              ...line,
+              kind: product?.details?.kind || line.kind,
+              stock: product
+                ? product.available
+                  ? (product.stock ?? 0)
+                  : 0
+                : undefined,
+            };
+          }),
         );
       }
     };
@@ -568,7 +612,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
       stock: p.stock,
       name: p.name,
       quantity: added,
-      kind: p.details?.kind,
+      kind: productKind(p.name, p.details?.kind || category),
       unit_price_rub: p.unit_price_rub,
       unit_label: p.unit_label || "шт.",
       image_url: p.images?.[0]?.url,
@@ -700,7 +744,14 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
               }
               add={() => add(products[0])}
               locked={locked}
-              fallback={<Wheel rim={products[0].details?.kind === "wheel"} />}
+              fallback={
+                <ProductPlaceholder
+                  kind={productKind(
+                    products[0].name,
+                    products[0].details?.kind,
+                  )}
+                />
+              }
             />
           ) : (
             <p role={catalogError ? "alert" : "status"}>
@@ -738,7 +789,11 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                   <input
                     type="search"
                     aria-label="Поиск по каталогу"
-                    placeholder="Размер или название"
+                    placeholder={
+                      category === "battery"
+                        ? "Модель или артикул"
+                        : "Размер или название"
+                    }
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
@@ -760,11 +815,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                   Подбор товара
                 </h2>
                 <div className="selection-categories">
-                  {[
-                    ["", "Все товары"],
-                    ["tyre", "Шины"],
-                    ["wheel", "Диски"],
-                  ].map(([value, label]) => (
+                  {categories.map(({ kind: value, label }) => (
                     <a
                       href={categoryPath(value)}
                       key={value}
@@ -791,7 +842,9 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                           ?.scrollIntoView({ behavior: "instant" });
                       }}
                     >
-                      {value ? (
+                      {value === "battery" ? (
+                        <BatteryIcon />
+                      ) : value ? (
                         <DiameterIcon wheel={value === "wheel"} />
                       ) : (
                         <LayoutGrid size={17} aria-hidden="true" />
@@ -899,104 +952,95 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                   </div>
                 )}
                 <ProductGrid key={catalogQuery} listView={listView}>
-                  {visible.map((p) => (
-                    <article
-                      className="product"
-                      key={p.id}
-                      onClick={(e) => {
-                        if (
-                          !(e.target as HTMLElement).closest(
-                            "a,button,input,select,textarea,details,label",
+                  {visible.map((p) => {
+                    const kind = productKind(
+                      p.name,
+                      p.details?.kind || category,
+                    );
+                    const caption = [
+                      catalogKind(kind)?.cardLabel,
+                      p.details?.sku,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <article
+                        className="product"
+                        key={p.id}
+                        onClick={(e) => {
+                          if (
+                            !(e.target as HTMLElement).closest(
+                              "a,button,input,select,textarea,details,label",
+                            )
                           )
-                        )
-                          window.location.assign(`/products/${p.id}`);
-                      }}
-                    >
-                      <div className="product-image">
-                        <ProductPhotos
-                          images={p.images}
-                          name={p.name}
-                          href={`/products/${p.id}`}
-                          fallback={
-                            <Wheel
-                              rim={
-                                p.details?.kind === "wheel" ||
-                                p.name.startsWith("Диск")
+                            window.location.assign(`/products/${p.id}`);
+                        }}
+                      >
+                        <div className="product-image">
+                          <ProductPhotos
+                            images={p.images}
+                            name={p.name}
+                            href={`/products/${p.id}`}
+                            fallback={<ProductPlaceholder kind={kind} />}
+                          />
+                        </div>
+                        <div className="product-body">
+                          <p className="category" title={caption}>
+                            {caption}
+                          </p>
+                          <h3>
+                            <a href={`/products/${p.id}`} title={p.name}>
+                              {productName(p.name)}
+                            </a>
+                          </h3>
+                          <div className="product-facts">
+                            <ProductHighlights details={p.details} />
+                          </div>
+                          <p className="price">
+                            {rub(p.unit_price_rub)}{" "}
+                            <small>/ {p.unit_label || "шт."}</small>
+                          </p>
+                          <p className="product-stock">
+                            {inCart(p) ? (
+                              <>
+                                В корзине: {inCart(p)} из {p.stock}
+                              </>
+                            ) : (
+                              <>
+                                В наличии: {p.stock ?? "уточняйте"}{" "}
+                                {p.unit_label || "шт."}
+                              </>
+                            )}
+                          </p>
+                          <div className="product-specifications">
+                            <ProductSpecifications details={p.details} />
+                          </div>
+                          <div className="purchase-row">
+                            <QuantityControl
+                              max={remaining(p)}
+                              value={requested(p)}
+                              disabled={locked || !remaining(p)}
+                              label={`Количество: ${productName(p.name)}`}
+                              onChange={(value) =>
+                                setQuantities((prev) => ({
+                                  ...prev,
+                                  [p.id]: value,
+                                }))
                               }
                             />
-                          }
-                        />
-                      </div>
-                      <div className="product-body">
-                        <p
-                          className="category"
-                          title={[
-                            p.details?.kind === "wheel"
-                              ? "Грузовой диск"
-                              : "Грузовая шина",
-                            p.details?.sku,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        >
-                          {p.details?.kind === "wheel" ||
-                          p.name.startsWith("Диск")
-                            ? "Грузовой диск"
-                            : "Грузовая шина"}
-                          {p.details?.sku && ` · ${p.details.sku}`}
-                        </p>
-                        <h3>
-                          <a href={`/products/${p.id}`} title={p.name}>
-                            {productName(p.name)}
-                          </a>
-                        </h3>
-                        <div className="product-facts">
-                          <ProductHighlights details={p.details} />
+                            <button
+                              className="add-button"
+                              disabled={locked || !remaining(p)}
+                              onClick={() => add(p)}
+                            >
+                              <ShoppingCart size={17} aria-hidden="true" /> В
+                              корзину
+                            </button>
+                          </div>
                         </div>
-                        <p className="price">
-                          {rub(p.unit_price_rub)}{" "}
-                          <small>/ {p.unit_label || "шт."}</small>
-                        </p>
-                        <p className="product-stock">
-                          {inCart(p) ? (
-                            <>
-                              В корзине: {inCart(p)} из {p.stock}
-                            </>
-                          ) : (
-                            <>
-                              В наличии: {p.stock ?? "уточняйте"}{" "}
-                              {p.unit_label || "шт."}
-                            </>
-                          )}
-                        </p>
-                        <div className="product-specifications">
-                          <ProductSpecifications details={p.details} />
-                        </div>
-                        <div className="purchase-row">
-                          <QuantityControl
-                            max={remaining(p)}
-                            value={requested(p)}
-                            disabled={locked || !remaining(p)}
-                            label={`Количество: ${productName(p.name)}`}
-                            onChange={(value) =>
-                              setQuantities((prev) => ({
-                                ...prev,
-                                [p.id]: value,
-                              }))
-                            }
-                          />
-                          <button
-                            className="add-button"
-                            disabled={locked || !remaining(p)}
-                            onClick={() => add(p)}
-                          >
-                            <ShoppingCart size={17} aria-hidden="true" /> В
-                            корзину
-                          </button>
-                        </div>
-                      </div>
-                    </article>
-                  ))}
+                      </article>
+                    );
+                  })}
                 </ProductGrid>
                 {!catalogLoading && !catalogError && catalogTotal > 24 && (
                   <nav
@@ -1084,7 +1128,7 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                   <div className="empty-basket">
                     <ShoppingCart size={30} aria-hidden="true" />
                     <h3>Пока ничего не добавлено</h3>
-                    <p>Выберите шины или диски в каталоге.</p>
+                    <p>Выберите товары в каталоге.</p>
                     <a href="/#catalog">Перейти к товарам ↑</a>
                   </div>
                 ) : (
@@ -1105,11 +1149,8 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                                 ?.images?.[0]?.url
                             }
                             fallback={
-                              <Wheel
-                                rim={
-                                  l.kind === "wheel" ||
-                                  l.name.startsWith("Диск")
-                                }
+                              <ProductPlaceholder
+                                kind={productKind(l.name, l.kind)}
                               />
                             }
                           />

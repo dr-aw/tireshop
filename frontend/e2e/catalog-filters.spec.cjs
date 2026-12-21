@@ -251,3 +251,55 @@ test("search fills its wrapper and tablet/desktop filters have enough width", as
     });
   }
 });
+
+test("a battery edited in the catalog can be selected and ordered by the piece", async ({
+  catalogPage: page,
+}) => {
+  const name = "Тестовая АКБ для заявки";
+  await page.getByRole("button", { name: "АКБ", exact: true }).click();
+  await page.getByRole("button", { name: "Добавить товар" }).click();
+  const editor = page.locator(".admin-editor");
+  const field = (name) => editor.getByLabel(name, { exact: true });
+  const save = editor.getByRole("button", { name: "Сохранить товар" });
+  await field("Название").fill(name);
+  await field("Цена за штуку, ₽").fill("12500");
+  await field("Текущий остаток, шт.").fill("1");
+  await field("Бренд").fill("Test Battery");
+  await field("Ёмкость, А·ч").fill("90");
+  await field("Полярность").selectOption("Обратная");
+  await field("Показывать на витрине").check();
+  await save.click();
+  const row = page
+    .locator(".admin-products-table tbody tr")
+    .filter({ hasText: name });
+  await row.getByRole("button", { name: "Изменить" }).click();
+  await expect(field("Ёмкость, А·ч")).toHaveValue("90");
+  await field("Ёмкость, А·ч").fill("95");
+  await save.click();
+  await expect(editor).toHaveCount(0);
+
+  await page.goto("/catalog/batteries/");
+  const panel = page.locator(".catalog-filter-panel");
+  await panel.getByLabel("Производитель").selectOption("Test Battery");
+  await panel.getByLabel("Ёмкость, А·ч").selectOption("95");
+  await panel.getByLabel("Цена, ₽: до").fill("12500");
+  await panel.getByRole("button", { name: "Применить", exact: true }).click();
+  await expect(page).toHaveURL(/capacity_ah=95/);
+  const card = page.locator(".product");
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText(name);
+  await card.getByRole("button", { name: "В корзину" }).click();
+  const basket = page.locator(".basket");
+  await expect(basket.getByRole("spinbutton")).toHaveValue("1");
+  await expect(
+    basket.getByRole("button", { name: /^Увеличить:/ }),
+  ).toBeDisabled();
+  await page.getByLabel("Имя", { exact: true }).fill("Тестовый покупатель");
+  await page.getByLabel("Телефон", { exact: true }).fill("+79000000000");
+  await page
+    .getByRole("button", { name: "Оформить заявку", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Заявка получена" }),
+  ).toBeVisible();
+});
