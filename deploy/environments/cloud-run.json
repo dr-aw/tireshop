@@ -4,5 +4,31 @@
   "cloud_run_region": "europe-west4",
   "deploy_services": true,
   "prepare_exchange": true,
-  "runtime": null
+  "runtime": {
+    "catalog_service_url": "https://tireshop-catalog-d736yvpyua-ez.a.run.app",
+    "enable_public_media": true,
+    "exchange_secret_versions": {
+      "password": "1",
+      "token": "1"
+    },
+    "photo_uploads": {
+      "access_key_secret": "tireshop-photo-access-key",
+      "access_key_version": "1",
+      "original_bucket": "tireshop-tmp-media",
+      "secret_key_secret": "tireshop-photo-secret-key",
+      "secret_key_version": "1"
+    },
+    "public_without_invoker_iam": [
+      "catalog",
+      "exchange",
+      "requests"
+    ],
+    "requests_service_url": "https://tireshop-requests-d736yvpyua-ez.a.run.app",
+    "secret_versions": {
+      "ca": "1",
+      "catalog": "1",
+      "requests": "1"
+    },
+    "storefront_dispatch_secret": "tireshop-storefront-dispatch"
+  }
 }

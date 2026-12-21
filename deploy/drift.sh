@@ -10,7 +10,7 @@ status=0
 terraform plan -input=false -lock-timeout=60s -detailed-exitcode -out="$work/check.tfplan" "$@" \
   >"$work/plan.log" 2>&1 || status=$?
 case "$status" in
-  0) echo "$stack — изменений нет" >> "${GITHUB_STEP_SUMMARY:?}" ;;
+  0) echo "$stack — изменений нет" | tee -a "${GITHUB_STEP_SUMMARY:?}" ;;
   2)
     echo "::error::$stack — обнаружены расхождения. Проверьте план перед применением."
     terraform show -json "$work/check.tfplan" |
