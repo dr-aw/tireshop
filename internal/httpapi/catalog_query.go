@@ -26,7 +26,6 @@ const (
 	textFilter filterFormat = iota
 	decimalFilter
 	batteryRatingFilter
-	batteryPolarityFilter
 	tyreWidthFilter
 )
 
@@ -53,11 +52,6 @@ var catalogFilterFields = []struct {
 	{"wheel_type", catalogdata.KindWheel, textFilter},
 	{"center_bore", catalogdata.KindWheel, decimalFilter},
 	{"capacity_ah", catalogdata.KindBattery, batteryRatingFilter},
-	{"starting_current_a", catalogdata.KindBattery, batteryRatingFilter},
-	{"polarity", catalogdata.KindBattery, batteryPolarityFilter},
-	{"case_size", catalogdata.KindBattery, textFilter},
-	{"battery_type", catalogdata.KindBattery, textFilter},
-	{"country", catalogdata.KindBattery, textFilter},
 }
 
 var diameterSpecsTables = map[string]string{
@@ -210,11 +204,6 @@ func parseCatalogQuery(values url.Values, admin bool) (catalogQuery, error) {
 				return invalid()
 			}
 			add(condition, n)
-		case batteryPolarityFilter:
-			if !catalogdata.ValidBatteryPolarity(value) {
-				return invalid()
-			}
-			add(condition, value)
 		default:
 			add(condition, value)
 		}

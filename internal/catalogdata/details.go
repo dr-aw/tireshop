@@ -19,7 +19,7 @@ var productKinds = []string{KindTyre, KindWheel, KindBattery}
 
 func ValidKind(kind string) bool { return slices.Contains(productKinds, kind) }
 
-func ValidBatteryPolarity(polarity string) bool {
+func validBatteryPolarity(polarity string) bool {
 	return polarity == "" || polarity == "Прямая" || polarity == "Обратная"
 }
 
@@ -102,7 +102,7 @@ func (d Details) Validate() error {
 			return fmt.Errorf("invalid battery rating")
 		}
 	}
-	if !ValidBatteryPolarity(d.Polarity) {
+	if !validBatteryPolarity(d.Polarity) {
 		return fmt.Errorf("invalid battery polarity")
 	}
 	if d.ProductionYear != nil && (*d.ProductionYear < 1900 || *d.ProductionYear > 2200) {

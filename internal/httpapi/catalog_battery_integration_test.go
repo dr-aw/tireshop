@@ -194,26 +194,24 @@ func TestCatalogBatteryQueries(t *testing.T) {
 			}
 		}
 		want := []string{"BAT-QUERY-1", "BAT-QUERY-2", "BAT-QUERY-5"}
-		capacity, current := []string{"9", "60"}, []string{"90", "800"}
+		capacity := []string{"9", "60"}
 		if admin {
 			want = []string{"BAT-QUERY-1", "BAT-QUERY-2", "BAT-QUERY-3", "BAT-QUERY-4", "BAT-QUERY-5"}
-			capacity, current = append(capacity, "100", "120"), append(current, "1000", "1200")
+			capacity = append(capacity, "100", "120")
 		}
 		list("kind=battery&sort=capacity_ah&q=fixture_model", want)
 		list("kind=battery&q=fixtureXmodel", nil)
 		list("q="+url.QueryEscape("D23 EFB Россия"), []string{"BAT-QUERY-2"})
-		list("kind=battery&brand=Fixture+brand&model=Fixture_Model&condition=new&capacity_ah=60&starting_current_a=800&polarity="+
-			url.QueryEscape("Обратная")+"&case_size=D23&battery_type=EFB&country="+url.QueryEscape("Россия"), []string{"BAT-QUERY-2"})
-		list("kind=battery&case_size=D2", nil)
+		list("kind=battery&brand=Fixture+brand&capacity_ah=60&price_min=100&price_max=100", []string{"BAT-QUERY-2"})
+		list("kind=battery&capacity_ah=60&price_min=101", nil)
+		list("kind=battery&capacity_ah=60&brand=Other", nil)
 
 		var facets struct {
 			Options map[string][]string `json:"options"`
 		}
 		batteryTestRequest(t, catalog, "GET", endpoint+"/filters?kind=battery", nil, &facets, 200)
-		if !slices.Equal(facets.Options["capacity_ah"], capacity) || !slices.Equal(facets.Options["starting_current_a"], current) ||
-			!slices.Equal(facets.Options["polarity"], []string{"Обратная", "Прямая"}) || !slices.Equal(facets.Options["battery_type"], []string{"AGM", "EFB"}) ||
-			slices.Contains(facets.Options["country"], "Китай") != admin || slices.Contains(facets.Options["case_size"], "D32") != admin ||
-			len(facets.Options["diameter"])+len(facets.Options["size"])+len(facets.Options["tyre_width"]) != 0 {
+		if !slices.Equal(facets.Options["capacity_ah"], capacity) || !slices.Contains(facets.Options["brand"], "Fixture brand") ||
+			len(facets.Options["diameter"])+len(facets.Options["size"])+len(facets.Options["polarity"]) != 0 {
 			t.Fatalf("%s: unexpected facets: %v", endpoint, facets.Options)
 		}
 	}
