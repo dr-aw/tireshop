@@ -5,8 +5,8 @@ import { App } from "../src/store";
 import { materialText } from "../src/material-html";
 import { Information } from "../src/information";
 import { emptyDetails } from "../src/catalog-details";
+import { catalogKinds } from "../src/catalog-kinds";
 import {
-  catalogPages,
   catalogMeta,
   pageTitle,
   categoryPath,
@@ -60,22 +60,33 @@ async function snapshot() {
   }
   const items = Array.from(
     { length: Number(process.env.SSG_FIXTURE_COUNT || 30) },
-    (_, i) => ({
-      id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
-      name: `Синтетический ${i % 2 ? "диск" : "товар"} ${i + 1}`,
-      unit_price_rub: 10000 + i,
-      stock: i % 5,
-      available: true,
-      unit_label: "шт.",
-      details: {
-        ...emptyDetails(),
-        kind: i % 2 ? "wheel" : "tyre",
-        sku: `DEMO-${i + 1}`,
-        ...(i === 0 ? { size: "385/65R22.5", rim_diameter: 22.5 } : {}),
-        description: "Синтетические данные для проверки сборки.",
-      },
-      images: [],
-    }),
+    (_, i) => {
+      const kind = catalogKinds[i % catalogKinds.length].kind;
+      return {
+        id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+        name: `Синтетический ${{ tyre: "товар", wheel: "диск", battery: "аккумулятор" }[kind]} ${i + 1}`,
+        unit_price_rub: 10000 + i,
+        stock: i % 5,
+        available: true,
+        unit_label: "шт.",
+        details: {
+          ...emptyDetails(),
+          kind,
+          sku: `DEMO-${i + 1}`,
+          ...(i === 0 ? { size: "385/65R22.5", rim_diameter: 22.5 } : {}),
+          ...(kind === "battery"
+            ? {
+                brand: "Demo Battery",
+                capacity_ah: 95,
+                polarity: "Обратная",
+                case_size: "L5",
+              }
+            : {}),
+          description: "Синтетические данные для проверки сборки.",
+        },
+        images: [],
+      };
+    },
   );
   return {
     schema_version: 1,
@@ -108,7 +119,7 @@ for (const p of snap.items) {
     p.unit_price_rub < 0 ||
     !Number.isSafeInteger(p.stock) ||
     p.stock < 0 ||
-    !["tyre", "wheel"].includes(p.details?.kind) ||
+    !catalogKinds.some(({ kind }) => kind === p.details?.kind) ||
     p.details.location ||
     p.details.review_notes ||
     !Array.isArray(p.images)
@@ -261,7 +272,7 @@ async function page(
 }
 // The snapshot already contains the public order, including manual pins.
 const products: Product[] = snap.items;
-for (const kind of Object.keys(catalogPages)) {
+for (const kind of ["", ...catalogKinds.map(({ kind }) => kind)]) {
   const items = products.filter(
     (p) => (p.stock ?? 0) > 0 && (!kind || p.details?.kind === kind),
   );

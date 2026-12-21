@@ -6,6 +6,7 @@ import {
 } from "./page-data";
 import { useEffect, useState } from "react";
 import {
+  batteryStorefrontFields,
   characteristicKeys,
   filterKeys,
   type FilterValues,
@@ -25,13 +26,18 @@ const keys = new Set([
   "direction",
   "page",
 ]);
+const batteryKeys = new Set(batteryStorefrontFields.map(([key]) => key));
 function read(defaults: FilterValues = {}): FilterValues {
   const values = Object.fromEntries(
     [...new URLSearchParams(location.search)].filter(
       ([key, value]) => keys.has(key) && value !== "",
     ),
   );
-  return cleanStorefrontFilters({ ...defaults, ...values });
+  return cleanStorefrontFilters({
+    ...defaults,
+    ...values,
+    ...(defaults.kind ? { kind: defaults.kind } : {}),
+  });
 }
 export function storefrontQuery(path: string) {
   return catalogRequest(cleanStorefrontFilters(routeFilters(path))).query;
@@ -54,6 +60,19 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
       location.pathname === "/cart/"
     )
       return;
+    const url = new URL(location.href);
+    const { kind: routeKind } = routeFilters(url.pathname);
+    for (const key of [...url.searchParams.keys()]) {
+      if (
+        (key === "kind" && routeKind) ||
+        ((values.kind === "battery" || batteryKeys.has(key)) &&
+          keys.has(key) &&
+          !Object.hasOwn(values, key))
+      )
+        url.searchParams.delete(key);
+    }
+    if (url.href !== location.href)
+      history.replaceState(history.state, "", url);
     const filtered = Object.keys(values).some(
       (k) =>
         !["kind", "page"].includes(k) &&
@@ -89,14 +108,22 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
     }
   }, [values, live, request.page]);
   function navigate(next: FilterValues, page = 1) {
+    const cleaned = cleanStorefrontFilters(next);
+    const battery = cleaned.kind === "battery";
     const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(cleanStorefrontFilters(next)))
-      if (key !== "page" && value && !(key === "in_stock" && value === "true"))
+    for (const [key, value] of Object.entries(cleaned))
+      if (
+        key !== "page" &&
+        !(battery && key === "kind") &&
+        value &&
+        !(key === "in_stock" && value === "true")
+      )
         params.set(key, value);
     if (page > 1) params.set("page", String(page));
     const query = params.toString();
-    history.pushState(null, "", `/${query ? `?${query}` : ""}#catalog`);
-    setValues(read());
+    const path = battery ? categoryPath(cleaned.kind) : "/";
+    history.pushState(null, "", `${path}${query ? `?${query}` : ""}#catalog`);
+    setValues(read(routeFilters(path)));
   }
   return { values, navigate, ...request };
 }
