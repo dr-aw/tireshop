@@ -2,6 +2,7 @@ import {
   DeviceList,
   useSessionActivity,
   type DeviceEntry,
+  type InboxEntry,
 } from "./admin-sessions";
 import { ArrowLeft, Bell, Settings, X } from "lucide-react";
 import { PasswordField } from "./password-field";
@@ -191,8 +192,12 @@ export function AdminSettings({
   session,
   disabled,
   signOut,
+  openRequest,
+  openRelease,
 }: {
   session: Session;
+  openRequest: (id: string) => void;
+  openRelease: (version: string) => void;
   disabled: boolean;
   signOut: (message: string) => void;
 }) {
@@ -201,6 +206,8 @@ export function AdminSettings({
   const [screen, setScreen] = useState<Screen>("menu");
   const { unread, setUnread } = useSessionActivity(session, signOut);
   const [devices, setDevices] = useState<DeviceEntry[]>([]);
+  const [inbox, setInbox] = useState<InboxEntry[]>([]);
+  const [hasMore, setHasMore] = useState(false);
   const [users, setUsers] = useState<Account[]>([]);
   const [target, setTarget] = useState<Account>();
   const [login, setLogin] = useState("");
@@ -236,17 +243,38 @@ export function AdminSettings({
     setNotice(message);
     setUsers(await api<Account[]>("users"));
   }
-  async function devicesPage(page: "sessions" | "notifications") {
-    navigate(page);
+  async function devicesPage() {
+    navigate("sessions");
     setDevices([]);
-    const items = await api<DeviceEntry[]>(page);
-    setDevices(items);
-    if (page === "notifications") setUnread(items.some((i) => i.unread));
+    setDevices(await api<DeviceEntry[]>("sessions"));
+  }
+  async function notifications(before?: string) {
+    navigate("notifications");
+    const page = await api<{
+      items: InboxEntry[];
+      has_more: boolean;
+      unread: boolean;
+    }>("notifications/inbox" + (before ? "?before=" + before : ""));
+    setInbox((old) => (before ? [...old, ...page.items] : page.items));
+    setHasMore(page.has_more);
+    setUnread(page.unread);
+  }
+  function openNotice(item: InboxEntry) {
+    if (item.kind === "login") return;
+    void run(async () => {
+      if (item.unread) {
+        await api("notifications/inbox/read", "POST", { id: item.id });
+        setUnread((await api<Session>("session")).unread);
+      }
+      dialog.current?.close();
+      if (item.kind === "release") openRelease(item.subject);
+      else openRequest(item.subject);
+    });
   }
   function revoke(id: string) {
     void run(async () => {
       await api("sessions/" + id + "/revoke", "POST", {});
-      await devicesPage("sessions");
+      await devicesPage();
       setNotice(
         id === "others" ? "Другие сеансы завершены." : "Сеанс завершён.",
       );
@@ -307,7 +335,7 @@ export function AdminSettings({
         onClick={() => {
           dialog.current?.showModal();
           setOpen(true);
-          void run(() => devicesPage("notifications"));
+          void run(() => notifications());
         }}
       >
         <Bell size={19} aria-hidden="true" />
@@ -338,6 +366,8 @@ export function AdminSettings({
           navigate("menu");
           setUsers([]);
           setDevices([]);
+          setInbox([]);
+          setHasMore(false);
         }}
       >
         <div className="account-row">
@@ -353,7 +383,7 @@ export function AdminSettings({
         <fieldset disabled={busy} key={screen}>
           {screen === "menu" && (
             <>
-              <button onClick={() => void run(() => devicesPage("sessions"))}>
+              <button onClick={() => void run(() => devicesPage())}>
                 {titles.sessions}
               </button>
               <button onClick={() => navigate("password")}>
@@ -390,7 +420,7 @@ export function AdminSettings({
                   Завершить все остальные
                 </button>
               )}
-              <button onClick={() => void run(() => devicesPage("sessions"))}>
+              <button onClick={() => void run(() => devicesPage())}>
                 Обновить список
               </button>
             </>
@@ -398,27 +428,38 @@ export function AdminSettings({
           {screen === "notifications" && (
             <>
               <small>
-                Входы за 90 дней по Иркутску. Первый вход, приватное окно или
+                За 90 дней · Время по Иркутску. Первый вход, приватное окно или
                 очистка cookie тоже считаются новым браузером.
               </small>
-              {!busy && !error && devices.length === 0 && (
+              {!busy && !error && inbox.length === 0 && (
                 <p>Уведомлений пока нет.</p>
               )}
-              <DeviceList items={devices} />
-              {devices.some((d) => d.unread) && (
+              <DeviceList items={inbox} open={openNotice} />
+              {hasMore && (
+                <button
+                  onClick={() =>
+                    void run(() => notifications(inbox.at(-1)?.id))
+                  }
+                >
+                  Показать ещё
+                </button>
+              )}
+              {unread && (
                 <button
                   onClick={() =>
                     void run(async () => {
-                      await api("notifications/read", "POST", {});
+                      await api("notifications/inbox/read", "POST", {
+                        all: true,
+                      });
                       setUnread(false);
-                      setDevices(devices.map((d) => ({ ...d, unread: false })));
+                      setInbox(inbox.map((d) => ({ ...d, unread: false })));
                     })
                   }
                 >
                   Отметить все прочитанными
                 </button>
               )}
-              <button onClick={() => void run(() => devicesPage("sessions"))}>
+              <button onClick={() => void run(() => devicesPage())}>
                 Активные сеансы
               </button>
             </>

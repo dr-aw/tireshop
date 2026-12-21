@@ -98,6 +98,21 @@
   color: var(--accent);
   border-color: var(--accent-border);
 }
+.admin-release-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+.admin-release-list button {
+  padding: 6px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.admin-release-list button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--hover);
+}
 .admin-changes {
   margin: 16px 0 0;
   padding-left: 20px;

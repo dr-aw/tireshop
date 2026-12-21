@@ -6,11 +6,18 @@ const version = readFileSync(
   resolve(__dirname, "../../VERSION"),
   "utf8",
 ).trim();
-const changes = readFileSync(resolve(__dirname, "../../CHANGELOG.md"), "utf8")
-  .split(/^## /m)[1]
-  .split("\n")
-  .filter((line) => line.startsWith("- "))
-  .map((line) => line.slice(2));
+const history = readFileSync(resolve(__dirname, "../../CHANGELOG.md"), "utf8")
+  .split(/^## /m)
+  .slice(1, 6)
+  .map((section) => {
+    const [number, ...lines] = section.split("\n");
+    return {
+      number,
+      changes: lines
+        .filter((line) => line.startsWith("- "))
+        .map((line) => line.slice(2)),
+    };
+  });
 
 for (const width of [320, 390, 1280]) {
   test(`staff can move from a request to catalog editing at ${width}px`, async ({
@@ -72,8 +79,21 @@ for (const width of [320, 390, 1280]) {
     });
     await release.click();
     const dialog = page.getByRole("dialog", { name });
-    await expect(dialog.getByRole("listitem")).toHaveText(changes);
-    await fits();
+    const versions = page
+      .getByRole("group", { name: "Версии" })
+      .getByRole("button");
+    await expect(versions).toHaveText(
+      history.map(({ number }) => "v" + number),
+    );
+    for (const { number, changes } of history) {
+      await page
+        .getByRole("button", { name: "v" + number, exact: true })
+        .click();
+      await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(
+        changes,
+      );
+      await fits();
+    }
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     const nav = page.getByRole("navigation", {
@@ -210,4 +230,61 @@ test("request badge counts all legacy pages and clears after refresh", async ({
   statuses[0] = "delivery";
   await page.getByRole("button", { name: "Обновить данные" }).click();
   await expect(tab).toHaveAccessibleName("Продажи");
+});
+
+test("bell opens the matching release and request", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  const previous = history[1];
+  const order = {
+    id: "req",
+    customer_name: "Покупатель",
+    phone: "+79000000000",
+    created_at: "2026-12-01T11:00:00Z",
+    status: "created",
+    total_rub: 1000,
+    items: [],
+  };
+  const items = [
+    { kind: "release", id: "a", subject: previous.number },
+    { kind: "request", id: "b", subject: order.id },
+  ].map((item) => ({ ...item, created_at: order.created_at, unread: true }));
+  await page.route("**/api/admin/**", (route) => {
+    const path = new URL(route.request().url()).pathname.slice(
+      "/api/admin/".length,
+    );
+    const unread = items.some((item) => item.unread);
+    if (path === "session")
+      return route.fulfill({
+        json: { role: "admin", username: "staff", unread },
+      });
+    if (path === "notifications/inbox")
+      return route.fulfill({ json: { items, unread, has_more: false } });
+    if (path === "notifications/inbox/read") {
+      items.find(
+        (item) => item.id === route.request().postDataJSON().id,
+      ).unread = false;
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (path === "requests/req")
+      return route.fulfill({ json: { request: order, history: [] } });
+    return route.fulfill({ json: { items: [], created_count: 0 } });
+  });
+  await page.goto("/administrator");
+  const bell = page.getByRole("button", {
+    name: "Уведомления, есть непрочитанные",
+  });
+  await bell.click();
+  await page.getByRole("button", { name: "Что нового", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(
+    previous.changes,
+  );
+  await page.keyboard.press("Escape");
+  await bell.click();
+  await page.getByRole("button", { name: "Открыть заявку" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Состав заявки" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Уведомления", exact: true }),
+  ).toBeVisible();
 });

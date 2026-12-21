@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { Monitor, Smartphone, Tablet } from "lucide-react";
+import { Monitor, Smartphone, Tablet, Package, Tag } from "lucide-react";
 import { api, APIError } from "./admin-api";
 import type { Session } from "./admin-settings";
 
@@ -120,6 +120,15 @@ export type DeviceEntry = {
   expires_at?: string;
   unread?: boolean;
 };
+export type InboxEntry =
+  | (DeviceEntry & { kind: "login" })
+  | {
+      id: string;
+      kind: "request" | "release";
+      subject: string;
+      created_at: string;
+      unread: boolean;
+    };
 const date = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Asia/Irkutsk",
   day: "numeric",
@@ -131,13 +140,34 @@ const when = (s: string) => date.format(new Date(s));
 export function DeviceList({
   items,
   revoke,
+  open,
 }: {
-  items: DeviceEntry[];
+  items: (DeviceEntry | InboxEntry)[];
+  open?: (item: InboxEntry) => void;
   revoke?: (id: string) => void;
 }) {
   return (
     <ul className="device-list">
       {items.map((item) => {
+        if ("subject" in item) {
+          const request = item.kind === "request";
+          const Icon = request ? Package : Tag;
+          return (
+            <li key={item.id}>
+              <Icon aria-hidden="true" size={19} />
+              <div>
+                <strong>
+                  {item.unread && <span className="device-new">Новое · </span>}
+                  {request ? "Новая заявка" : `Вышла версия v${item.subject}`}
+                </strong>
+                <small>{when(item.created_at)}</small>
+                <button onClick={() => open?.(item)}>
+                  {request ? "Открыть заявку" : "Что нового"}
+                </button>
+              </div>
+            </li>
+          );
+        }
         const Icon = item.device.startsWith("Телефон")
           ? Smartphone
           : item.device.startsWith("Планшет")

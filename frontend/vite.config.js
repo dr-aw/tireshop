@@ -1,9 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 
 const project = new URL("../", import.meta.url);
-const notes = execFileSync("bash", ["scripts/release-notes.sh"], {
+const notes = execFileSync("bash", ["scripts/release-notes.sh", "--history"], {
   cwd: project,
   encoding: "utf8",
 });
@@ -13,13 +12,16 @@ export default {
   // Avoid a dependency discovery reload when the editor opens its first preview.
   optimizeDeps: { include: ["react-dom/server"] },
   define: {
-    __APP_RELEASE__: JSON.stringify({
-      version: readFileSync(new URL("VERSION", project), "utf8").trim(),
-      changes: notes
+    __APP_RELEASES__: JSON.stringify(
+      notes
         .trimEnd()
-        .split("\n")
-        .map((line) => line.slice(2)),
-    }),
+        .split(/^## /m)
+        .slice(1)
+        .map((section) => {
+          const [version, ...lines] = section.trimEnd().split("\n");
+          return { version, changes: lines.map((line) => line.slice(2)) };
+        }),
+    ),
     __PUBLIC_MEDIA_BASE__: JSON.stringify(
       process.env.VITE_MEDIA_BASE_URL || "",
     ),

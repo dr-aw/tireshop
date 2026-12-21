@@ -48,4 +48,8 @@ reject
 sed -i '/^## 1.0.0/,$d' CHANGELOG.md
 section 1.0.0 'Изменённая история' >> CHANGELOG.md
 reject
+echo 1.0.6 > VERSION
+for i in {6..0}; do section "1.0.$i" "Изменение $i"; done > CHANGELOG.md
+[[ $(bash scripts/release-notes.sh --history) == "$(head -15 CHANGELOG.md | sed '/^$/d')" ]]
+[[ $(bash scripts/release-notes.sh) == '- Изменение 6' ]]
 echo 'PASS: version and public release history'

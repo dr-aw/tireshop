@@ -185,7 +185,11 @@ async function countCreatedRequests(
 
 export function Administrator() {
   const [session, setSession] = useState<Session | null>(null);
-  const [showRelease, setShowRelease] = useState(false);
+  const [release, setRelease] = useState<string>();
+  const currentVersion = __APP_RELEASES__[0].version;
+  const selectedRelease = __APP_RELEASES__.find(
+    (item) => item.version === release,
+  );
   const user = session?.username;
   const admin = session?.role === "admin";
   const viewer = session?.role === "viewer";
@@ -424,11 +428,11 @@ export function Administrator() {
           <button
             className="admin-version"
             aria-haspopup="dialog"
-            aria-label={`Что нового в версии ${__APP_RELEASE__.version}`}
+            aria-label={`Что нового в версии ${currentVersion}`}
             title="Что нового"
-            onClick={() => setShowRelease(true)}
+            onClick={() => setRelease(currentVersion)}
           >
-            v{__APP_RELEASE__.version}
+            v{currentVersion}
           </button>
         </div>
         {session ? (
@@ -448,6 +452,16 @@ export function Administrator() {
                 session={session}
                 disabled={busy}
                 signOut={clearSession}
+                openRelease={setRelease}
+                openRequest={(id) =>
+                  void run(async () => {
+                    await openRequest(id);
+                    setProduct(null);
+                    setTab("requests");
+                    setDebtOrigin(false);
+                    window.scrollTo(0, 0);
+                  })
+                }
               />
               <button
                 className="admin-logout"
@@ -468,16 +482,34 @@ export function Administrator() {
           )}
         </div>
       </header>
-      {showRelease && (
+      {release && (
         <Modal
-          title={`Что нового в версии ${__APP_RELEASE__.version}`}
-          close={() => setShowRelease(false)}
+          title={`Что нового в версии ${release}`}
+          close={() => setRelease(undefined)}
         >
-          <ul className="admin-changes">
-            {__APP_RELEASE__.changes.map((change, index) => (
-              <li key={index}>{change}</li>
+          <div className="admin-release-list" role="group" aria-label="Версии">
+            {__APP_RELEASES__.map(({ version }) => (
+              <button
+                key={version}
+                aria-pressed={release === version}
+                onClick={() => setRelease(version)}
+              >
+                v{version}
+              </button>
             ))}
-          </ul>
+          </div>
+          {selectedRelease ? (
+            <ul className="admin-changes">
+              {selectedRelease.changes.map((change, index) => (
+                <li key={index}>{change}</li>
+              ))}
+            </ul>
+          ) : (
+            <p>
+              Этой версии нет в истории загруженной сборки. Обновите страницу,
+              чтобы увидеть последние пять выпусков.
+            </p>
+          )}
         </Modal>
       )}
       <main className="admin-main">

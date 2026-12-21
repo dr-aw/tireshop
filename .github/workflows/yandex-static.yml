@@ -123,6 +123,29 @@ jobs:
           AWS_DEFAULT_REGION: ru-central1
           AWS_ENDPOINT_URL: https://storage.yandexcloud.net
         run: bash scripts/storefront-upload.sh
+      - name: Check staff notification settings
+        id: notices
+        if: vars.GITOPS_ENABLED == 'true'
+        env:
+          RELEASE_NOTIFICATIONS_ENABLED: ${{ vars.RELEASE_NOTIFICATIONS_ENABLED || 'true' }}
+        run: bash .github/scripts/notify-release.sh check
+      - name: Confirm the published release for staff notifications
+        if: steps.notices.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUCKET: ${{ vars.YANDEX_STATIC_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.YANDEX_STATIC_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.YANDEX_STATIC_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ru-central1
+          AWS_ENDPOINT_URL: https://storage.yandexcloud.net
+        run: |
+          aws s3 cp "s3://$BUCKET/publication.json" "$RUNNER_TEMP/confirmed.json" --only-show-errors
+          bash .github/scripts/gitops-release.sh storefront
+      - name: Notify staff about the deployed version
+        if: steps.notices.outputs.enabled == 'true'
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: bash .github/scripts/notify-release.sh
       - name: Record publication
         if: steps.check.outputs.build == 'true'
         run: jq '{code,build_inputs,snapshot,pages,incremental}' frontend/dist/publication.json >> "$GITHUB_STEP_SUMMARY"

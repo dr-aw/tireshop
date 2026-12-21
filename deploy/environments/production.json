@@ -2,7 +2,7 @@
   "schema_version": 1,
   "migrations": {
     "catalog": 16,
-    "requests": 11,
+    "requests": 12,
     "exchange": 1
   }
 }

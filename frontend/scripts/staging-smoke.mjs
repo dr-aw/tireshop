@@ -61,6 +61,16 @@ const sessions = await (
 ).json();
 assert.equal(sessions.length, 1);
 assert.equal(sessions[0].current, true);
+const inbox = await (
+  await call("/api/admin/notifications/inbox", 200, { headers: admin })
+).json();
+assert.equal(inbox.unread, true);
+assert.deepEqual(
+  inbox.items
+    .filter((item) => item.kind === "request")
+    .map((item) => item.subject),
+  [first.request_id],
+);
 const { request } = await (
   await call("/api/admin/requests/" + first.request_id, 200, { headers: admin })
 ).json();

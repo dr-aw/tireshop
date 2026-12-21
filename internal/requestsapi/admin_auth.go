@@ -32,7 +32,8 @@ func (a adminGate) actor(ctx context.Context, r *http.Request) (httpcommon.Sessi
 	hash := sha256.Sum256([]byte(cookie.Value))
 	var actor httpcommon.Session
 	err = a.pool.QueryRow(ctx, `SELECT u.username,u.role,s.session_id::text,extract(epoch FROM s.expires_at-now())::int,
- EXISTS (SELECT 1 FROM requests.login_notices n WHERE n.username=s.username AND n.read_at IS NULL AND n.created_at>now()-interval '90 days') FROM requests.admin_sessions s JOIN requests.admin_users u USING(username)
+ EXISTS (SELECT 1 FROM requests.web_notifications n WHERE n.username=s.username AND n.read_at IS NULL)
+ FROM requests.admin_sessions s JOIN requests.admin_users u USING(username)
  WHERE token_hash=$1 AND expires_at>now() AND active`, hash[:]).Scan(&actor.Username, &actor.Role, &actor.ID, &actor.Remaining, &actor.Unread)
 	return actor, err
 }

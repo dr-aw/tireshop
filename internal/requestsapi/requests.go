@@ -41,6 +41,8 @@ func Requests(pool *pgxpool.Pool, allowedOrigins []string) http.Handler {
 	admin.financeRoutes(mux)
 	admin.businessRoutes(mux)
 	store := postgres.New(pool)
+	mux.HandleFunc("POST /internal/notifications/release", releaseHandler(store))
+	admin.inboxRoutes(mux)
 	limits := &limiter{clients: make(map[string]bucket)}
 	inflight := make(chan struct{}, 8)
 	mux.HandleFunc("POST /api/requests", func(w http.ResponseWriter, r *http.Request) {
