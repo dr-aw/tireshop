@@ -504,10 +504,11 @@ export function Administrator() {
                 <small className="admin-release-date">
                   {selectedRelease.published ? "Выпуск от " : "Сборка от "}
                   <time dateTime={selectedRelease.date}>
-                    {new Date(selectedRelease.date).toLocaleDateString(
-                      "ru-RU",
-                      { timeZone: "Asia/Irkutsk", dateStyle: "long" },
-                    )}
+                    {new Date(selectedRelease.date).toLocaleString("ru-RU", {
+                      timeZone: "Asia/Irkutsk",
+                      dateStyle: "long",
+                      timeStyle: "short",
+                    })}
                   </time>
                 </small>
               )}
