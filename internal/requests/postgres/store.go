@@ -69,6 +69,9 @@ func (s *Store) Create(ctx context.Context, key string, input Submission) (Resul
 		if err != nil {
 			return Result{}, err
 		}
+		if err = notify(ctx, tx, "request", result.RequestID, nil); err != nil {
+			return Result{}, fmt.Errorf("record request notification: %w", err)
+		}
 	case errors.Is(quoteErr, requests.ErrPriceChanged):
 		result = Result{Code: "price_changed", Quote: &quote}
 	case errors.Is(quoteErr, requests.ErrProductUnavailable):

@@ -48,6 +48,11 @@
   для Deploy Cloud Run используйте тег версии или ID успешного CI на `main`.
 - `YANDEX_STATIC_DEPLOY_ENABLED` включает автопубликацию витрины.
   С GitOps она ждёт готовности API, без него может стартовать сразу при push в `main`.
+- `RELEASE_NOTIFICATIONS_ENABLED` по умолчанию равен `true`. Для
+  [уведомления о выпуске](docs/guides/releases.md#уведомление-о-выпуске)
+  нужен GitOps. Задача notify получает короткоживущий токен GitHub Actions.
+  Значение `false` в окружении `storefront`
+  отключает уведомления о версиях, сохраняя публикацию витрины.
 
 [Подключение GitOps, проверка готовности и откат](docs/guides/gitops.md)
 

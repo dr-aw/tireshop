@@ -138,6 +138,9 @@ func TestCreateSnapshotAndReplay(t *testing.T) {
 	if err != nil || replayed.RequestID != result.RequestID || replayed.Code != "created" {
 		t.Fatalf("replay=%+v, err=%v", replayed, err)
 	}
+	if count(t, `SELECT count(*) FROM requests.notification_events WHERE kind='request' AND subject=$1`, result.RequestID) != 1 {
+		t.Fatal("expected exactly one notification after replay")
+	}
 	input.CustomerName = "Different Buyer"
 	if _, err := store.Create(ctx, key, input); !errors.Is(err, ErrIdempotencyConflict) {
 		t.Fatalf("different body: %v", err)
@@ -276,6 +279,24 @@ func TestFailureRollsBackHeaderItemsAndKey(t *testing.T) {
 	result, err := store.Create(ctx, key, input)
 	if err != nil || result.Code != "created" {
 		t.Fatalf("retry after rollback: result=%+v, err=%v", result, err)
+	}
+}
+
+func TestNotificationRollsBackWithSubmission(t *testing.T) {
+	ctx := testContext(t)
+	input, key := fixture(t), newUUID()
+	before := count(t, `SELECT count(*) FROM requests.notification_events`)
+	// Fail the last write after the event has been recorded.
+	execSQL(t, adminPool, `CREATE FUNCTION requests.test_submission_failure() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'synthetic submission failure'; END $$;
+        CREATE TRIGGER fail_submission BEFORE UPDATE ON requests.request_submissions
+        FOR EACH ROW EXECUTE FUNCTION requests.test_submission_failure()`)
+	defer execSQL(t, adminPool, `DROP TRIGGER fail_submission ON requests.request_submissions; DROP FUNCTION requests.test_submission_failure()`)
+	if _, err := New(requestsPool).Create(ctx, key, input); err == nil {
+		t.Fatal("expected injected failure")
+	}
+	if count(t, `SELECT count(*) FROM requests.notification_events`) != before {
+		t.Fatal("notification survived a failed submission")
 	}
 }
 
