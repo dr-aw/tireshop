@@ -6,19 +6,21 @@ test("catalog snippets describe the shop and leave full descriptions to product 
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   const descriptions = new Set();
-  for (const [path, category] of [
-    ["/", "грузовые шины и диски"],
-    ["/catalog/tires/", "грузовые шины"],
-    ["/catalog/wheels/", "грузовые диски"],
+  for (const [path, heading] of [
+    ["/", "Грузовые шины, диски и аккумуляторы в Иркутске"],
+    ["/catalog/tires/", "Новые и б/у грузовые шины в Иркутске"],
+    ["/catalog/wheels/", "Новые и б/у грузовые диски в Иркутске"],
+    ["/catalog/batteries/", "Автомобильные аккумуляторы в Иркутске"],
   ]) {
     await page.goto(path);
-    const heading = `Новые и б/у ${category} в Иркутске`;
     await expect(page.locator("h1")).toHaveText(heading);
     await expect(page).toHaveTitle(`${heading} — Sveshnikov Tyres`);
     const description = await page
       .locator('meta[name="description"]')
       .getAttribute("content");
-    expect(description).toContain("б/у");
+    expect(description).toContain(
+      path === "/catalog/batteries/" ? "АКБ" : "б/у",
+    );
     expect(description).toContain("Иркутске");
     descriptions.add(description);
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
@@ -28,7 +30,7 @@ test("catalog snippets describe the shop and leave full descriptions to product 
     await card.locator("summary").click();
     await expect(card.locator(".material-prose")).toBeVisible();
   }
-  expect(descriptions.size).toBe(3);
+  expect(descriptions.size).toBe(4);
   await page.locator(".product h3 a").first().click();
   await expect(page.locator("noindex")).toHaveCount(0);
   await expect(page.locator(".product-description")).toBeVisible();

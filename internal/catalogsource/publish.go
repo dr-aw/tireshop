@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
+	"regexp"
 	"strings"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5"
 	"tireshop/internal/catalogdata"
 )
 
@@ -19,9 +20,27 @@ type Media struct {
 	Height     int    `json:"height"`
 }
 
+var gallerySKU = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+var photoHash = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+func (m Media) validFor(sku string) bool {
+	if !photoHash.MatchString(m.SHA256) || strings.Contains(m.WebPPath, "..") {
+		return false
+	}
+	if strings.HasPrefix(m.WebPPath, "/media/products/"+m.ProductID+"/") {
+		return m.Width == 1280 && m.Height == 1280
+	}
+	return gallerySKU.MatchString(sku) && m.WebPPath == "/media/v4/"+sku+"/"+m.SHA256+"/full.webp" &&
+		m.Width > 0 && m.Height > 0 && m.Width <= 16384 && m.Height <= 16384 && m.Width*m.Height <= 24_000_000
+}
+
+type transactionStarter interface {
+	Begin(context.Context) (pgx.Tx, error)
+}
+
 // Publish is an initial-load command owned by the catalog. It never updates a
 // previously imported product: retries cannot restore stock after dispatch.
-func Publish(ctx context.Context, pool *pgxpool.Pool, batch Batch, media []Media) (bool, error) {
+func Publish(ctx context.Context, pool transactionStarter, batch Batch, media []Media) (bool, error) {
 	if len(batch.Products) == 0 || len(batch.Products) > 2000 {
 		return false, fmt.Errorf("invalid batch size")
 	}
@@ -50,12 +69,12 @@ func Publish(ctx context.Context, pool *pgxpool.Pool, batch Batch, media []Media
 	if _, err = tx.Exec(ctx, `INSERT INTO catalog.import_batches(source_hash,source_workbooks,product_count) VALUES($1,$2::jsonb,$3)`, batch.Hash, raw, len(batch.Products)); err != nil {
 		return false, err
 	}
-	ids := map[string]bool{}
+	skus := map[string]string{}
 	for _, p := range batch.Products {
 		if err = p.Details.Validate(); err != nil {
 			return false, err
 		}
-		ids[p.ID] = true
+		skus[p.ID] = p.Details.SKU
 		if _, err = tx.Exec(ctx, `INSERT INTO catalog.products(product_id,name,unit_price_rub,stock,is_available) VALUES($1::uuid,$2,$3,$4,$5)`, p.ID, p.Name, p.Price, p.Stock, p.Available); err != nil {
 			return false, fmt.Errorf("product %s conflicts; entire import rolled back: %w", p.Details.SKU, err)
 		}
@@ -72,7 +91,8 @@ func Publish(ctx context.Context, pool *pgxpool.Pool, batch Batch, media []Media
 	}
 	positions := map[string]int{}
 	for _, m := range media {
-		if !ids[m.ProductID] || !strings.HasPrefix(m.WebPPath, "/media/products/"+m.ProductID+"/") || strings.Contains(m.WebPPath, "..") || len(m.SHA256) != 64 || m.Width != 1280 || m.Height != 1280 {
+		sku, ok := skus[m.ProductID]
+		if !ok || !m.validFor(sku) {
 			return false, fmt.Errorf("invalid media manifest")
 		}
 		pos := positions[m.ProductID]

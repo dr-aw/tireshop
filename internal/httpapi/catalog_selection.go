@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"tireshop/internal/catalogdata"
 	"tireshop/internal/httpcommon"
 )
 
@@ -28,8 +29,10 @@ type selectionResponse struct {
 
 // One statement provides both aggregates from the same database snapshot.
 func selectionQuery(values url.Values) (string, []any, error) {
-	if values.Get("kind") == "" {
-		return "", nil, fmt.Errorf("Выберите категорию")
+	kind := values.Get("kind")
+	table := diameterSpecsTables[kind]
+	if table == "" {
+		return "", nil, fmt.Errorf("Выберите шины или диски")
 	}
 	for _, key := range []string{"sort", "direction", "limit", "offset"} {
 		if _, ok := values[key]; ok {
@@ -46,7 +49,7 @@ func selectionQuery(values url.Values) (string, []any, error) {
 	for _, key := range []string{"radius", "rim_diameter", "diameter", "tyre_size", "size"} {
 		base.Del(key)
 	}
-	wheel := values.Get("kind") == "wheel"
+	wheel := kind == catalogdata.KindWheel
 	if wheel {
 		base.Del("width")
 	}
@@ -54,13 +57,11 @@ func selectionQuery(values url.Values) (string, []any, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	table := "catalog.tyre_specs"
 	sizeValue, sizeLabel := "s.size_key", "s.size_key"
 	unit, width, profile := "s.width_unit", "s.width_value", "s.aspect_ratio"
 	sizePresent := "s.size_key IS NOT NULL"
 	diameterLabel := "'R' || trim_scale(s.diameter)::text"
 	if wheel {
-		table = "catalog.wheel_specs"
 		diameterLabel = "trim_scale(s.diameter)::text || '″'"
 		sizeValue = "trim_scale(s.width_inches)::text"
 		sizeLabel = sizeValue + " || '×' || trim_scale(s.diameter)::text"

@@ -1,3 +1,4 @@
+import { catalogKind } from "./catalog-kinds";
 import { QuantityControl } from "./quantity-control";
 import { ShoppingCart } from "lucide-react";
 import { MaterialHTML } from "./material-html";
@@ -46,7 +47,12 @@ export function ProductPage({
   const details = p.details;
   const specs = details ? publicSpecifications(details) : [];
   const description = details?.description?.trim();
-  const similar = similarProducts(p.details);
+  const battery = details?.kind === "battery";
+  const similar = (
+    <a className="similar-products" href={similarProducts(details)}>
+      Подобрать похожие
+    </a>
+  );
   return (
     <section className="product-page">
       <nav className="breadcrumbs">
@@ -65,7 +71,7 @@ export function ProductPage({
         </div>
         <div className="product-page-info">
           <p className="eyebrow">
-            {p.details?.kind === "wheel" ? "ГРУЗОВЫЕ ДИСКИ" : "ГРУЗОВЫЕ ШИНЫ"}
+            {catalogKind(details?.kind)?.heading ?? "КАТАЛОГ"}
           </p>
           <h1>{p.name}</h1>
           {details?.sku && <p className="muted">Артикул: {details.sku}</p>}
@@ -77,11 +83,7 @@ export function ProductPage({
           {p.available && p.stock === 0 ? (
             <>
               <p>Продано</p>
-              <div className="product-page-actions">
-                <a className="similar-products" href={similar}>
-                  Подобрать похожие
-                </a>
-              </div>
+              <div className="product-page-actions">{similar}</div>
             </>
           ) : (
             <>
@@ -120,6 +122,7 @@ export function ProductPage({
                 Оплата на сайте не требуется. После заявки мы позвоним и
                 согласуем доставку или самовывоз.
               </p>
+              {battery && <div className="product-page-actions">{similar}</div>}
             </>
           )}
         </div>

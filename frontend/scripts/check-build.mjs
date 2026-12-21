@@ -59,6 +59,14 @@ try {
     details: { ...product.details, brand: " Demo Tyres " },
     images: [{ url: "/media/synthetic.webp" }],
   };
+  const batteries = Array.from({ length: 25 }, (_, i) => ({
+    ...product,
+    id: `bbbbbbbb-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+    name: `Синтетический аккумулятор ${i + 1}`,
+    stock: 2,
+    details: { ...product.details, kind: "battery", capacity_ah: 95 },
+    images: [],
+  }));
   await writeFile(
     join(temp, "snapshot.json"),
     JSON.stringify({
@@ -91,7 +99,7 @@ try {
           body: '<center><b>Обзор</b></center><table><tr><th colspan="2">Размер</th></tr><tr><td>R16</td><td>2</td></tr></table><img src="/media/v4/materials/test/body-v1.webp" alt="Шина">',
         },
       ],
-      items: [{ ...product, images: [] }, photographed],
+      items: [{ ...product, images: [] }, photographed, ...batteries],
     }),
   );
   const mediaBase = "https://storage.googleapis.com/tireshop-test";
@@ -153,9 +161,41 @@ try {
   // An administrator can put a product without photos first.
   assert.deepEqual(
     initial.products.map((p) => p.id),
-    [product.id, photographed.id],
+    [product.id, photographed.id, ...batteries.slice(0, 22).map((p) => p.id)],
   );
   assert(catalog.includes(`src="${mediaBase}/media/synthetic.webp"`));
+  const batteryPath = "catalog/batteries/";
+  const batteriesPage = await readFile(
+    join(dist, batteryPath, "index.html"),
+    "utf8",
+  );
+  assert.match(
+    batteriesPage,
+    /<h1[^>]*>Автомобильные аккумуляторы в Иркутске<\/h1>/,
+  );
+  assert.match(batteriesPage, /class="battery-art"/);
+  assert.doesNotMatch(batteriesPage, /class="wheel-art"/);
+  const batteriesPage2 = await readFile(
+    join(dist, batteryPath, "page/2/index.html"),
+    "utf8",
+  );
+  const page2 = JSON.parse(
+    /id="page-data" type="application\/json">(.*?)<\/script>/.exec(
+      batteriesPage2,
+    )[1],
+  );
+  assert.equal(page2.total, 25);
+  assert.deepEqual(
+    page2.products.map((p) => p.id),
+    [batteries[24].id],
+  );
+  const sitemap = await readFile(join(dist, "sitemap.xml"), "utf8");
+  for (const path of [
+    batteryPath,
+    batteryPath + "page/2/",
+    `products/${batteries[0].id}`,
+  ])
+    assert(sitemap.includes(`/${path}</loc>`), path);
   const productHTML = await readFile(
     `${dist}/products/${photographed.id}.html`,
     "utf8",

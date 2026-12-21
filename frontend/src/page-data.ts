@@ -2,6 +2,7 @@ import type { PageSettings } from "./page-settings";
 import { materialText } from "./material-html";
 import { mediaURL } from "./media-url";
 import type { CatalogDetails } from "./catalog-details";
+import { catalogKind, catalogKinds, type CatalogKind } from "./catalog-kinds";
 export type Product = {
   id: string;
   name: string;
@@ -28,11 +29,11 @@ export type PageData = {
   total: number;
   generated?: boolean;
 };
-export const catalogPages = {
+const catalogPages = {
   "": {
-    heading: "Новые и б/у грузовые шины и диски в Иркутске",
+    heading: "Грузовые шины, диски и аккумуляторы в Иркутске",
     description:
-      "Купить б/у грузовые шины и диски в Иркутске можно со склада Sveshnikov Tyres. Прямые поставки из Японии, подбор по размеру и доставка по России.",
+      "На складе Sveshnikov Tyres в Иркутске есть новые и б/у грузовые шины и диски, а также автомобильные аккумуляторы. Подбор по характеристикам и доставка по России.",
   },
   tyre: {
     heading: "Новые и б/у грузовые шины в Иркутске",
@@ -44,10 +45,14 @@ export const catalogPages = {
     description:
       "Подберите новые или б/у диски для грузовика по диаметру, ширине, сверловке и вылету. В каталоге есть фото и цены. Самовывоз в Иркутске и доставка по России.",
   },
-};
+  battery: {
+    heading: "Автомобильные аккумуляторы в Иркутске",
+    description:
+      "Подберите АКБ по производителю, ёмкости и цене. Проверьте полярность и пусковой ток в карточке товара. Самовывоз в Иркутске и доставка по России.",
+  },
+} satisfies Record<"" | CatalogKind, { heading: string; description: string }>;
 export function catalogMeta(kind = "", page = 1) {
-  const { heading, description } =
-    catalogPages[kind === "tyre" || kind === "wheel" ? kind : ""];
+  const { heading, description } = catalogPages[catalogKind(kind)?.kind ?? ""];
   return {
     heading,
     title: page > 1 ? `${heading} — страница ${page}` : heading,
@@ -56,21 +61,16 @@ export function catalogMeta(kind = "", page = 1) {
 }
 export const pageTitle = (title: string) => `${title} — Sveshnikov Tyres`;
 export function categoryPath(kind = "", page = 1) {
-  const base =
-    kind === "tyre"
-      ? "/catalog/tires/"
-      : kind === "wheel"
-        ? "/catalog/wheels/"
-        : "/catalog/";
-  return page > 1 ? `${base}page/${page}/` : kind ? base : "/";
+  const category = catalogKind(kind);
+  const base = category ? `/catalog/${category.slug}/` : "/catalog/";
+  return page > 1 ? `${base}page/${page}/` : category ? base : "/";
 }
+const catalogRoute = new RegExp(
+  `^/catalog/(?:(${catalogKinds.map(({ slug }) => slug).join("|")})/)?(?:page/([1-9]\\d*)/)?$`,
+);
 export function routeFilters(path: string): Record<string, string> {
-  const kind = path.includes("/tires/")
-    ? "tyre"
-    : path.includes("/wheels/")
-      ? "wheel"
-      : "";
-  const page = /\/page\/(\d+)\//.exec(path)?.[1];
+  const [, slug, page] = catalogRoute.exec(path) ?? [];
+  const kind = catalogKinds.find((category) => category.slug === slug)?.kind;
   return { ...(kind ? { kind } : {}), ...(page ? { page } : {}) };
 }
 export function isStore(path: string) {
@@ -78,7 +78,7 @@ export function isStore(path: string) {
     path === "/" ||
     path === "/cart/" ||
     /^\/products\/[0-9a-f-]{36}\/?$/i.test(path) ||
-    /^\/catalog\/(?:tires\/|wheels\/)?(?:page\/[1-9]\d*\/)?$/.test(path)
+    catalogRoute.test(path)
   );
 }
 export function productSchema(p: Product, origin: string) {

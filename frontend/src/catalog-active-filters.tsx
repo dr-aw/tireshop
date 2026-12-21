@@ -1,4 +1,4 @@
-import type { FilterValues } from "./catalog-filters";
+import { batteryFields, type FilterValues } from "./catalog-filters";
 import { changeStorefrontDiameter } from "./storefront-selection-state";
 
 export function CatalogActiveFilters({
@@ -19,6 +19,7 @@ export function CatalogActiveFilters({
     ["pcd", "Сверловка PCD"],
     ["wheel_offset", "Вылет ET, мм"],
     ["center_bore", "Ступица DIA, мм"],
+    ...batteryFields,
     ["price_min", "Цена от, ₽"],
     ["price_max", "Цена до, ₽"],
   ];
