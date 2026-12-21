@@ -69,7 +69,7 @@ Pending, затем два успешных прохода и номера ве�
 
 Для `COPY --chmod` нужен BuildKit. Проверьте плагин командой
 `docker buildx version`. Если она выводит версию, переходите к проверке
-платформ. В Docker Desktop плагин входит в поставку.
+сборщика. В Docker Desktop плагин входит в поставку.
 
 На macOS с Lighter команда `docker context ls` показывает, с каким
 Docker Engine работает клиент. Сам плагин запускается на Mac. Если Docker
@@ -91,13 +91,19 @@ docker buildx version
 перед заменой. Переключать контекст и перезапускать Lighter для установки
 плагина не требуется.
 
-Проверьте, что в Platforms есть `linux/amd64`, и запустите команду
-в базовом образе мигратора. Ожидаемый ответ — `amd64`.
+Проверьте активный сборщик и запустите команду в базовом образе мигратора.
 
 ```bash
 docker buildx inspect --bootstrap
 docker run --rm --platform linux/amd64 debian:bookworm-slim dpkg --print-architecture
 ```
+
+Если у `lighter` статус `running`, а контейнер вывел `amd64`, переходите
+к сборке, даже если в Platforms указана только `linux/arm64`.
+BuildKit [определяет платформы отдельным тестом](https://github.com/moby/buildkit/blob/v0.23.2/util/archutil/check_unix.go).
+Выполнение команд внутри сборки проверит шаг `RUN` в Dockerfile.
+Ошибка доступа к `/var/run/docker.sock` у неактивного `default`
+в `docker buildx ls` не мешает работе выбранного `lighter`.
 
 При ошибке запуска amd64 в Lighter проверьте Rosetta через `lighter doctor`.
 [Запуск x86-64 в Lighter](https://github.com/fieldwork-ai/lighter/blob/v0.13.11/docs/x86-64.md).
@@ -114,6 +120,9 @@ bundle=$(tar -xOzf "$archive" ./bundle)
 [[ "$bundle" =~ ^[0-9a-f]{64}$ ]]
 docker buildx build --load --pull --platform linux/amd64 -t "migrator:$bundle" \
   -f deploy/migrator/Dockerfile - < "$archive"
+platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "migrator:$bundle")
+echo "Image platform: $platform"
+[[ "$platform" == linux/amd64 ]]
 docker run --rm --platform linux/amd64 --network none --entrypoint /bin/bash "migrator:$bundle" -ec '
   bash .github/scripts/release-policy.sh
   psql --version
