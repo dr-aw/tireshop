@@ -19,13 +19,13 @@ def runtime:
     (.access_key_version|version) and (.secret_key_version|version)));
 def valid:
   del(.runtime)=={project_id:"tireshop-513806", region:"asia-southeast1", cloud_run_region:"europe-west4",
-    deploy_services:true, prepare_exchange:true} and has("runtime") and
-  (.runtime==null or (.runtime|runtime));
+    deploy_services:true, prepare_exchange:true} and
+  (.runtime | type=="object" and runtime);
 if $mode=="export" then
   .variables | map_values(.value) | del(.images) |
   {project_id,region,cloud_run_region,deploy_services,prepare_exchange} as $fixed |
   $fixed + {runtime:del(.project_id,.region,.cloud_run_region,.deploy_services,.prepare_exchange)}
 else . end |
-if valid and ($mode=="check" or .runtime!=null) then
+if valid then
   if $mode=="render" then del(.runtime)+.runtime else . end
 else error("Cloud Run configuration incomplete or outside the allowed schema") end

@@ -364,10 +364,10 @@ terraform plan -lock-timeout=60s -var-file=production.tfvars -var-file=import-im
 Оба режима настройки работают при включённом GitOps и используют общую
 очередь с релизами. Они не запускают миграции и публикацию витрины.
 
-После [переноса настроек в Git](gitops.md#2-перенести-настройки-cloud-run) меняй
-их через PR. До переноса в **production → GCP_TF_PRODUCTION_TFVARS** убери
-только блок `images`. Сохрани актуальные настройки всех сервисов. Удали блок
-и из рабочих копий `production.tfvars`. Обновлять SHA вручную больше не нужно.
+Меняй [настройки Cloud Run](../../deploy/environments/cloud-run.json) через PR.
+В `runtime` хранятся имена и номера версий секретов. Их значения остаются
+в Secret Manager. Образы workflow получает отдельно. При первом переходе
+на Git [проверь drift](gitops.md#2-перенести-настройки-cloud-run).
 
 1. В **Actions → Deploy Cloud Run** выбери `main`, оставь `ci_run_id` пустым
    и запусти `settings-plan`. Проверь все изменения, включая переменные и масштабирование.
@@ -532,7 +532,6 @@ gcloud storage buckets add-iam-policy-binding "gs://$project-product-media" \
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | Полное имя провайдера из команды `describe` |
 | `GCP_DEPLOY_SERVICE_ACCOUNT` | `tireshop-deploy@tireshop-513806.iam.gserviceaccount.com` |
 | `GCP_TF_STATE_BUCKET` | Имя существующего бакета state без `gs://` |
-| `GCP_TF_PRODUCTION_TFVARS` | До переноса в Git — содержимое действующего `production.tfvars` без `images`, паролей и ключей |
 
 Workflow сам подставляет `images` из state и выбранного релиза. Остальные
 переменные должны совпадать с рабочим окружением. Для приватных GHCR packages

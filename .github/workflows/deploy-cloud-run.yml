@@ -153,7 +153,6 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
           ARTIFACT_REGISTRY_TOKEN: ${{ steps.auth.outputs.access_token }}
           TF_STATE_BUCKET: ${{ vars.GCP_TF_STATE_BUCKET }}
-          TF_PRODUCTION_TFVARS: ${{ vars.GCP_TF_PRODUCTION_TFVARS }}
         run: bash .github/scripts/cloud-run-release.sh plan
       - name: Hold publication while the API is changing
         if: github.event_name != 'workflow_dispatch'
@@ -189,7 +188,6 @@ jobs:
         env:
           MODE: ${{ inputs.mode }}
           TF_STATE_BUCKET: ${{ vars.GCP_TF_STATE_BUCKET }}
-          TF_PRODUCTION_TFVARS: ${{ vars.GCP_TF_PRODUCTION_TFVARS }}
         run: bash deploy/terraform/settings.sh
 
   scheduled-drift:
@@ -224,5 +222,4 @@ jobs:
         env:
           MODE: drift
           TF_STATE_BUCKET: ${{ vars.GCP_TF_STATE_BUCKET }}
-          TF_PRODUCTION_TFVARS: ${{ vars.GCP_TF_PRODUCTION_TFVARS }}
         run: bash deploy/terraform/settings.sh
