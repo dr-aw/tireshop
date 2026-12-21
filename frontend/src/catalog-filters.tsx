@@ -25,19 +25,9 @@ const wheel = [
   ["center_bore", "Ступица DIA, мм"],
   ["wheel_type", "Тип диска"],
 ];
-const batteryFields = [
-  ["capacity_ah", "Ёмкость, А·ч"],
-  ["polarity", "Полярность"],
-  ["case_size", "Типоразмер"],
-];
-export const batteryStorefrontFields = [brand, ...batteryFields];
-const battery = [
-  ...batteryFields,
-  ["starting_current_a", "Пусковой ток, А"],
-  ["country", "Страна"],
-  ["battery_type", "Тип аккумулятора"],
-];
-const categorySpecificFields = [...tyre, ...wheel, ...battery];
+const capacity = ["capacity_ah", "Ёмкость, А·ч"];
+export const batteryFields = [brand, capacity];
+const categorySpecificFields = [...tyre, ...wheel, capacity];
 export const characteristicKeys = [...common, ...categorySpecificFields].map(
   ([key]) => key,
 );
@@ -63,7 +53,7 @@ function categoryFields(kind: string) {
     case "wheel":
       return wheel;
     case "battery":
-      return [brand, ...battery];
+      return batteryFields;
     default:
       return [];
   }
@@ -83,10 +73,10 @@ export function cleanCategoryFilters(values: FilterValues): FilterValues {
 export function changeKind(values: FilterValues, kind: string): FilterValues {
   const next: FilterValues = { ...values, kind };
   for (const [key] of categorySpecificFields) delete next[key];
-  if (!kind) {
+  if (values.kind !== kind) {
     for (const [key] of common) delete next[key];
-    delete next.q;
   }
+  if (!kind) delete next.q;
   delete next.tread_min;
   delete next.tread_max;
   return cleanCategoryFilters(next);
@@ -165,13 +155,12 @@ export function CatalogFilters({
     "diameter",
     "width",
   ];
-  const fields =
-    storefront && kind === "battery"
-      ? batteryStorefrontFields
-      : categoryFields(kind).filter(
-          ([key]) =>
-            !storefront || ["pcd", "wheel_offset", "center_bore"].includes(key),
-        );
+  const fields = categoryFields(kind).filter(
+    ([key]) =>
+      !storefront ||
+      kind === "battery" ||
+      ["pcd", "wheel_offset", "center_bore"].includes(key),
+  );
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -181,7 +170,7 @@ export function CatalogFilters({
       delete next[key];
       const value = data.get(key);
       if (typeof value === "string" && value.trim())
-        next[key] = kind === "battery" && key !== "q" ? value : value.trim();
+        next[key] = key === "brand" ? value : value.trim();
     }
     apply(next);
   }

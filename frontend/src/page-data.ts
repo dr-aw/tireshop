@@ -2,7 +2,7 @@ import type { PageSettings } from "./page-settings";
 import { materialText } from "./material-html";
 import { mediaURL } from "./media-url";
 import type { CatalogDetails } from "./catalog-details";
-import { catalogKinds } from "./catalog-kinds";
+import { catalogKind, catalogKinds, type CatalogKind } from "./catalog-kinds";
 export type Product = {
   id: string;
   name: string;
@@ -31,9 +31,9 @@ export type PageData = {
 };
 const catalogPages = {
   "": {
-    heading: "Новые и б/у грузовые шины и диски, аккумуляторы в Иркутске",
+    heading: "Грузовые шины, диски и аккумуляторы в Иркутске",
     description:
-      "Новые и б/у грузовые шины и диски и автомобильные аккумуляторы на складе Sveshnikov Tyres в Иркутске. Подбор по характеристикам и доставка по России.",
+      "На складе Sveshnikov Tyres в Иркутске есть новые и б/у грузовые шины и диски, а также автомобильные аккумуляторы. Подбор по характеристикам и доставка по России.",
   },
   tyre: {
     heading: "Новые и б/у грузовые шины в Иркутске",
@@ -48,17 +48,11 @@ const catalogPages = {
   battery: {
     heading: "Автомобильные аккумуляторы в Иркутске",
     description:
-      "Подберите аккумулятор по производителю, ёмкости, полярности и типоразмеру. Сравните цены и наличие АКБ. Самовывоз в Иркутске и доставка по России.",
+      "Подберите АКБ по производителю, ёмкости и цене. Проверьте полярность и пусковой ток в карточке товара. Самовывоз в Иркутске и доставка по России.",
   },
-} satisfies Record<
-  "" | (typeof catalogKinds)[number]["kind"],
-  { heading: string; description: string }
->;
+} satisfies Record<"" | CatalogKind, { heading: string; description: string }>;
 export function catalogMeta(kind = "", page = 1) {
-  const { heading, description } =
-    catalogPages[
-      catalogKinds.find((category) => category.kind === kind)?.kind ?? ""
-    ];
+  const { heading, description } = catalogPages[catalogKind(kind)?.kind ?? ""];
   return {
     heading,
     title: page > 1 ? `${heading} — страница ${page}` : heading,
@@ -67,7 +61,7 @@ export function catalogMeta(kind = "", page = 1) {
 }
 export const pageTitle = (title: string) => `${title} — Sveshnikov Tyres`;
 export function categoryPath(kind = "", page = 1) {
-  const category = catalogKinds.find((category) => category.kind === kind);
+  const category = catalogKind(kind);
   const base = category ? `/catalog/${category.slug}/` : "/catalog/";
   return page > 1 ? `${base}page/${page}/` : category ? base : "/";
 }

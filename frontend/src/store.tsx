@@ -16,7 +16,7 @@ import { QuantityControl } from "./quantity-control";
 import { ProductPage } from "./product-page";
 import { BasketPhoto } from "./basket-photo";
 import { SiteHeader, SiteFooter } from "./site-shell";
-import { catalogKinds } from "./catalog-kinds";
+import { catalogKind, catalogKinds } from "./catalog-kinds";
 import {
   catalogMeta,
   categoryPath,
@@ -121,15 +121,9 @@ const productName = (name: string) =>
   name.replace(" — демонстрационный товар", "");
 
 const categories = [{ kind: "", label: "Все товары" }, ...catalogKinds];
-const categoryLabels = {
-  tyre: "Грузовая шина",
-  wheel: "Грузовой диск",
-  battery: "Аккумулятор",
-};
 
 function productKind(name: string, kind?: string) {
-  const category = catalogKinds.find((category) => category.kind === kind);
-  if (category) return category.kind;
+  if (kind) return kind;
   if (/^(?:аккумулятор|акб)(?:\s|$)/i.test(name)) return "battery";
   return name.startsWith("Диск") ? "wheel" : "tyre";
 }
@@ -170,12 +164,14 @@ function Wheel({ rim = false }: { rim?: boolean }) {
 }
 
 function ProductPlaceholder({ kind }: { kind: string }) {
-  if (kind !== "battery") return <Wheel rim={kind === "wheel"} />;
+  if (kind === "tyre" || kind === "wheel")
+    return <Wheel rim={kind === "wheel"} />;
+  if (kind !== "battery") return null;
   return (
     <svg className="battery-art" viewBox="0 0 200 180" aria-hidden="true">
       <ellipse cx="100" cy="150" rx="70" ry="9" fill="#e5e7eb" />
-      <rect x="49" y="45" width="18" height="17" rx="4" fill="#64748b" />
-      <rect x="132" y="45" width="18" height="17" rx="4" fill="#b91c1c" />
+      <rect x="49" y="45" width="18" height="17" rx="4" fill="#b91c1c" />
+      <rect x="132" y="45" width="18" height="17" rx="4" fill="#64748b" />
       <rect x="36" y="61" width="128" height="81" rx="10" fill="#282e37" />
       <rect x="32" y="58" width="136" height="19" rx="5" fill="#475569" />
       <rect x="54" y="91" width="92" height="34" rx="4" fill="#e2e8f0" />
@@ -952,105 +948,95 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                   </div>
                 )}
                 <ProductGrid key={catalogQuery} listView={listView}>
-                  {visible.map((p) => (
-                    <article
-                      className="product"
-                      key={p.id}
-                      onClick={(e) => {
-                        if (
-                          !(e.target as HTMLElement).closest(
-                            "a,button,input,select,textarea,details,label",
+                  {visible.map((p) => {
+                    const kind = productKind(
+                      p.name,
+                      p.details?.kind || category,
+                    );
+                    const caption = [
+                      catalogKind(kind)?.cardLabel,
+                      p.details?.sku,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <article
+                        className="product"
+                        key={p.id}
+                        onClick={(e) => {
+                          if (
+                            !(e.target as HTMLElement).closest(
+                              "a,button,input,select,textarea,details,label",
+                            )
                           )
-                        )
-                          window.location.assign(`/products/${p.id}`);
-                      }}
-                    >
-                      <div className="product-image">
-                        <ProductPhotos
-                          images={p.images}
-                          name={p.name}
-                          href={`/products/${p.id}`}
-                          fallback={
-                            <ProductPlaceholder
-                              kind={productKind(
-                                p.name,
-                                p.details?.kind || category,
-                              )}
-                            />
-                          }
-                        />
-                      </div>
-                      <div className="product-body">
-                        <p
-                          className="category"
-                          title={[
-                            categoryLabels[
-                              productKind(p.name, p.details?.kind || category)
-                            ],
-                            p.details?.sku,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        >
-                          {
-                            categoryLabels[
-                              productKind(p.name, p.details?.kind || category)
-                            ]
-                          }
-                          {p.details?.sku && ` · ${p.details.sku}`}
-                        </p>
-                        <h3>
-                          <a href={`/products/${p.id}`} title={p.name}>
-                            {productName(p.name)}
-                          </a>
-                        </h3>
-                        <div className="product-facts">
-                          <ProductHighlights details={p.details} />
-                        </div>
-                        <p className="price">
-                          {rub(p.unit_price_rub)}{" "}
-                          <small>/ {p.unit_label || "шт."}</small>
-                        </p>
-                        <p className="product-stock">
-                          {inCart(p) ? (
-                            <>
-                              В корзине: {inCart(p)} из {p.stock}
-                            </>
-                          ) : (
-                            <>
-                              В наличии: {p.stock ?? "уточняйте"}{" "}
-                              {p.unit_label || "шт."}
-                            </>
-                          )}
-                        </p>
-                        <div className="product-specifications">
-                          <ProductSpecifications details={p.details} />
-                        </div>
-                        <div className="purchase-row">
-                          <QuantityControl
-                            max={remaining(p)}
-                            value={requested(p)}
-                            disabled={locked || !remaining(p)}
-                            label={`Количество: ${productName(p.name)}`}
-                            onChange={(value) =>
-                              setQuantities((prev) => ({
-                                ...prev,
-                                [p.id]: value,
-                              }))
-                            }
+                            window.location.assign(`/products/${p.id}`);
+                        }}
+                      >
+                        <div className="product-image">
+                          <ProductPhotos
+                            images={p.images}
+                            name={p.name}
+                            href={`/products/${p.id}`}
+                            fallback={<ProductPlaceholder kind={kind} />}
                           />
-                          <button
-                            className="add-button"
-                            disabled={locked || !remaining(p)}
-                            onClick={() => add(p)}
-                          >
-                            <ShoppingCart size={17} aria-hidden="true" /> В
-                            корзину
-                          </button>
                         </div>
-                      </div>
-                    </article>
-                  ))}
+                        <div className="product-body">
+                          <p className="category" title={caption}>
+                            {caption}
+                          </p>
+                          <h3>
+                            <a href={`/products/${p.id}`} title={p.name}>
+                              {productName(p.name)}
+                            </a>
+                          </h3>
+                          <div className="product-facts">
+                            <ProductHighlights details={p.details} />
+                          </div>
+                          <p className="price">
+                            {rub(p.unit_price_rub)}{" "}
+                            <small>/ {p.unit_label || "шт."}</small>
+                          </p>
+                          <p className="product-stock">
+                            {inCart(p) ? (
+                              <>
+                                В корзине: {inCart(p)} из {p.stock}
+                              </>
+                            ) : (
+                              <>
+                                В наличии: {p.stock ?? "уточняйте"}{" "}
+                                {p.unit_label || "шт."}
+                              </>
+                            )}
+                          </p>
+                          <div className="product-specifications">
+                            <ProductSpecifications details={p.details} />
+                          </div>
+                          <div className="purchase-row">
+                            <QuantityControl
+                              max={remaining(p)}
+                              value={requested(p)}
+                              disabled={locked || !remaining(p)}
+                              label={`Количество: ${productName(p.name)}`}
+                              onChange={(value) =>
+                                setQuantities((prev) => ({
+                                  ...prev,
+                                  [p.id]: value,
+                                }))
+                              }
+                            />
+                            <button
+                              className="add-button"
+                              disabled={locked || !remaining(p)}
+                              onClick={() => add(p)}
+                            >
+                              <ShoppingCart size={17} aria-hidden="true" /> В
+                              корзину
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </ProductGrid>
                 {!catalogLoading && !catalogError && catalogTotal > 24 && (
                   <nav

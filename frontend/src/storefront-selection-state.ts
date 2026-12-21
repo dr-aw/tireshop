@@ -1,10 +1,10 @@
 import {
   cleanCategoryFilters,
   changeKind,
-  batteryStorefrontFields,
+  batteryFields,
   type FilterValues,
 } from "./catalog-filters";
-import { catalogKinds } from "./catalog-kinds";
+import { catalogKind } from "./catalog-kinds";
 
 export const selectionKeys = ["diameter", "radius", "tyre_size"];
 export function changeStorefrontDiameter(
@@ -21,7 +21,7 @@ export function changeStorefrontDiameter(
 
 export function cleanStorefrontFilters(values: FilterValues): FilterValues {
   const next = cleanCategoryFilters(values);
-  if (!catalogKinds.some(({ kind }) => kind === values.kind)) delete next.kind;
+  if (!catalogKind(values.kind)) delete next.kind;
   const sized = values.kind === "tyre" || values.kind === "wheel";
   next.in_stock = "true";
   // The shared admin cleaner still treats diameter as a wheel editor field.
@@ -40,9 +40,7 @@ export function cleanStorefrontFilters(values: FilterValues): FilterValues {
     ...(values.kind === "wheel"
       ? ["width", "pcd", "wheel_offset", "center_bore"]
       : []),
-    ...(values.kind === "battery"
-      ? batteryStorefrontFields.map(([key]) => key)
-      : []),
+    ...(values.kind === "battery" ? batteryFields.map(([key]) => key) : []),
   ]);
   for (const key of Object.keys(next)) if (!allowed.has(key)) delete next[key];
   for (const legacy of ["radius", "rim_diameter"]) {

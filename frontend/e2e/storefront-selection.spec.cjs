@@ -19,10 +19,15 @@ test("selection follows the mockup, counts physical units, and restores history"
   const wheel = await categories
     .getByRole("link", { name: "Диски", exact: true })
     .boundingBox();
-  expect(all.width).toBeGreaterThan(tyre.width * 1.9);
-  expect(all.height).toBeLessThan(tyre.height);
-  expect(all.y + all.height).toBeLessThan(tyre.y);
-  expect(tyre.y).toBe(wheel.y);
+  const battery = await categories
+    .getByRole("link", { name: "АКБ", exact: true })
+    .boundingBox();
+  expect(all.y).toBe(tyre.y);
+  expect(all.x).toBe(wheel.x);
+  expect(tyre.x).toBe(battery.x);
+  expect(wheel.y).toBe(battery.y);
+  expect(all.x + all.width).toBeLessThan(tyre.x);
+  expect(all.y + all.height).toBeLessThan(wheel.y);
   await categories.getByRole("link", { name: "Диски", exact: true }).click();
   await page.getByRole("button", { name: "17.5″, 2 шт", exact: true }).click();
   const size = page.getByRole("button", {

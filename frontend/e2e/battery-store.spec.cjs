@@ -36,7 +36,7 @@ const tyre = {
   name: "Шина 22.5",
   details: { kind: "tyre", rim_diameter: 22.5 },
 };
-const exactFields = ["brand", "capacity_ah", "polarity", "case_size"];
+const exactFields = ["brand", "capacity_ah"];
 
 async function mockCatalog(page) {
   const selectionKinds = [];
@@ -110,10 +110,6 @@ for (const width of [320, 1280]) {
       "content",
       "noindex,follow",
     );
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-      "href",
-      /\/catalog\/batteries\/$/,
-    );
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -121,26 +117,26 @@ for (const width of [320, 1280]) {
     ).toBe(true);
 
     await panel.getByLabel("Производитель").selectOption("Volt & Co");
-    await panel.getByLabel("Полярность").selectOption("Обратная");
-    await panel.getByLabel("Типоразмер").selectOption("L5 / B13");
+    await expect(panel.getByRole("combobox")).toHaveCount(2);
+    await expect(panel.getByLabel("Полярность")).toHaveCount(0);
+    await expect(panel.getByLabel("Типоразмер")).toHaveCount(0);
     await panel.getByLabel("Цена, ₽: до").fill("13000");
     await panel.getByRole("button", { name: "Применить", exact: true }).click();
     const expected = {
       brand: "Volt & Co",
       capacity_ah: "95",
-      polarity: "Обратная",
-      case_size: "L5 / B13",
+      kind: "battery",
       price_max: "13000",
     };
     await expect
       .poll(() => Object.fromEntries(queries.at(-1) ?? []))
-      .toMatchObject({ kind: "battery", ...expected });
+      .toMatchObject(expected);
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(
       expected,
     );
     await expect(
       page.getByRole("list", { name: "Активные фильтры" }).getByRole("button"),
-    ).toHaveCount(5);
+    ).toHaveCount(3);
     await page
       .getByRole("button", { name: "Снять фильтр «Ёмкость, А·ч: 95»" })
       .click();
@@ -158,11 +154,11 @@ for (const width of [320, 1280]) {
     );
     await expect(page).toHaveURL(/price_max=13000/);
     await page.goBack();
-    await expect(panel.getByLabel("Полярность")).toHaveValue("Обратная");
+    await expect(panel.getByLabel("Производитель")).toHaveValue("Volt & Co");
     await page.reload();
-    await expect(panel.getByLabel("Типоразмер")).toHaveValue("L5 / B13");
+    await expect(panel.getByLabel("Производитель")).toHaveValue("Volt & Co");
     await panel.getByRole("button", { name: "Сбросить фильтры" }).click();
-    await expect(page).toHaveURL(/\/catalog\/batteries\/#catalog$/);
+    await expect(page).toHaveURL(/\?kind=battery#catalog$/);
     await expect(cards).toHaveCount(2);
     await expect(
       page.getByRole("list", { name: "Активные фильтры" }),
@@ -202,6 +198,13 @@ test("battery cards, product pages and persisted basket use a battery illustrati
   await card.getByRole("link", { name: battery.name, exact: true }).click();
   await expect(page.locator(".product-page-gallery .battery-art")).toHaveCount(
     1,
+  );
+  const specs = page.getByRole("table", { name: "Характеристики товара" });
+  await expect(specs).toContainText("Обратная");
+  await expect(specs).toContainText("L5 / B13");
+  await expect(specs.getByRole("link", { name: "95" })).toHaveAttribute(
+    "href",
+    "/?kind=battery&capacity_ah=95",
   );
   await page.goto("/cart/");
   const basket = page.locator(".basket");

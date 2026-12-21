@@ -5,7 +5,7 @@ import { App } from "../src/store";
 import { materialText } from "../src/material-html";
 import { Information } from "../src/information";
 import { emptyDetails } from "../src/catalog-details";
-import { catalogKinds } from "../src/catalog-kinds";
+import { catalogKind, catalogKinds } from "../src/catalog-kinds";
 import {
   catalogMeta,
   pageTitle,
@@ -70,8 +70,7 @@ async function snapshot() {
         available: true,
         unit_label: "шт.",
         details: {
-          ...emptyDetails(),
-          kind,
+          ...emptyDetails(kind),
           sku: `DEMO-${i + 1}`,
           ...(i === 0 ? { size: "385/65R22.5", rim_diameter: 22.5 } : {}),
           ...(kind === "battery"
@@ -119,7 +118,7 @@ for (const p of snap.items) {
     p.unit_price_rub < 0 ||
     !Number.isSafeInteger(p.stock) ||
     p.stock < 0 ||
-    !catalogKinds.some(({ kind }) => kind === p.details?.kind) ||
+    !catalogKind(p.details?.kind) ||
     p.details.location ||
     p.details.review_notes ||
     !Array.isArray(p.images)
@@ -350,7 +349,7 @@ for (const [path, title, description] of [
 await page(
   { path: "/cart/", products: [], total: 0, generated: true },
   "Корзина",
-  "Оформление заявки на шины и диски.",
+  "Оформление заявки на шины, диски и аккумуляторы.",
   false,
   true,
 );

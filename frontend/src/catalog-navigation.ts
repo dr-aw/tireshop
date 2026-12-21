@@ -6,7 +6,6 @@ import {
 } from "./page-data";
 import { useEffect, useState } from "react";
 import {
-  batteryStorefrontFields,
   characteristicKeys,
   filterKeys,
   type FilterValues,
@@ -26,7 +25,6 @@ const keys = new Set([
   "direction",
   "page",
 ]);
-const batteryKeys = new Set(batteryStorefrontFields.map(([key]) => key));
 function read(defaults: FilterValues = {}): FilterValues {
   const values = Object.fromEntries(
     [...new URLSearchParams(location.search)].filter(
@@ -65,9 +63,9 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
     for (const key of [...url.searchParams.keys()]) {
       if (
         (key === "kind" && routeKind) ||
-        ((values.kind === "battery" || batteryKeys.has(key)) &&
-          keys.has(key) &&
-          !Object.hasOwn(values, key))
+        (keys.has(key) &&
+          !Object.hasOwn(values, key) &&
+          !(values.diameter && (key === "radius" || key === "rim_diameter")))
       )
         url.searchParams.delete(key);
     }
@@ -109,21 +107,14 @@ export function useCatalogNavigation(defaults: FilterValues = {}, live = true) {
   }, [values, live, request.page]);
   function navigate(next: FilterValues, page = 1) {
     const cleaned = cleanStorefrontFilters(next);
-    const battery = cleaned.kind === "battery";
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(cleaned))
-      if (
-        key !== "page" &&
-        !(battery && key === "kind") &&
-        value &&
-        !(key === "in_stock" && value === "true")
-      )
+      if (key !== "page" && value && !(key === "in_stock" && value === "true"))
         params.set(key, value);
     if (page > 1) params.set("page", String(page));
     const query = params.toString();
-    const path = battery ? categoryPath(cleaned.kind) : "/";
-    history.pushState(null, "", `${path}${query ? `?${query}` : ""}#catalog`);
-    setValues(read(routeFilters(path)));
+    history.pushState(null, "", `/${query ? `?${query}` : ""}#catalog`);
+    setValues(read());
   }
   return { values, navigate, ...request };
 }

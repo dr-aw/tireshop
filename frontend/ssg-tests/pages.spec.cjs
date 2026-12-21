@@ -7,7 +7,7 @@ test("catalog snippets describe the shop and leave full descriptions to product 
   const page = await context.newPage();
   const descriptions = new Set();
   for (const [path, heading] of [
-    ["/", "Новые и б/у грузовые шины и диски, аккумуляторы в Иркутске"],
+    ["/", "Грузовые шины, диски и аккумуляторы в Иркутске"],
     ["/catalog/tires/", "Новые и б/у грузовые шины в Иркутске"],
     ["/catalog/wheels/", "Новые и б/у грузовые диски в Иркутске"],
     ["/catalog/batteries/", "Автомобильные аккумуляторы в Иркутске"],
