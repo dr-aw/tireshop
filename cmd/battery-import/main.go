@@ -74,13 +74,18 @@ func product(row catalogsource.Row) (catalogsource.Product, error) {
 		return p, errors.New("invalid or placeholder price")
 	}
 	d := catalogdata.Details{
-		SKU: sku, Kind: catalogdata.KindBattery, UnitsPerSale: 1, Brand: brand, Model: model, Condition: fields[9],
-		BatteryType: fields[3], Polarity: fields[4], CapacityAh: &capacity, StartingCurrentA: &current, CaseSize: fields[7], Country: fields[8],
+		SKU: sku, Kind: catalogdata.KindBattery, UnitsPerSale: 1,
+		Brand: brand, Model: model, Condition: fields[9],
+		BatteryType: fields[3], Polarity: fields[4], CaseSize: fields[7], Country: fields[8],
+		CapacityAh: &capacity, StartingCurrentA: &current,
 	}
 	if err := d.Validate(); err != nil {
 		return p, err
 	}
-	return catalogsource.Product{ID: catalogsource.ProductID(sku), Name: "Аккумулятор " + brand + " " + model, Price: price, Stock: 1, Available: true, Details: d, Row: row}, nil
+	return catalogsource.Product{
+		ID: catalogsource.ProductID(sku), Name: "Аккумулятор " + brand + " " + model,
+		Price: price, Stock: 1, Available: true, Details: d, Row: row,
+	}, nil
 }
 
 func prepare(book catalogsource.Workbook, photos []photo) (catalogsource.Batch, []catalogsource.Media, error) {
@@ -102,15 +107,17 @@ func prepare(book catalogsource.Workbook, photos []photo) (catalogsource.Batch, 
 		}
 		p.SourceFile, p.Sheet = book.Source, sheet.Name
 		sku := p.Details.SKU
-		if sku != fmt.Sprintf("AKB-%04d", len(batch.Products)+1) || len(photos) < 2 {
-			return batch, nil, fmt.Errorf("unexpected SKU or missing photos at row %d", row.Number)
+		if sku != fmt.Sprintf("AKB-%04d", len(batch.Products)+1) || len(photos) < 2 || photos[0].Hash == photos[1].Hash {
+			return batch, nil, fmt.Errorf("unexpected SKU or invalid photo pair at row %d", row.Number)
 		}
 		for _, f := range photos[:2] {
-			if f.SKU != sku || filepath.Dir(f.Path) != row.Cells[1].Value || photos[0].Hash == photos[1].Hash {
+			if f.SKU != sku || filepath.Dir(f.Path) != row.Cells[1].Value {
 				return batch, nil, fmt.Errorf("invalid gallery for %s", sku)
 			}
-			media = append(media, catalogsource.Media{ProductID: p.ID, SourcePath: f.Path, SHA256: f.Hash, Width: f.Width, Height: f.Height,
-				WebPPath: "/media/v4/" + sku + "/" + f.Hash + "/full.webp"})
+			media = append(media, catalogsource.Media{
+				ProductID: p.ID, SourcePath: f.Path, SHA256: f.Hash, Width: f.Width, Height: f.Height,
+				WebPPath: "/media/v4/" + sku + "/" + f.Hash + "/full.webp",
+			})
 		}
 		photos = photos[2:]
 		batch.Products = append(batch.Products, p)
@@ -157,7 +164,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	// Publish sends several statements per item over the operator's connection.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
