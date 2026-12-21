@@ -120,6 +120,8 @@ jobs:
           mise run security:go
           mise run backend:lint
           mise run db:lint
+      - name: Test networkless backup containers on synthetic data
+        run: bash deploy/backup/test-docker.sh
 
   frontend:
     needs: repository
@@ -232,6 +234,9 @@ jobs:
           mise exec -- bash .github/scripts/test-migrator-demo.sh
           mise exec -- bash .github/scripts/test-migrator-production.sh
           mise run test:migrator
+      - name: Restore an encrypted backup of synthetic orders
+        if: matrix.suite == 'integration'
+        run: mise run test:backup
       - name: PostgreSQL migrations and API tests
         if: matrix.suite == 'integration'
         run: mise run test:integration

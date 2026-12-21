@@ -1,4 +1,5 @@
 [tools]
+age = "1.4.0"
 go = "1.27.5"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 bun = "1.4"
@@ -53,7 +54,7 @@ fi
 
 [tasks."scripts:lint"]
 description = "Check shell syntax, including CI and container setup"
-run = "for script in scripts/*.sh deploy/migrator/*.sh deploy/migrator/tests/*.sh .github/scripts/*.sh .devcontainer/*.sh; do bash -n \"$script\" || exit; done"
+run = "for script in scripts/*.sh deploy/backup/*.sh deploy/migrator/*.sh deploy/migrator/tests/*.sh .github/scripts/*.sh .devcontainer/*.sh; do bash -n \"$script\" || exit; done"
 
 [tasks."db:lint"]
 description = "Validate service migration histories and release targets"
@@ -216,3 +217,13 @@ for test in .github/scripts/test-*.sh deploy/terraform/tests/*.sh deploy/monitor
   bash "$test"
 done
 '''
+
+[tasks."test:backup"]
+description = "Verify encrypted backups on disposable PostgreSQL databases with PostgreSQL 18 clients"
+run = """
+set -e
+export MISE_ENV=backup
+mise install --locked postgres age
+mise exec -- bash scripts/test-db.sh backup
+mise exec -- bash deploy/backup/test-host.sh
+"""

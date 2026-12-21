@@ -59,6 +59,7 @@
 - `mise run gitops:test` проверяет выпуск локально. `mise run gitops:audit` читает публичные правила GitHub.
 - Все режимы Deploy Cloud Run читают [настройки из Git](deploy/environments/cloud-run.json).
   После [переноса](docs/guides/gitops.md#2-перенести-настройки-cloud-run) проверьте `drift` на `main`.
+- [Резервную копию PostgreSQL](docs/guides/backups.md) создаёт владелец на Mac. CI проверяет восстановление на синтетических данных.
 - **Deploy Cloud Run → readiness** проверяет публичную защиту, настройки Git и подтверждение владельца `AIVEN_RECOVERY_TESTED=true`.
 - **drift** проверяет план без применения. `CLOUD_RUN_DRIFT_ENABLED=true` включает проверку раз в шесть часов. С GitOps она включена автоматически. Расписание не запускает Job и не применяет план.
 - `MONITORING_DRIFT_ENABLED=true` включает ежедневный план мониторинга. Витрина ежечасно сверяет ETag и размеры объектов при включённой публикации.
