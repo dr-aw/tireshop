@@ -847,7 +847,10 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                       ) : value ? (
                         <DiameterIcon wheel={value === "wheel"} />
                       ) : (
-                        <LayoutGrid size={17} aria-hidden="true" />
+                        <LayoutGrid
+                          className="category-grid"
+                          aria-hidden="true"
+                        />
                       )}
                       <span>{label}</span>
                     </a>

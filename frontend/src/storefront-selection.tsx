@@ -47,7 +47,9 @@ export function BatteryIcon() {
       strokeLinejoin="round"
     >
       <rect x="5" y="14" width="38" height="26" rx="4" />
-      <path d="M11 14V8h8v6m10 0V8h8v6M12 27h10m-5-5v10m10-5h9" />
+      <path d="M11 14V8h8v6m10 0V8h8v6" />
+      <path className="battery-plus" d="M12 27h10m-5-5v10" />
+      <path className="battery-minus" d="M27 27h9" />
     </svg>
   );
 }
