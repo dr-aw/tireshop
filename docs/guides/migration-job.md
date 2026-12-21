@@ -65,12 +65,49 @@ Pending, затем два успешных прохода и номера ве�
 выполняет владелец на доверенном хосте. Не передавайте Docker socket,
 учётные данные Google или пароль Aiven в контейнер агента.
 
-Из корня основной рабочей копии **на хосте** задайте путь к архиву. Для
-обычной копии после слияния используйте `build/migrator-linux-amd64.tar.gz`.
+### Проверить Buildx на хосте
+
+Для `COPY --chmod` нужен BuildKit. Проверьте плагин командой
+`docker buildx version`. Если она выводит версию, переходите к проверке
+платформ. В Docker Desktop плагин входит в поставку.
+
+На macOS с Lighter команда `docker context ls` показывает, с каким
+Docker Engine работает клиент. Сам плагин запускается на Mac. Если Docker
+не знает команду `buildx`, установите [Buildx через Homebrew](https://formulae.brew.sh/formula/docker-buildx).
+Если клиент всё ещё не видит плагин, создайте ссылку в
+[каталоге плагинов Docker CLI](https://github.com/docker/buildx#manual-download).
 
 ```bash
+brew install docker-buildx
+if ! docker buildx version >/dev/null 2>&1; then
+  plugins="${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins"
+  mkdir -p "$plugins"
+  ln -s "$(brew --prefix docker-buildx)/bin/docker-buildx" "$plugins/docker-buildx"
+fi
 docker buildx version
+```
+
+Если ссылка уже существует, проверьте её через `ls -l "$plugins/docker-buildx"`
+перед заменой. Переключать контекст и перезапускать Lighter для установки
+плагина не требуется.
+
+Проверьте, что в Platforms есть `linux/amd64`, и запустите команду
+в базовом образе мигратора. Ожидаемый ответ — `amd64`.
+
+```bash
 docker buildx inspect --bootstrap
+docker run --rm --platform linux/amd64 debian:bookworm-slim dpkg --print-architecture
+```
+
+При ошибке запуска amd64 в Lighter проверьте Rosetta через `lighter doctor`.
+[Запуск x86-64 в Lighter](https://github.com/fieldwork-ai/lighter/blob/v0.13.11/docs/x86-64.md).
+
+### Собрать и проверить мигратор
+
+Откройте Bash командой `bash` в корне основной рабочей копии **на хосте**.
+Для обычной копии после слияния используйте `build/migrator-linux-amd64.tar.gz`.
+
+```bash
 set -euo pipefail
 archive=.tmp/gitops/build/migrator-linux-amd64.tar.gz
 bundle=$(tar -xOzf "$archive" ./bundle)
@@ -85,10 +122,7 @@ docker run --rm --platform linux/amd64 --network none --entrypoint /bin/bash "mi
   done'
 ```
 
-Для `COPY --chmod` нужен BuildKit. Если Docker не распознаёт `buildx`,
-установите плагин Buildx для Docker CLI на хосте. В Docker Desktop он
-входит в поставку. В выводе `inspect` проверьте наличие `linux/amd64`
-в Platforms. Флаг `--load` загружает результат в локальное хранилище
+Флаг `--load` загружает результат в локальное хранилище
 образов для следующего `docker run`. [Справка Buildx](https://docs.docker.com/reference/cli/docker/buildx/build/).
 
 Здесь `-` передаёт Docker [архив через стандартный ввод](https://docs.docker.com/build/building/context/).
