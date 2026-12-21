@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   ArrowUpDown,
+  Battery,
   CalendarDays,
   CircleDashed,
   CircleDot,
@@ -8,11 +9,13 @@ import {
   Disc3,
   Factory,
   Gauge,
+  Globe,
   Layers,
   Ruler,
   ScanBarcode,
   Tag,
   Weight,
+  Zap,
   BadgeCheck,
   MoveHorizontal,
   type LucideIcon,
@@ -22,6 +25,7 @@ const MaterialEditor = lazy(async () => ({
   default: (await import("./material-editor")).MaterialEditor,
 }));
 import { MaterialHTML } from "./material-html";
+import { catalogKinds } from "./catalog-kinds";
 import { useAdjacentPreload } from "./photo-preload";
 import { mediaURL } from "./media-url";
 import { thumbnailURL } from "./basket-photo";
@@ -50,17 +54,23 @@ export type CatalogDetails = {
   pcd: string;
   wheel_type: string;
   center_bore: number | null;
+  capacity_ah: number | null;
+  starting_current_a: number | null;
+  polarity: string;
+  case_size: string;
+  battery_type: string;
+  country: string;
   units_per_sale: number;
   review_notes: string;
 };
-export function emptyDetails(): CatalogDetails {
+export function emptyDetails(kind = "tyre"): CatalogDetails {
   return {
     tyre_width: null,
     tyre_width_unit: "",
     aspect_ratio: null,
     rim_diameter: null,
     sku: "",
-    kind: "tyre",
+    kind,
     description: "",
     brand: "",
     model: "",
@@ -71,13 +81,19 @@ export function emptyDetails(): CatalogDetails {
     load_index: "",
     speed_index: "",
     location: "",
-    condition: "",
+    condition: kind === "battery" ? "Новый" : "",
     diameter: null,
     width: null,
     wheel_offset: null,
     pcd: "",
     wheel_type: "",
     center_bore: null,
+    capacity_ah: null,
+    starting_current_a: null,
+    polarity: "",
+    case_size: "",
+    battery_type: "",
+    country: "",
     units_per_sale: 1,
     review_notes: "",
   };
@@ -104,29 +120,59 @@ export const detailLabels: [keyof CatalogDetails, string, boolean?][] = [
   ["pcd", "Сверловка PCD"],
   ["wheel_type", "Тип диска"],
   ["center_bore", "Диаметр ЦО, мм", true],
+  ["capacity_ah", "Ёмкость, А·ч", true],
+  ["starting_current_a", "Пусковой ток, А", true],
+  ["polarity", "Полярность"],
+  ["case_size", "Типоразмер"],
+  ["battery_type", "Тип АКБ"],
+  ["country", "Страна производства"],
   ["location", "Место хранения"],
 ];
-const tyreKeys = [
-  "season",
-  "tread_percent",
-  "load_index",
-  "speed_index",
-  "tyre_width",
-  "tyre_width_unit",
-  "aspect_ratio",
-  "rim_diameter",
-];
-const wheelKeys = [
-  "diameter",
-  "width",
-  "wheel_offset",
-  "pcd",
-  "wheel_type",
-  "center_bore",
-];
+const categoryDetailKeys = {
+  tyre: [
+    "size",
+    "season",
+    "tread_percent",
+    "load_index",
+    "speed_index",
+    "tyre_width",
+    "tyre_width_unit",
+    "aspect_ratio",
+    "rim_diameter",
+  ],
+  wheel: [
+    "size",
+    "diameter",
+    "width",
+    "wheel_offset",
+    "pcd",
+    "wheel_type",
+    "center_bore",
+  ],
+  battery: [
+    "capacity_ah",
+    "starting_current_a",
+    "polarity",
+    "case_size",
+    "battery_type",
+    "country",
+  ],
+} satisfies Record<
+  (typeof catalogKinds)[number]["kind"],
+  (keyof CatalogDetails)[]
+>;
+const subtypeKeys = new Set<keyof CatalogDetails>(
+  Object.values(categoryDetailKeys).flat(),
+);
+export function detailApplies(kind: string, key: keyof CatalogDetails) {
+  const category = catalogKinds.find((entry) => entry.kind === kind)?.kind;
+  const keys: readonly (keyof CatalogDetails)[] =
+    categoryDetailKeys[category ?? "tyre"];
+  return !subtypeKeys.has(key) || keys.includes(key);
+}
 export function labelsFor(kind: string) {
   return detailLabels
-    .filter(([key]) => !(kind === "wheel" ? tyreKeys : wheelKeys).includes(key))
+    .filter(([key]) => detailApplies(kind, key))
     .map(([key, label, numeric]): [keyof CatalogDetails, string, boolean?] => [
       key,
       key === "size"
@@ -138,6 +184,7 @@ export function labelsFor(kind: string) {
     ]);
 }
 export function detailValue(d: CatalogDetails, key: keyof CatalogDetails) {
+  if (!detailApplies(d.kind, key)) return null;
   if (key === "tyre_width" && d.tyre_width != null)
     return (
       String(d.tyre_width) +
@@ -152,11 +199,16 @@ export function detailValue(d: CatalogDetails, key: keyof CatalogDetails) {
 export function changeProductKind(
   value: CatalogDetails,
   kind: string,
+  existing = false,
 ): CatalogDetails {
-  const next = { ...value, kind, size: "" };
-  const defaults = emptyDetails();
-  for (const key of [...tyreKeys, ...wheelKeys] as (keyof CatalogDetails)[])
-    Object.assign(next, { [key]: defaults[key] });
+  const next = { ...value, kind };
+  const defaults = emptyDetails(kind);
+  for (const key of subtypeKeys) Object.assign(next, { [key]: defaults[key] });
+  if (kind === "battery") {
+    next.units_per_sale = defaults.units_per_sale;
+    if (!existing && !next.condition?.trim())
+      next.condition = defaults.condition;
+  }
   return next;
 }
 export function ProductPhotos({
@@ -385,9 +437,13 @@ export function similarProducts(details?: CatalogDetails) {
       params.set(details.rim_diameter ? "tyre_size" : "size", details.size);
     if (details.rim_diameter)
       params.set("diameter", String(details.rim_diameter));
-  } else {
+  } else if (details.kind === "wheel") {
     if (details.diameter) params.set("diameter", String(details.diameter));
     if (details.width) params.set("width", String(details.width));
+  } else if (details.kind === "battery") {
+    if (details.capacity_ah)
+      params.set("capacity_ah", String(details.capacity_ah));
+    if (details.polarity) params.set("polarity", details.polarity);
   }
   return "/?" + params;
 }
@@ -396,9 +452,14 @@ export function publicDetailValue(
   details: CatalogDetails,
   key: keyof CatalogDetails,
 ) {
-  if (key === "size" && details.kind === "tyre")
-    return <a href={similarProducts(details)}>{details.size}</a>;
-  return detailValue(details, key);
+  const value = detailValue(details, key);
+  if (
+    (details.kind === "tyre" && key === "size") ||
+    (details.kind === "battery" &&
+      (key === "capacity_ah" || key === "polarity"))
+  )
+    return <a href={similarProducts(details)}>{value}</a>;
+  return value;
 }
 
 const specIcons: Partial<Record<keyof CatalogDetails, LucideIcon>> = {
@@ -421,6 +482,12 @@ const specIcons: Partial<Record<keyof CatalogDetails, LucideIcon>> = {
   pcd: CircleDashed,
   wheel_type: Disc3,
   center_bore: CircleDot,
+  capacity_ah: Battery,
+  starting_current_a: Zap,
+  polarity: ArrowLeftRight,
+  case_size: Ruler,
+  battery_type: Layers,
+  country: Globe,
 };
 export function publicSpecifications(details: CatalogDetails) {
   return labelsFor(details.kind).filter(
@@ -450,9 +517,11 @@ export function ProductHighlights({
 }) {
   if (!d) return null;
   const fields: (keyof CatalogDetails)[] =
-    d.kind === "wheel"
-      ? ["pcd", "wheel_offset", "wheel_type", "production_year"]
-      : ["season", "tread_percent", "production_year", "load_index"];
+    d.kind === "battery"
+      ? ["capacity_ah", "polarity", "starting_current_a", "case_size"]
+      : d.kind === "wheel"
+        ? ["pcd", "wheel_offset", "wheel_type", "production_year"]
+        : ["season", "tread_percent", "production_year", "load_index"];
   const entries = fields
     .filter((key) => String(d[key] ?? "").trim())
     .slice(0, 2);
@@ -470,6 +539,8 @@ export function ProductHighlights({
               {prefix}
               {d[key]}
               {key === "tread_percent" && "%"}
+              {key === "capacity_ah" && " А·ч"}
+              {key === "starting_current_a" && " А"}
             </SpecLabel>
           </span>
         );
@@ -511,6 +582,15 @@ export function ProductSpecifications({
     </details>
   );
 }
+const batteryNumber = { min: 1, max: 10000, step: 1 };
+const numberConstraints: Partial<
+  Record<keyof CatalogDetails, { min: number; max: number; step?: number }>
+> = {
+  tread_percent: { min: 0, max: 100 },
+  diameter: { min: 11, max: 25 },
+  capacity_ah: batteryNumber,
+  starting_current_a: batteryNumber,
+};
 export function DetailsEditor({
   readOnly = false,
   value,
@@ -522,6 +602,8 @@ export function DetailsEditor({
   onChange: (d: CatalogDetails) => void;
   existing: boolean;
 }) {
+  const battery = value.kind === "battery";
+  const isBundle = existing && value.units_per_sale > 1;
   return (
     <details open className="admin-characteristics">
       <summary>
@@ -533,12 +615,27 @@ export function DetailsEditor({
         Категория
         <select
           aria-label="Категория"
+          aria-describedby={isBundle ? "battery-category-help" : undefined}
           value={value.kind}
-          onChange={(e) => onChange(changeProductKind(value, e.target.value))}
+          onChange={(e) =>
+            onChange(changeProductKind(value, e.target.value, existing))
+          }
         >
-          <option value="tyre">Шина</option>
-          <option value="wheel">Диск</option>
+          {catalogKinds.map(({ kind, singular }) => (
+            <option
+              key={kind}
+              value={kind}
+              disabled={kind === "battery" && isBundle}
+            >
+              {singular}
+            </option>
+          ))}
         </select>
+        {isBundle && (
+          <small id="battery-category-help" className="fineprint">
+            Категория «АКБ» доступна для товаров с поштучной продажей.
+          </small>
+        )}
       </label>
       <div className="admin-fields">
         {labelsFor(value.kind)
@@ -549,43 +646,44 @@ export function DetailsEditor({
           .map(([key, label, numeric]) => (
             <label key={key} className={`admin-field-${key}`}>
               {label}
-              <input
-                aria-label={label}
-                aria-describedby={
-                  key === "size" && value.kind === "tyre"
-                    ? "tyre-size-help"
-                    : undefined
-                }
-                type={numeric ? "number" : "text"}
-                min={
-                  key === "tread_percent"
-                    ? 0
-                    : key === "diameter"
-                      ? 11
+              {key === "polarity" ? (
+                <select
+                  aria-label={label}
+                  value={value.polarity ?? ""}
+                  onChange={(e) =>
+                    onChange({ ...value, polarity: e.target.value })
+                  }
+                >
+                  <option value="">Не указана</option>
+                  <option>Прямая</option>
+                  <option>Обратная</option>
+                </select>
+              ) : (
+                <input
+                  aria-label={label}
+                  aria-describedby={
+                    key === "size" && value.kind === "tyre"
+                      ? "tyre-size-help"
                       : undefined
-                }
-                max={
-                  key === "tread_percent"
-                    ? 100
-                    : key === "diameter"
-                      ? 25
-                      : undefined
-                }
-                step="any"
-                value={value[key] ?? ""}
-                onChange={(e) =>
-                  onChange({
-                    ...value,
-                    [key]: numeric
-                      ? e.target.value === ""
-                        ? null
-                        : key === "tread_percent"
-                          ? Math.max(0, Math.min(100, e.target.valueAsNumber))
-                          : e.target.valueAsNumber
-                      : e.target.value,
-                  })
-                }
-              />
+                  }
+                  type={numeric ? "number" : "text"}
+                  step="any"
+                  {...numberConstraints[key]}
+                  value={value[key] ?? ""}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      [key]: numeric
+                        ? e.target.value === ""
+                          ? null
+                          : key === "tread_percent"
+                            ? Math.max(0, Math.min(100, e.target.valueAsNumber))
+                            : e.target.valueAsNumber
+                        : e.target.value,
+                    })
+                  }
+                />
+              )}
               {key === "size" && value.kind === "tyre" && (
                 <small id="tyre-size-help" className="fineprint">
                   Укажите полный размер, например 205/85R16. Посадочный диаметр
@@ -610,7 +708,7 @@ export function DetailsEditor({
           max={100}
           step={1}
           value={value.units_per_sale}
-          disabled={existing}
+          disabled={existing || battery}
           onChange={(e) =>
             onChange({ ...value, units_per_sale: e.target.valueAsNumber })
           }
@@ -621,7 +719,7 @@ export function DetailsEditor({
       ) : (
         <Suspense fallback={<p>Загрузка редактора…</p>}>
           <MaterialEditor
-            value={value.description}
+            value={value.description ?? ""}
             onChange={(description) => onChange({ ...value, description })}
           />
         </Suspense>
@@ -629,7 +727,7 @@ export function DetailsEditor({
       <label>
         Замечания для проверки
         <textarea
-          value={value.review_notes}
+          value={value.review_notes ?? ""}
           onChange={(e) => onChange({ ...value, review_notes: e.target.value })}
         />
       </label>

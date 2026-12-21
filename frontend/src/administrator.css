@@ -833,7 +833,10 @@
 .administrator .admin-field-production_year {
   max-width: 140px;
 }
-.administrator .admin-field-condition {
+.administrator .admin-field-condition,
+.administrator .admin-field-capacity_ah,
+.administrator .admin-field-starting_current_a,
+.administrator .admin-field-polarity {
   max-width: 220px;
 }
 @media (max-width: 700px) {

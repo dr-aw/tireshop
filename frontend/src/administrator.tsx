@@ -51,6 +51,7 @@ import {
   unitLabel,
   type CatalogDetails,
 } from "./catalog-details";
+import { catalogKinds } from "./catalog-kinds";
 
 import { AdminPhotoUpload } from "./admin-photo-upload";
 import { AdminPhotos, type AdminPhoto } from "./admin-photos";
@@ -792,7 +793,7 @@ export function Administrator() {
                         stock: 0,
                         available: true,
                         version: 0,
-                        details: emptyDetails(),
+                        details: emptyDetails(kind || undefined),
                       })
                     }
                   >
@@ -810,33 +811,31 @@ export function Administrator() {
                     className="admin-categories"
                     aria-label="Категория каталога"
                   >
-                    {[
-                      ["", "Все товары"],
-                      ["tyre", "Шины"],
-                      ["wheel", "Диски"],
-                    ].map(([value, label]) => (
-                      <button
-                        key={value}
-                        aria-pressed={kind === value}
-                        disabled={busy}
-                        onClick={() =>
-                          void run(async () => {
-                            const next = changeKind(productFilters, value);
-                            await load(
-                              "products",
-                              0,
-                              value,
-                              settingsFor(value),
-                              next,
-                            );
-                            setProductFilters(next);
-                            setKind(value);
-                          })
-                        }
-                      >
-                        {label}
-                      </button>
-                    ))}
+                    {[{ kind: "", label: "Все товары" }, ...catalogKinds].map(
+                      ({ kind: value, label }) => (
+                        <button
+                          key={value}
+                          aria-pressed={kind === value}
+                          disabled={busy}
+                          onClick={() =>
+                            void run(async () => {
+                              const next = changeKind(productFilters, value);
+                              await load(
+                                "products",
+                                0,
+                                value,
+                                settingsFor(value),
+                                next,
+                              );
+                              setProductFilters(next);
+                              setKind(value);
+                            })
+                          }
+                        >
+                          {label}
+                        </button>
+                      ),
+                    )}
                   </div>
 
                   <AdminQuickFilters
