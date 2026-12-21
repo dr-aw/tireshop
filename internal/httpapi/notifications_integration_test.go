@@ -3,14 +3,14 @@
 package httpapi
 
 import (
-	"crypto/sha256"
 	"encoding/json/v2"
-	"fmt"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"tireshop/internal/requests/postgres"
 	"tireshop/internal/requestsapi"
 )
 
@@ -20,8 +20,6 @@ func TestStaffNotifications(t *testing.T) {
 	const origin = "http://localhost:5173"
 	const inbox = "/api/admin/notifications/inbox"
 	const release = "/internal/notifications/release"
-	token := strings.Repeat("a", 64)
-	t.Setenv("RELEASE_TOKEN_SHA256", fmt.Sprintf("%x", sha256.Sum256([]byte(token))))
 	api := requestsapi.Requests(pool, []string{origin})
 	call := func(cookie *http.Cookie, path, body, auth string, status int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -112,11 +110,19 @@ func TestStaffNotifications(t *testing.T) {
 	payload := `{"version":"1.2.0","revision":"` + strings.Repeat("b", 40) + `"}`
 	call(admin, release, payload, "", 403)
 	call(nil, release, payload, strings.Repeat("c", 64), 403)
-	call(nil, release, strings.Replace(payload, "1.2", "01.2", 1), token, 400)
-	call(nil, release, payload, token, 200)
+	store := postgres.New(pool)
+	publish := func() {
+		t.Helper()
+		if err := store.NotifyRelease(t.Context(), "1.2.0", strings.Repeat("b", 40)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish()
 	later := login("notice-later", "operator")
-	call(nil, release, payload, token, 200)
-	call(nil, release, strings.ReplaceAll(payload, "bbbb", "cccc"), token, 409)
+	publish()
+	if err := store.NotifyRelease(t.Context(), "1.2.0", strings.Repeat("c", 40)); !errors.Is(err, postgres.ErrReleaseConflict) {
+		t.Fatal("conflicting release revision accepted")
+	}
 	for _, cookie := range []*http.Cookie{admin, operator, viewer} {
 		if !unread(cookie) || strings.Count(list(cookie), `"subject":"1.2.0"`) != 1 {
 			t.Fatal("wrong release fanout")

@@ -4,9 +4,7 @@ def name: type=="string" and test("^[a-zA-Z0-9_-]{1,255}$");
 def version: type=="string" and test("^[1-9][0-9]*$");
 def url: type=="string" and test("^https://[a-z0-9.-]+[.]run[.]app$");
 def runtime:
-  ((has("release_token_sha256")|not) or
-    (.release_token_sha256 | .=="" or (type=="string" and test("^[a-f0-9]{64}$")))) and
-  (del(.release_token_sha256) | keys == ["catalog_service_url","enable_public_media","exchange_secret_versions",
+  (keys == ["catalog_service_url","enable_public_media","exchange_secret_versions",
     "photo_uploads","public_without_invoker_iam","requests_service_url",
     "secret_versions","storefront_dispatch_secret"]) and
   (.catalog_service_url|url) and (.requests_service_url|url) and

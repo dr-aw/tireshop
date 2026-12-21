@@ -24,7 +24,7 @@ bash config.sh export < "$work/plan" > "$config"
 file=$(GITOPS_RELEASE=true bash config.sh path "$work")
 jq -e 'has("images")==false and has("synthetic")==false and .secret_versions.requests=="2"' "$file" >/dev/null
 for edit in '.password="secret"' '.photo_uploads={"access_key":"fixture"}' '.secret_versions.extra="1"' \
-  '.release_token_sha256="invalid"' '.release_token_sha256=false' '.catalog_service_url="http://example.invalid"' '.exchange_secret_versions.token="latest"'; do
+  '.catalog_service_url="http://example.invalid"' '.exchange_secret_versions.token="latest"'; do
   jq ".runtime |= ($edit)" "$config" > "$work/bad"
   if jq -e --arg mode render -f config.jq "$work/bad" >/dev/null 2>&1; then exit 1; fi
 done

@@ -2,9 +2,6 @@ package requestsapi
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"os"
@@ -12,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/jackc/pgx/v5"
 
 	"tireshop/internal/httpcommon"
@@ -21,12 +19,24 @@ import (
 var releaseVersion = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 var releaseRevision = regexp.MustCompile(`^[a-f0-9]{40}$`)
 
+const actionsIssuer = "https://token.actions.githubusercontent.com"
+
 func releaseHandler(store *postgres.Store) http.HandlerFunc {
-	digest, err := hex.DecodeString(os.Getenv("RELEASE_TOKEN_SHA256"))
+	if os.Getenv("APP_ENV") != "production" {
+		return func(w http.ResponseWriter, _ *http.Request) { httpcommon.Forbidden(w) }
+	}
+	// Fetch GitHub keys lazily and reuse them across requests and key rotations.
+	ctx := oidc.ClientContext(context.Background(), &http.Client{Timeout: 4 * time.Second})
+	keys := oidc.NewRemoteKeySet(ctx, actionsIssuer+"/.well-known/jwks")
+	return verifiedRelease(keys, store.NotifyRelease)
+}
+
+func verifiedRelease(keys oidc.KeySet, notify func(context.Context, string, string) error) http.HandlerFunc {
+	// Limit signature checks independently of checkout traffic, even across peers.
+	budget := limiter{clients: make(map[string]bucket)}
 	return func(w http.ResponseWriter, r *http.Request) {
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		sum := sha256.Sum256([]byte(token))
-		if err != nil || !ok || len(token) != 64 || subtle.ConstantTimeCompare(digest, sum[:]) != 1 {
+		raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || len(raw) > 16384 || strings.Count(raw, ".") != 2 {
 			httpcommon.Forbidden(w)
 			return
 		}
@@ -34,7 +44,7 @@ func releaseHandler(store *postgres.Store) http.HandlerFunc {
 			Version  string `json:"version"`
 			Revision string `json:"revision"`
 		}
-		if !httpcommon.AdminBody(w, r, &event) {
+		if !httpcommon.AdminJSONBody(w, r, &event, 1024) {
 			return
 		}
 		if len(event.Version) > 64 || !releaseVersion.MatchString(event.Version) || !releaseRevision.MatchString(event.Revision) {
@@ -43,7 +53,15 @@ func releaseHandler(store *postgres.Store) http.HandlerFunc {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		if err := store.NotifyRelease(ctx, event.Version, event.Revision); errors.Is(err, postgres.ErrReleaseConflict) {
+		if !budget.allow("release") {
+			httpcommon.Fail(w, 429, "rate_limited", "Повторите позже")
+			return
+		}
+		if !validPublication(ctx, keys, raw, event.Version, event.Revision) {
+			httpcommon.Forbidden(w)
+			return
+		}
+		if err := notify(ctx, event.Version, event.Revision); errors.Is(err, postgres.ErrReleaseConflict) {
 			httpcommon.Fail(w, 409, "release_conflict", "У этой версии уже есть другая ревизия")
 		} else if err != nil {
 			accountUnavailable(w)
@@ -51,6 +69,33 @@ func releaseHandler(store *postgres.Store) http.HandlerFunc {
 			httpcommon.WriteJSON(w, 200, map[string]bool{"ok": true})
 		}
 	}
+}
+
+// Bind the version to the signed audience and the commit to the workflow's SHA.
+func validPublication(ctx context.Context, keys oidc.KeySet, raw, version, revision string) bool {
+	verifier := oidc.NewVerifier(actionsIssuer, keys, &oidc.Config{
+		ClientID:             "urn:tireshop:release:" + version,
+		SupportedSigningAlgs: []string{oidc.RS256},
+	})
+	token, err := verifier.Verify(ctx, raw)
+	if err != nil {
+		return false
+	}
+	var c struct {
+		RepositoryID string `json:"repository_id"`
+		OwnerID      string `json:"repository_owner_id"`
+		Ref          string `json:"ref"`
+		Environment  string `json:"environment"`
+		Workflow     string `json:"workflow_ref"`
+		WorkflowSHA  string `json:"workflow_sha"`
+		SHA          string `json:"sha"`
+		Event        string `json:"event_name"`
+	}
+	return token.Claims(&c) == nil && c.RepositoryID == "1425488627" && c.OwnerID == "170372128" &&
+		c.Workflow == "dr-aw/tireshop/.github/workflows/yandex-static.yml@refs/heads/main" &&
+		c.Ref == "refs/heads/main" && c.Environment == "storefront" &&
+		c.WorkflowSHA == revision && c.SHA == revision &&
+		(c.Event == "workflow_run" || c.Event == "workflow_dispatch" || c.Event == "schedule")
 }
 
 type notice struct {

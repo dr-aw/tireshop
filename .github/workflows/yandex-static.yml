@@ -26,6 +26,8 @@ concurrency:
 
 jobs:
   publish:
+    outputs:
+      notify: ${{ steps.notices.outputs.enabled }}
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' || vars.YANDEX_STATIC_DEPLOY_ENABLED == 'true') &&
@@ -51,13 +53,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/gitops-release.sh storefront
       - name: Identify checked out revision
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           echo "STOREFRONT_CODE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           set -o pipefail
           printf 'tireshop v%s\n' "$(cat VERSION)" >> "$GITHUB_STEP_SUMMARY"
-          inputs=$(git ls-tree -z HEAD -- frontend VERSION CHANGELOG.md scripts/release-notes.sh mise.toml mise.lock .mise/locks/npm-vite \
+          dates=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" |
+            jq -c 'map(select(.draft == false and .prerelease == false and .published_at != null)
+              | {key:.tag_name, value:.published_at}) | from_entries')
+          echo "STOREFRONT_RELEASE_DATES=$dates" >> "$GITHUB_ENV"
+          inputs=$({ printf '%s\n' "$dates"; git ls-tree -z HEAD -- frontend VERSION CHANGELOG.md scripts/release-notes.sh mise.toml mise.lock .mise/locks/npm-vite \
             .devcontainer/Dockerfile .github/scripts/setup-ci.sh .github/actions/install-frontend \
-            .github/workflows/yandex-static.yml scripts/storefront-{objects,preflight,upload}.sh | sha256sum)
+            .github/workflows/yandex-static.yml scripts/storefront-{objects,preflight,upload}.sh; } | sha256sum)
           echo "STOREFRONT_INPUTS=${inputs%% *}" >> "$GITHUB_ENV"
       - name: Check published version
         id: check
@@ -123,29 +131,10 @@ jobs:
           AWS_DEFAULT_REGION: ru-central1
           AWS_ENDPOINT_URL: https://storage.yandexcloud.net
         run: bash scripts/storefront-upload.sh
-      - name: Check staff notification settings
+      - name: Enable release notification after publication
         id: notices
-        if: vars.GITOPS_ENABLED == 'true'
-        env:
-          RELEASE_NOTIFICATIONS_ENABLED: ${{ vars.RELEASE_NOTIFICATIONS_ENABLED || 'true' }}
-        run: bash .github/scripts/notify-release.sh check
-      - name: Confirm the published release for staff notifications
-        if: steps.notices.outputs.enabled == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUCKET: ${{ vars.YANDEX_STATIC_BUCKET }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.YANDEX_STATIC_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.YANDEX_STATIC_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: ru-central1
-          AWS_ENDPOINT_URL: https://storage.yandexcloud.net
-        run: |
-          aws s3 cp "s3://$BUCKET/publication.json" "$RUNNER_TEMP/confirmed.json" --only-show-errors
-          bash .github/scripts/gitops-release.sh storefront
-      - name: Notify staff about the deployed version
-        if: steps.notices.outputs.enabled == 'true'
-        env:
-          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-        run: bash .github/scripts/notify-release.sh
+        if: vars.GITOPS_ENABLED == 'true' && (vars.RELEASE_NOTIFICATIONS_ENABLED || 'true') == 'true'
+        run: echo "enabled=true" >> "$GITHUB_OUTPUT"
       - name: Record publication
         if: steps.check.outputs.build == 'true'
         run: jq '{code,build_inputs,snapshot,pages,incremental}' frontend/dist/publication.json >> "$GITHUB_STEP_SUMMARY"
@@ -155,3 +144,44 @@ jobs:
           ARCHIVE_URL: ${{ steps.release.outputs.artifact-url }}
           ARCHIVE_SHA256: ${{ steps.archive.outputs.checksum }}
         run: printf -- '- [Storefront archive](%s), SHA-256 %s\n' "$ARCHIVE_URL" "$ARCHIVE_SHA256" >> "$GITHUB_STEP_SUMMARY"
+
+  notify:
+    needs: publish
+    if: needs.publish.outputs.notify == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: storefront
+    permissions:
+      contents: read
+      statuses: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Read the published marker
+        env:
+          BUCKET: ${{ vars.YANDEX_STATIC_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.YANDEX_STATIC_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.YANDEX_STATIC_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ru-central1
+          AWS_ENDPOINT_URL: https://storage.yandexcloud.net
+        run: aws s3 cp "s3://$BUCKET/publication.json" "$RUNNER_TEMP/confirmed.json" --only-show-errors
+      - name: Recheck main and Cloud Run readiness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/gitops-release.sh storefront
+      - name: Notify staff with a short-lived GitHub identity
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('node:fs')
+            const notify = require('./.github/scripts/notify-release.cjs')
+            await notify({
+              core,
+              revision: context.sha,
+              version: fs.readFileSync('VERSION', 'utf8').trim(),
+              marker: JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/confirmed.json', 'utf8')),
+              url: require('./deploy/environments/cloud-run.json').runtime.requests_service_url
+            })

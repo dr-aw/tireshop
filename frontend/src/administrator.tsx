@@ -499,11 +499,24 @@ export function Administrator() {
             ))}
           </div>
           {selectedRelease ? (
-            <ul className="admin-changes">
-              {selectedRelease.changes.map((change, index) => (
-                <li key={index}>{change}</li>
-              ))}
-            </ul>
+            <>
+              {selectedRelease.date && (
+                <small className="admin-release-date">
+                  {selectedRelease.published ? "Выпуск от " : "Сборка от "}
+                  <time dateTime={selectedRelease.date}>
+                    {new Date(selectedRelease.date).toLocaleDateString(
+                      "ru-RU",
+                      { timeZone: "Asia/Irkutsk", dateStyle: "long" },
+                    )}
+                  </time>
+                </small>
+              )}
+              <ul className="admin-changes">
+                {selectedRelease.changes.map((change, index) => (
+                  <li key={index}>{change}</li>
+                ))}
+              </ul>
+            </>
           ) : (
             <p>
               Этой версии нет в истории загруженной сборки. Обновите страницу,

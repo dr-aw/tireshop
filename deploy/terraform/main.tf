@@ -42,15 +42,6 @@ variable "public_without_invoker_iam" {
     error_message = "Use catalog, requests or exchange."
   }
 }
-variable "release_token_sha256" {
-  description = "SHA-256 of the storefront notification token. Empty disables the callback."
-  type        = string
-  default     = ""
-  validation {
-    condition     = var.release_token_sha256 == "" || can(regex("^[0-9a-f]{64}$", var.release_token_sha256))
-    error_message = "Use a lowercase SHA-256 digest."
-  }
-}
 variable "requests_service_url" {
   description = "Public HTTPS requests service base URL for catalog session validation."
   type        = string
@@ -198,9 +189,7 @@ resource "google_cloud_run_v2_service" "api" {
           PGPOOL_MAX_CONNS                   = "4"
           APP_ORIGINS                        = "https://d5d1rv6s94m1voi96dg6.y0g3kng5.apigw.yandexcloud.net,https://www.gruztyres38.ru,https://gruztyres38.ru"
           "${upper(each.key)}_PASSWORD_FILE" = "/etc/tireshop-password/password"
-          }, each.key == "requests" && var.release_token_sha256 != "" ? {
-          RELEASE_TOKEN_SHA256 = var.release_token_sha256
-          } : {}, contains(["catalog", "exchange"], each.key) && var.requests_service_url != "" ? {
+          }, contains(["catalog", "exchange"], each.key) && var.requests_service_url != "" ? {
           ADMIN_SESSION_URL = "${var.requests_service_url}/api/admin/session"
           } : {}, each.key == "catalog" && var.photo_uploads != null ? {
           PHOTO_ORIGINAL_BUCKET = var.photo_uploads.original_bucket

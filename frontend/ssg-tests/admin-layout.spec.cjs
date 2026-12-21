@@ -79,6 +79,10 @@ for (const width of [320, 390, 1280]) {
     });
     await release.click();
     const dialog = page.getByRole("dialog", { name });
+    await expect(dialog.locator("time")).toHaveText(/\d+ [а-я]+ \d{4} г\./);
+    await expect(dialog.locator(".admin-release-date")).toContainText(
+      /Выпуск от|Сборка от/,
+    );
     const versions = page
       .getByRole("group", { name: "Версии" })
       .getByRole("button");
@@ -92,6 +96,23 @@ for (const width of [320, 390, 1280]) {
       await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(
         changes,
       );
+      const published = JSON.parse(
+        process.env.STOREFRONT_RELEASE_DATES || "{}",
+      )["v" + number];
+      if (published) {
+        const date = page.getByRole("dialog").locator(".admin-release-date");
+        await expect(date).toHaveText(
+          "Выпуск от " +
+            new Date(published).toLocaleDateString("ru-RU", {
+              timeZone: "Asia/Irkutsk",
+              dateStyle: "long",
+            }),
+        );
+        await expect(date.locator("time")).toHaveAttribute(
+          "datetime",
+          published,
+        );
+      }
       await fits();
     }
     await page.keyboard.press("Escape");

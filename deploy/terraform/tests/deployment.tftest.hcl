@@ -43,19 +43,11 @@ run "deployment_uses_pinned_images" {
     deploy_services      = true
     cloud_run_region     = "europe-west4"
     enable_public_media  = true
-    release_token_sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     requests_service_url = "https://requests.example.run.app"
     images = {
       catalog  = "asia-southeast1-docker.pkg.dev/tireshop-513806/tireshop/catalog@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       requests = "asia-southeast1-docker.pkg.dev/tireshop-513806/tireshop/requests@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     }
-  }
-  assert {
-    condition = alltrue([
-      for name, service in google_cloud_run_v2_service.api :
-      contains([for env in service.template[0].containers[0].env : env.name], "RELEASE_TOKEN_SHA256") == (name == "requests")
-    ])
-    error_message = "Only requests verifies storefront notifications."
   }
   assert {
     condition     = output.service_images == var.images
