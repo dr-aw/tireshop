@@ -248,6 +248,38 @@ test("original illustrations and compact specifications follow the product data"
   }
 });
 
+test("category icons react to hover and keyboard selection unless motion is reduced", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.route("**/api/products?**", (route) =>
+    route.fulfill({ json: { items: [product], total: 1 } }),
+  );
+  await page.goto("/");
+  const links = page.locator(".category-link");
+  const grid = links.filter({ hasText: "Все товары" });
+  const battery = links.filter({ hasText: "АКБ" });
+  await grid.hover();
+  await expect(grid.locator("svg")).toHaveCSS("animation-name", "shuffle-grid");
+  const tiles = grid.locator("rect");
+  await expect(tiles).toHaveCount(4);
+  for (const tile of await tiles.all())
+    await expect(tile).toHaveCSS("animation-name", "shuffle-tile");
+  await battery.press("Enter");
+  await expect(battery).toHaveAttribute("aria-current", "page");
+  const plus = battery.locator(".battery-plus");
+  const minus = battery.locator(".battery-minus");
+  await expect(plus).toHaveCSS("animation-name", "battery-bounce");
+  await expect(minus).toHaveCSS("animation-name", "battery-bounce");
+  await expect(minus).not.toHaveCSS("animation-delay", "0s");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(plus).toHaveCSS("animation-name", "none");
+  await expect(minus).toHaveCSS("animation-name", "none");
+  await grid.hover();
+  await expect(grid.locator("svg")).toHaveCSS("animation-name", "none");
+  await expect(tiles.first()).toHaveCSS("animation-name", "none");
+});
+
 test("wheel and gallery motion respect reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.route("**/api/products?**", (route) =>
