@@ -141,7 +141,10 @@ GitHub Actions → CI и staging → манифест релиза → GHCR
 
 Для сборки [образа мигратора](docs/guides/migration-job.md) выполните
 `mise run migrator:prepare` из копии с изменениями GitOps. Архив для Docker
-появится в `build/migrator-linux-amd64.tar.gz`. Владелец утверждает образ.
+появится в `build/migrator-linux-amd64.tar.gz`. После сборки образа на хосте
+выполните `bash deploy/migrator/demo.sh` из той же копии для
+[первого запуска без БД](docs/guides/migration-job.md#быстрый-запуск-в-cloud-run).
+Владелец отдельно утверждает образ для production.
 GitHub запускает готовую Job без пароля БД. По расписанию Actions проверяет
 расхождения инфраструктуры без запуска миграций. До подключения GitOps
 миграции и выкладку API выполняет владелец, публикация статики независима.
