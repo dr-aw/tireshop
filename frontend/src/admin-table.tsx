@@ -5,7 +5,7 @@ import {
   unitLabel,
   type CatalogDetails,
 } from "./catalog-details";
-import { catalogKinds } from "./catalog-kinds";
+import { catalogKind } from "./catalog-kinds";
 import { ImageOff } from "lucide-react";
 import { rub } from "./finance-data";
 import { BasketPhoto } from "./basket-photo";
@@ -224,9 +224,7 @@ export function TableCells({
         else if (key === "is_available")
           content = !p.available ? "Скрыт" : p.stock === 0 ? "Продано" : "Да";
         else if (key === "kind")
-          content =
-            catalogKinds.find(({ kind }) => kind === p.details?.kind)
-              ?.singular ?? catalogKinds[0].singular;
+          content = catalogKind(p.details?.kind)?.singular ?? "—";
         else
           content = p.details
             ? (detailValue(p.details, key as keyof CatalogDetails) ?? "—")

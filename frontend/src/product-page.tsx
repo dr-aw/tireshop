@@ -1,3 +1,4 @@
+import { catalogKind } from "./catalog-kinds";
 import { QuantityControl } from "./quantity-control";
 import { ShoppingCart } from "lucide-react";
 import { MaterialHTML } from "./material-html";
@@ -70,11 +71,7 @@ export function ProductPage({
         </div>
         <div className="product-page-info">
           <p className="eyebrow">
-            {battery
-              ? "АККУМУЛЯТОРЫ"
-              : details?.kind === "wheel"
-                ? "ГРУЗОВЫЕ ДИСКИ"
-                : "ГРУЗОВЫЕ ШИНЫ"}
+            {catalogKind(details?.kind)?.heading ?? "КАТАЛОГ"}
           </p>
           <h1>{p.name}</h1>
           {details?.sku && <p className="muted">Артикул: {details.sku}</p>}

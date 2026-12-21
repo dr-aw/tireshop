@@ -25,7 +25,7 @@ const MaterialEditor = lazy(async () => ({
   default: (await import("./material-editor")).MaterialEditor,
 }));
 import { MaterialHTML } from "./material-html";
-import { catalogKinds } from "./catalog-kinds";
+import { catalogKind, catalogKinds, type CatalogKind } from "./catalog-kinds";
 import { useAdjacentPreload } from "./photo-preload";
 import { mediaURL } from "./media-url";
 import { thumbnailURL } from "./basket-photo";
@@ -157,18 +157,17 @@ const categoryDetailKeys = {
     "battery_type",
     "country",
   ],
-} satisfies Record<
-  (typeof catalogKinds)[number]["kind"],
-  (keyof CatalogDetails)[]
->;
+} satisfies Record<CatalogKind, (keyof CatalogDetails)[]>;
 const subtypeKeys = new Set<keyof CatalogDetails>(
   Object.values(categoryDetailKeys).flat(),
 );
 export function detailApplies(kind: string, key: keyof CatalogDetails) {
-  const category = catalogKinds.find((entry) => entry.kind === kind)?.kind;
+  if (!subtypeKeys.has(key)) return true;
+  const category = catalogKind(kind);
+  if (!category) return false;
   const keys: readonly (keyof CatalogDetails)[] =
-    categoryDetailKeys[category ?? "tyre"];
-  return !subtypeKeys.has(key) || keys.includes(key);
+    categoryDetailKeys[category.kind];
+  return keys.includes(key);
 }
 export function labelsFor(kind: string) {
   return detailLabels
@@ -443,7 +442,6 @@ export function similarProducts(details?: CatalogDetails) {
   } else if (details.kind === "battery") {
     if (details.capacity_ah)
       params.set("capacity_ah", String(details.capacity_ah));
-    if (details.polarity) params.set("polarity", details.polarity);
   }
   return "/?" + params;
 }
@@ -455,8 +453,7 @@ export function publicDetailValue(
   const value = detailValue(details, key);
   if (
     (details.kind === "tyre" && key === "size") ||
-    (details.kind === "battery" &&
-      (key === "capacity_ah" || key === "polarity"))
+    (details.kind === "battery" && key === "capacity_ah")
   )
     return <a href={similarProducts(details)}>{value}</a>;
   return value;
