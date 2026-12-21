@@ -1612,6 +1612,23 @@ footer {
   .diameter-option[aria-pressed="true"] svg {
     animation: select-wheel 380ms ease-out;
   }
+  .category-link:is(:hover, .selected:focus) {
+    .battery-plus,
+    .battery-minus {
+      animation: battery-bounce 360ms ease-in-out;
+    }
+    .battery-minus {
+      animation-delay: 100ms;
+    }
+    .category-grid {
+      animation: shuffle-grid 440ms ease-in-out;
+    }
+    .category-grid rect {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: shuffle-tile 440ms ease-in-out;
+    }
+  }
   @media (hover: hover) {
     .category-link:hover .diameter-icon,
     .diameter-option:hover svg {
@@ -1627,6 +1644,28 @@ footer {
     .catalog-photo-link:hover img {
       scale: 1.045;
     }
+  }
+}
+@keyframes battery-bounce {
+  35% {
+    transform: translateY(-3.5px);
+  }
+  70% {
+    transform: translateY(2px);
+  }
+}
+@keyframes shuffle-grid {
+  to {
+    transform: rotate(90deg);
+  }
+}
+/* Keep each tile upright as it moves to the next corner. */
+@keyframes shuffle-tile {
+  50% {
+    scale: 0.72;
+  }
+  to {
+    transform: rotate(-90deg);
   }
 }
 @keyframes select-wheel {

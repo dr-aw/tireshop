@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export TF_STATE_BUCKET=synthetic TF_PRODUCTION_TFVARS='images = { catalog = "stale" }'
+export TF_STATE_BUCKET=synthetic
 export fixture image
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT

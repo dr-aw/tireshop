@@ -288,13 +288,14 @@ Legacy HTTP-параметры обслуживает новый backend. Reques
 
 ## Первый выпуск обмена XLSX
 
-Первый выпуск выполняет владелец проекта в Cloud Shell из checkout этого PR.
-Дальше GitHub Actions будет обновлять все три образа. Terraform пользуется
+Этот порядок нужен только для первоначального подключения третьего сервиса.
+Если exchange уже работает, используй [обычный выпуск](gcp.md#автоматизация-деплоя-из-github).
+Первый выпуск выполняет владелец проекта в Cloud Shell. Terraform пользуется
 существующим бакетом GCS с префиксом `tireshop/production`.
 
 1. На GitHub открой **Settings → Environments → production**. Возьми имя бакета
-   из `GCP_TF_STATE_BUCKET`, а значения настроек из `GCP_TF_PRODUCTION_TFVARS`
-   скопируй в свой файл `production.tfvars` в Cloud Shell. В приложенных ниже
+   из `GCP_TF_STATE_BUCKET`. Подготовь локальный файл `production.tfvars`
+   с действующими настройками двух сервисов без блока `images`. В приведённых ниже
    командах подставь имя бакета без `gs://` и путь к этому файлу.
 
    ```bash
@@ -416,8 +417,7 @@ Legacy HTTP-параметры обслуживает новый backend. Reques
    верни маршруты и ревизии API. Новые схемы оставь на месте. Откат кода
    сохраняет уже применённые изменения каталога.
 
-7. На GitHub открой **Settings → Environments → production** и обнови
-   `GCP_TF_PRODUCTION_TFVARS` настройками из применённого `production.tfvars`.
+7. [Перенеси применённые настройки в Git](gitops.md#повторный-экспорт-из-terraform).
    Выдай действующей учётке CD те же права для новых ресурсов: Cloud Run
    Developer на `tireshop-exchange`, Service Account User на runtime-аккаунт
    `tireshop-exchange`, Secret Manager Viewer на `tireshop-exchange` и
@@ -516,8 +516,8 @@ content_refresh полностью пересобирает сайт и сохр
 
 Для немедленного запуска создайте fine-grained GitHub token для репозитория
 dr-aw/tireshop с разрешением Actions: write. Сохраните значение в GCP Secret
-Manager. В production.tfvars и в GCP_TF_PRODUCTION_TFVARS укажите
-`storefront_dispatch_secret = "имя-секрета"`. Примените изменение инфраструктуры
+Manager. В [конфигурации Cloud Run](../../deploy/environments/cloud-run.json)
+укажите имя секрета в `runtime.storefront_dispatch_secret`. Примените изменение инфраструктуры
 с текущими образами, затем выпустите catalog. Terraform даёт его сервисному
 аккаунту право читать секрет. Значение токена остаётся в Secret Manager.
 

@@ -19,6 +19,12 @@ const history = readFileSync(resolve(__dirname, "../../CHANGELOG.md"), "utf8")
     };
   });
 
+const releaseTime = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Asia/Irkutsk",
+  dateStyle: "long",
+  timeStyle: "short",
+});
+
 for (const width of [320, 390, 1280]) {
   test(`staff can move from a request to catalog editing at ${width}px`, async ({
     page,
@@ -79,7 +85,9 @@ for (const width of [320, 390, 1280]) {
     });
     await release.click();
     const dialog = page.getByRole("dialog", { name });
-    await expect(dialog.locator("time")).toHaveText(/\d+ [а-я]+ \d{4} г\./);
+    await expect(dialog.locator("time")).toHaveText(
+      /\d+ [а-я]+ \d{4} г\..*\d{2}:\d{2}$/,
+    );
     await expect(dialog.locator(".admin-release-date")).toContainText(
       /Выпуск от|Сборка от/,
     );
@@ -99,19 +107,15 @@ for (const width of [320, 390, 1280]) {
       const published = JSON.parse(
         process.env.STOREFRONT_RELEASE_DATES || "{}",
       )["v" + number];
+      const date = page.getByRole("dialog").locator(".admin-release-date");
+      const time = date.locator("time");
       if (published) {
-        const date = page.getByRole("dialog").locator(".admin-release-date");
-        await expect(date).toHaveText(
-          "Выпуск от " +
-            new Date(published).toLocaleDateString("ru-RU", {
-              timeZone: "Asia/Irkutsk",
-              dateStyle: "long",
-            }),
-        );
-        await expect(date.locator("time")).toHaveAttribute(
-          "datetime",
-          published,
-        );
+        await expect(date).toContainText("Выпуск от");
+        await expect(time).toHaveAttribute("datetime", published);
+      }
+      if (await time.count()) {
+        const timestamp = await time.getAttribute("datetime");
+        await expect(time).toHaveText(releaseTime.format(new Date(timestamp)));
       }
       await fits();
     }
