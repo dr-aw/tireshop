@@ -211,7 +211,7 @@ run = "node deploy/github/policy.mjs public"
 description = "Check release policies, deployment gates, drift reporting and storefront repair offline"
 run = '''
 set -e
-node --test deploy/github/policy.test.mjs deploy/migrator/tests/promote.test.mjs
+node --test .github/scripts/notify-release.test.cjs deploy/github/policy.test.mjs deploy/migrator/tests/promote.test.mjs
 for test in .github/scripts/test-*.sh deploy/terraform/tests/*.sh deploy/monitoring/tests/release.sh; do
   bash "$test"
 done

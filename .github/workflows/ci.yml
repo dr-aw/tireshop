@@ -85,7 +85,7 @@ jobs:
         if: steps.changes.outputs.mode != 'verify'
         run: |
           mise run scripts:lint
-          mise exec -- node --test deploy/github/policy.test.mjs deploy/migrator/tests/promote.test.mjs
+          mise exec -- node --test .github/scripts/notify-release.test.cjs deploy/github/policy.test.mjs deploy/migrator/tests/promote.test.mjs
           bash .github/scripts/test-changes.sh
           bash .github/scripts/test-storefront-preflight.sh
           bash .github/scripts/test-verify-gateway.sh

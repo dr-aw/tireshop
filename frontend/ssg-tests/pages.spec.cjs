@@ -104,6 +104,25 @@ test("sold page links to the size and stays out of the sitemap", async ({
     "true",
   );
 });
+test("only sold batteries show the similar products action, capacity always links to the catalog", async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  const similar = page.getByRole("link", { name: "Подобрать похожие" });
+  const capacity = page.getByRole("table").getByRole("link", { name: "95" });
+  const href = "/?kind=battery&capacity_ah=95";
+
+  await page.goto("/products/10000000-0000-4000-8000-000000000003");
+  await expect(page.getByRole("button", { name: "В корзину" })).toBeVisible();
+  await expect(capacity).toHaveAttribute("href", href);
+  await expect(similar).toHaveCount(0);
+
+  await page.goto("/products/10000000-0000-4000-8000-000000000006");
+  await expect(page.getByText("Продано", { exact: true })).toBeVisible();
+  await expect(capacity).toHaveAttribute("href", href);
+  await expect(similar).toHaveAttribute("href", href);
+  await page.close();
+});
 test("hydration preserves content, updates offers, cart persists across pages", async ({
   page,
 }) => {

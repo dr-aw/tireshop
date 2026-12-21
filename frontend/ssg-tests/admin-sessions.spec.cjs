@@ -39,9 +39,16 @@ test("a viewer can manage devices, and passive checks never renew the session", 
       checks++;
       return route.fulfill({ json: { status: "ready" } });
     }
-    if (path === "notifications")
-      return route.fulfill({ json: [{ ...item, id: "n1", unread: true }] });
-    if (path === "notifications/read") {
+    if (path === "notifications/inbox")
+      return route.fulfill({
+        json: {
+          items: [{ ...item, kind: "login", id: "n1", unread: true }],
+          unread: true,
+          has_more: false,
+        },
+      });
+    if (path === "notifications/inbox/read") {
+      expect(route.request().postDataJSON()).toEqual({ all: true });
       session.unread = false;
       return route.fulfill({ json: { ok: true } });
     }

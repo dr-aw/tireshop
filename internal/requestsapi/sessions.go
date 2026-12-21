@@ -105,7 +105,7 @@ func createSession(r *http.Request, tx pgx.Tx, username string, digest [32]byte,
 	err = tx.QueryRow(ctx, `INSERT INTO requests.admin_sessions(token_hash,username,expires_at,device,peer_ip)
  VALUES($1,$2,now()+interval '32 hours',$3,$4)
  RETURNING session_id::text,extract(epoch FROM expires_at-now())::int,
- EXISTS(SELECT 1 FROM requests.login_notices WHERE username=$2 AND read_at IS NULL)`, digest[:], username, device, ip).Scan(&actor.ID, &actor.Remaining, &actor.Unread)
+ EXISTS(SELECT 1 FROM requests.web_notifications WHERE username=$2 AND read_at IS NULL)`, digest[:], username, device, ip).Scan(&actor.ID, &actor.Remaining, &actor.Unread)
 	return actor, err
 }
 
