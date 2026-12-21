@@ -15,6 +15,8 @@ etag=$(jq -er --arg bundle "$bundle" '
   select(.reconciling != true and .terminalCondition.state=="CONDITION_SUCCEEDED") |
   select(.template.taskCount==1 and (.template.template.containers|length)==1) |
   .template.template.containers[0] as $container |
+  select((($container.command // []) | length)==0 and (($container.args // []) | length)==0) |
+  select($container.image | test("^europe-west4-docker[.]pkg[.]dev/tireshop-513806/migrations/migrator@sha256:[0-9a-f]{64}$")) |
   select([$container.env[] | select(.name=="MIGRATION_BUNDLE").value]==[$bundle]) |
   .etag | strings | select(length>0)' <<< "$spec") || {
     echo 'Job not ready or migration inputs differ. Check the approved image and bundle.' >&2

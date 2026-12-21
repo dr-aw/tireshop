@@ -229,6 +229,7 @@ jobs:
           tar -xzf build/migrator-linux-amd64.tar.gz -C "$RUNNER_TEMP/migrator"
           (cd "$RUNNER_TEMP/migrator" && bash .github/scripts/release-policy.sh && ./goose -version)
           mise exec -- bash .github/scripts/test-migrator-demo.sh
+          mise exec -- bash .github/scripts/test-migrator-production.sh
           mise run test:migrator
       - name: PostgreSQL migrations and API tests
         if: matrix.suite == 'integration'

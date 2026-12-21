@@ -16,7 +16,7 @@ git worktree list
 ```
 
 В каждой рабочей копии свой `mise.toml`. Если в `/workspace` открыта
-другая ветка, а `feat/gitops-readiness` уже занята в `/workspace/.tmp/gitops`,
+другая ветка, а `feat/terraform-migrator` уже занята в `/workspace/.tmp/gitops`,
 перейдите в эту папку. Повторно переключать ветку не нужно.
 
 ```bash
@@ -25,7 +25,7 @@ cd /workspace/.tmp/gitops
 
 Можно остаться в исходной папке и указать путь для одной команды
 через `mise -C /workspace/.tmp/gitops run test:migrator`.
-После слияния используйте любую копию с задачей `test:migrator`.
+Для production нужна копия с `deploy/migrator/production.sh`.
 Далее команды приведены для корня выбранной рабочей копии.
 
 ```bash
@@ -52,7 +52,8 @@ Pending, затем два успешных прохода и номера ве�
 
 [Скрипт Aiven](../../scripts/aiven-migrate.sh) предназначен только для
 доверенной среды владельца и Job. В dev container его не запускайте.
-Команда без аргументов показывает status. Команды `status` и `version`
+Команда `check` проверяет три схемы только для чтения. Без аргументов
+скрипт показывает status. Команды `status` и `version`
 по умолчанию обходят все схемы, для одной можно добавить её имя.
 Команда `up-to` берёт все три цели из [production.json](../../deploy/environments/production.json).
 Для ручного восстановления совместимого набора допустимы три числа
@@ -233,60 +234,126 @@ gcloud run jobs execute migration-demo --project="$project" --region="$region" -
 Job и её учётную запись через консоль. Проверьте, нужен ли ещё учебный
 образ в Artifact Registry. На этом учебный запуск завершён.
 
-## 5. Отдельно подключить production
+## 5. Production через Terraform
 
-Для production владелец проверяет коммит, SQL, Dockerfile, скрипты и
-mise.lock и заново выполняет подготовку и сборку из доверенной чистой
-копии. Используйте шаги 1–3 с проектом `tireshop-513806`. Перед выдачей прав
-Job сверьте digest одобренной сборки. Для Terraform нужны mise и ADC.
-Для ручной команды Aiven нужны psql 15+ и Goose из mise.
+Команды выполняет владелец на Mac. [Скрипт](../../deploy/migrator/production.sh)
+использует [отдельный корень Terraform](../../deploy/migrator/main.tf) для
+`tireshop-513806` в `europe-west4`. Учебная `migration-demo`, аккаунты
+API и их state остаются на месте. Уже используемые API Google Cloud
+(Run, IAM, Storage, Artifact Registry и Secret Manager) должны быть включены.
+Если одноимённые production-ресурсы уже существуют вне этого state,
+сначала проверьте их владельца и подготовьте импорт. Не удаляйте их.
 
-- Создайте отдельный приватный версионируемый бакет для state и секрет
-  `tireshop-migration-password`. В консоли Secret Manager добавьте пароль
-  отдельного LOGIN `defaultdb_migration_login`. Сохраните номер версии.
-  Для CA используйте существующий `tireshop-ca`.
-- Подготовьте [роли и схемы](gcp.md), включая [exchange](deployment.md).
-  Проверьте восстановление и правила доступа Aiven. Используйте прямое
-  TLS-подключение с verify-full. Для блокировки нужна постоянная сессия
-  PostgreSQL. Учтите соединение psql сверх соединений Goose.
-- Уберите старые AIVEN_MIGRATION_PASSWORD и AIVEN_CA из GitHub, включая
-  repository и environment secrets. Если пароль там хранился, смените его.
-  Проверка owner в [руководстве GitOps](gitops.md) ищет эти имена в production.
-  Проверьте также унаследованные права на уровне проекта и организации.
+В dev container проверьте исходники и выполните `mise run migrator:prepare`
+в чистой копии с режимом `check`. Сохраните вторую контрольную сумму из
+вывода, SHA-256 файла архива. Первая строка содержит хеш входов (bundle),
+который сверяет GitHub. Учебный образ из прошлой версии для проверки
+подключения не подходит.
 
-[Отдельный проект Terraform](../../deploy/migrator/main.tf) применяет владелец.
-Укажите имя нового бакета в MIGRATOR_STATE_BUCKET. В локальный файл
-`deploy/migrator/production.tfvars` внесите две строки image и bundle
-из шага 3 и номера версий, например `versions = { password = "2", ca = "1" }`.
-Сами значения секретов не вводите. Проверьте план перед подтверждением.
+### Подготовить ресурсы
+
+На Mac нужны gcloud, Docker с Buildx и mise. Установите отсутствующий
+mise командой `brew install mise`. Проверьте код и конфигурацию mise до
+подтверждения доверия. Из корня основной копии перейдите в каталог с
+мигратором. Если уже открыли его как корень проекта, пропустите `cd`.
 
 ```bash
-umask 077
-work=$(mktemp -d)
-mise install --locked terraform
-mise exec -- terraform -chdir=deploy/migrator init -lockfile=readonly \
-  -backend-config="bucket=${MIGRATOR_STATE_BUCKET:?}"
-mise exec -- terraform -chdir=deploy/migrator plan -var-file=production.tfvars -out="$work/job.tfplan"
+cd .tmp/gitops
+mise trust ./mise.toml
+gcloud auth list --filter=status:ACTIVE
+gcloud auth application-default login
+bash deploy/migrator/production.sh prepare
 ```
 
-Проверьте точный digest, версии, отсутствие лишних прав и удалений.
-Когда миграции готовы к применению, выполните отдельной командой
+Для Terraform при входе через ADC выберите того же владельца, что и в
+gcloud. Учётные данные остаются на Mac. Скрипт установит Terraform из
+mise.lock. Перед первым планом gcloud создаст бакет
+`tireshop-migrator-<номер проекта>` с версиями, единым контролем доступа и
+запретом публичного доступа. Он нужен для инициализации backend. Проверьте
+права на бакет с учётом наследования от проекта. Не давайте доступ
+`tireshop-deploy`. При сбое включения версий проверьте настройки бакета
+до повтора. Terraform использует префикс `tireshop/migrator`.
+
+Проверьте план до ввода `yes`. Для первого запуска ожидаются три создания
+и ноль удалений. Terraform подготовит Docker-репозиторий `migrations`,
+аккаунт `tireshop-migrator` и пустой секрет `tireshop-migration-password`.
+Job и выдача прав появятся позже. Остановка на подтверждении Terraform
+оставляет уже созданный бакет. При повторном использовании состояние
+ресурсов всегда сверяйте с планом.
+
+### Указать версии и проверить подключение
+
+1. В [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=tireshop-513806)
+   добавьте версию секрета `tireshop-migration-password` с действующим
+   паролем LOGIN `defaultdb_migration_login` без перевода строки. Для
+   существующего `tireshop-ca` используйте версию CA действующих API.
+   Запишите только номера активных версий. Скрипт читает метаданные версий.
+2. Сверьте [права и схемы Aiven](gcp.md), включая [exchange](deployment.md),
+   прямое подключение с verify-full и разрешённые адреса Cloud Run.
+   На существующей БД не повторяйте начальный bootstrap. Для блокировки
+   нужен отдельный сеанс PostgreSQL сверх соединения рабочего процесса.
+3. В следующей команде замените два числа на версии пароля и CA, затем
+   укажите проверенный SHA-256 архива из dev container.
 
 ```bash
-mise exec -- terraform -chdir=deploy/migrator apply "$work/job.tfplan"
+bash deploy/migrator/production.sh check 2 1 ARCHIVE_SHA256
 ```
 
-Проверьте эффективные права `tireshop-deploy`. На этой Job нужны только
-Viewer и Invoker. Исключите изменение Job, запуск с overrides, actAs
-для мигратора, чтение его пароля и запись в отдельный бакет или репозиторий.
-Секреты монтируются файлами при запуске от имени `tireshop-migrator`.
-[Границы доверия](../decisions/0024-migration-job.md).
+Скрипт настроит авторизацию Docker, соберёт образ linux/amd64 и загрузит
+его в Artifact Registry **до подтверждения плана**. Сверьте digest из
+docker push с планом. При первом запуске ожидаются Job и две привязки
+secretAccessor для неё. Убедитесь, что в аргументах контейнера стоит
+`aiven-migrate.sh check`, проверьте обе версии секретов и отсутствие
+удалений. Значения секретов в Terraform не передаются. После `yes`
+сверьте команду в [Cloud Run](https://console.cloud.google.com/run/jobs/details/europe-west4/tireshop-migrator/executions?project=tireshop-513806)
+и выполните Job отдельно.
 
-**С этого момента вызов Job может изменить production.** Учебная проверка
-не проверяет доступ к Aiven. До включения [автовыпуска](gitops.md) проведите
-репетицию в изолированном окружении с отдельными реквизитами и адресом.
-Текущий адрес в скрипте жёстко задан для production. Переменные PGHOST
-и PGDATABASE его не переопределяют.
+```bash
+gcloud run jobs execute tireshop-migrator --project=tireshop-513806 --region=europe-west4 --wait
+```
+
+В Logs ожидаются три строки `current=… target=…` и
+`PASS: read-only migration check`. Проверка под ролью мигратора читает
+историю в транзакциях READ ONLY. Отсутствующая таблица версий означает
+версию 0. На рабочей схеме неожиданная версия 0 требует расследования.
+Если нет доступа к схеме или БД опережает образ, выполнение останавливается.
+Проверка не доказывает, что все изменения DDL удастся применить.
+
+### Разрешить миграции и отдельно подключить GitHub
+
+До перехода к записи проверьте резервную копию и восстановление Aiven в
+изолированной среде, совместимость текущих API и ожидаемые изменения SQL.
+Адрес Aiven в скрипте фиксирован. Для репетиции используйте локальную
+тестовую БД и отдельно подготовленное окружение восстановления.
+
+```bash
+bash deploy/migrator/production.sh migrate
+```
+
+План должен убрать переопределение команды и аргументов Job, сохранив
+проверенные digest, bundle и версии секретов из state. **После подтверждения
+каждый запуск Job может менять production.** Terraform сам Job не запускает.
+В согласованное окно выполните команду `gcloud run jobs execute` из
+предыдущего раздела. Сверьте все три строки PASS с целями из
+[production.json](../../deploy/environments/production.json) и повторите запуск.
+
+Только после успешного повтора и сверки IAM выдайте доступ для CD.
+
+```bash
+bash deploy/migrator/production.sh release
+```
+
+Ожидаются две привязки на Job для `tireshop-deploy` (Viewer и Invoker).
+Проверьте унаследованные права. Исключите замену Job, запуск с overrides,
+actAs для мигратора, чтение его пароля и запись в бакет state или репозиторий
+образов мигратора. Удалите старые AIVEN_MIGRATION_PASSWORD и AIVEN_CA из
+GitHub и смените пароль, если он туда попадал. [Границы доверия](../decisions/0024-migration-job.md).
+
+Скрипт проверяет предыдущий режим по state. Успех конкретного исполнения
+проверяет владелец в Cloud Run. При смене образа или версии секрета пройдите
+этапы с `check` заново. Если CD уже подключён, сначала приостановите
+автовыпуск. Возврат в `check` снимает обе привязки CD.
+[Включение GitOps](gitops.md) выполняется отдельно.
 
 ## 6. Проверить выпуск и повтор
 
