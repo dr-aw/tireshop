@@ -10,6 +10,8 @@
 [Задачи](docs/guides/development.md#задачи-долги-и-календарь) включают
 общие дела сотрудников, долги покупателей и календарь с сальдо за каждый день.
 
+[Подключение GitOps](docs/guides/gitops.md) · [Этапы CI/CD](CI-CD.md) · [Импорт Yandex Cloud](docs/guides/yandex.md)
+
 ## Архитектура и инструменты
 
 | Компонент | Для чего используется |
@@ -24,7 +26,7 @@
 | mise | Версии инструментов в `mise.toml`/`mise.lock`, команды проекта |
 | Docker Compose | Локальная PostgreSQL и Linux dev container |
 | GitHub Actions + GHCR | Проверки и публикация образов трёх сервисов |
-| Yandex Object Storage + Cloud Run + Aiven | Статика, два API и PostgreSQL соответственно |
+| Yandex Object Storage + Cloud Run + Aiven | Статика, три API и PostgreSQL соответственно |
 
 Каждый API запускается независимо и изменяет только свои данные. Для проверки
 цены заявки читают ограниченное SQL-представление каталога. Backend проверяет
@@ -113,7 +115,50 @@ API, собирает витрину из снимка каталога и пр�
 Откройте и проверьте PR `dev → main`, снова выберите merge commit.
 При совпадении дерева CI на `main` сохранит проверенные digest в манифесте выпуска.
 Workflow Yandex сохраняет архив сборки витрины.
-Порядок релиза — миграции Aiven, API в Cloud Run, витрина в Yandex Object Storage за API Gateway.
+
+### Архитектура деплоя
+
+Система релизов связывает версию приложения, коммит, digest образов и
+целевые версии схем. Тег `vX.Y.Z` обозначает проверенную сборку. При
+включённом GitOps тег `production/<SHA>` фиксирует цель выкладки, а
+статус `production/cloud-run` показывает результат проверки API.
+
+```text
+GitHub Actions → CI и staging → манифест релиза → GHCR
+                                ↓
+                  Deploy Cloud Run через WIF
+                                ↓
+           Artifact Registry и Terraform plan
+                                ↓
+  Cloud Run Job → Secret Manager → три схемы в Aiven
+                                ↓
+          Terraform apply → три API Cloud Run
+                                ↓
+       /ready и ревизии через Yandex API Gateway
+                                ↓
+         Статика → Yandex Object Storage
+```
+
+Для сборки [образа мигратора](docs/guides/migration-job.md) выполните
+`mise run migrator:prepare` из копии с изменениями GitOps. Архив для Docker
+появится в `build/migrator-linux-amd64.tar.gz`. После сборки образа на хосте
+выполните `bash deploy/migrator/demo.sh` из той же копии для
+[первого запуска без БД](docs/guides/migration-job.md#быстрый-запуск-в-cloud-run).
+Для [production через Terraform](docs/guides/migration-job.md#5-production-через-terraform) владелец на хосте
+выполняет `bash deploy/migrator/production.sh prepare`. Первый запуск Job
+проверяет доступ к Aiven только для чтения. Владелец отдельно разрешает
+миграции и выдаёт доступ для CD. Затем можно [подключить Cloud Build](docs/guides/migrator-cloud-build.md).
+При изменении SQL он использует готовую базу с Goose и после одобрения
+в GCP обновляет образ Job без запуска миграций.
+GitHub запускает готовую Job без пароля БД. По расписанию Actions проверяет
+расхождения инфраструктуры без запуска миграций. До подключения GitOps
+миграции и выкладку API выполняет владелец, публикация статики независима.
+
+В целевой архитектуре Cloud Workflows управляет порядком выпуска внутри
+GCP. Cloud Run API создаёт ревизии без трафика и переключает его после
+проверок. Terraform управляет инфраструктурой, Cloud Scheduler запускает
+периодическую сверку отдельной Job, Cloud Monitoring отслеживает ошибки.
+Этот переход ещё предстоит. Сегодня образы API обновляет Terraform из Actions.
 
 - [Редактор материалов, изображения и таблицы](docs/guides/development.md#редактор-материалов)
 - [Редактор материалов, публикация статей и страниц](docs/guides/deployment.md#выпуск-редактора-материалов)

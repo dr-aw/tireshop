@@ -34,6 +34,7 @@ type submissionInput struct {
 func Requests(pool *pgxpool.Pool, allowedOrigins []string) http.Handler {
 	mux := http.NewServeMux()
 	httpcommon.Health(mux, pool, "/api/admin/requests/ready")
+	httpcommon.Revision(mux, "/api/requests/revision")
 	admin := adminGate{pool: pool, origins: allowedOrigins}
 	admin.routes(mux)
 	admin.requestRoutes(mux)

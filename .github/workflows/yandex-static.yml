@@ -30,7 +30,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' || vars.YANDEX_STATIC_DEPLOY_ENABLED == 'true') &&
       (github.event_name != 'workflow_run' || (vars.GITOPS_ENABLED == 'true' &&
-        github.event.workflow_run.event != 'workflow_dispatch' && github.event.workflow_run.conclusion == 'success')) &&
+        github.event.workflow_run.event == 'workflow_run' && github.event.workflow_run.conclusion == 'success')) &&
       (github.event_name != 'push' || vars.GITOPS_ENABLED != 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -57,7 +57,7 @@ jobs:
           printf 'tireshop v%s\n' "$(cat VERSION)" >> "$GITHUB_STEP_SUMMARY"
           inputs=$(git ls-tree -z HEAD -- frontend VERSION CHANGELOG.md scripts/release-notes.sh mise.toml mise.lock .mise/locks/npm-vite \
             .devcontainer/Dockerfile .github/scripts/setup-ci.sh .github/actions/install-frontend \
-            .github/workflows/yandex-static.yml scripts/storefront-{preflight,upload}.sh | sha256sum)
+            .github/workflows/yandex-static.yml scripts/storefront-{objects,preflight,upload}.sh | sha256sum)
           echo "STOREFRONT_INPUTS=${inputs%% *}" >> "$GITHUB_ENV"
       - name: Check published version
         id: check
@@ -68,6 +68,7 @@ jobs:
           AWS_DEFAULT_REGION: ru-central1
           AWS_ENDPOINT_URL: https://storage.yandexcloud.net
           FORCE_BUILD: ${{ github.event_name == 'workflow_dispatch' && !inputs.content_refresh }}
+          CHECK_INTEGRITY: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.content_refresh) }}
         run: bash scripts/storefront-preflight.sh
       - name: Install build tools
         if: steps.check.outputs.build == 'true'

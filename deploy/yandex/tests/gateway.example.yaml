@@ -1,0 +1,214 @@
+# Synthetic fixture based on the route table in docs/guides/deployment.md.
+# Use a fresh export of the actual Gateway for inventory.
+openapi: 3.0.0
+info:
+  title: Tireshop import fixture
+  version: '1.0'
+paths:
+  /api/catalog/revision:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://catalog.example.invalid/api/catalog/revision
+      responses:
+        default:
+          description: Serving Cloud Run revision
+  /api/requests/revision:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://requests.example.invalid/api/requests/revision
+      responses:
+        default:
+          description: Serving Cloud Run revision
+  /api/exchange/revision:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://exchange.example.invalid/api/exchange/revision
+      responses:
+        default:
+          description: Serving Cloud Run revision
+  /api/admin/exchange:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://exchange.example.invalid/api/admin/exchange
+      responses:
+        default:
+          description: Response from the integration
+  /api/admin/exchange/{rest+}:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://exchange.example.invalid/api/admin/exchange/{rest}
+      parameters:
+        - name: rest
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        default:
+          description: Response from the integration
+  /api/admin/materials:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://catalog.example.invalid/api/admin/materials
+      responses:
+        default:
+          description: Response from the integration
+  /api/admin/materials/{rest+}:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://catalog.example.invalid/api/admin/materials/{rest}
+      parameters:
+        - name: rest
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        default:
+          description: Response from the integration
+  /api/admin/products:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://catalog.example.invalid/api/admin/products
+      responses:
+        default:
+          description: Response from the integration
+  /api/admin/products/{rest+}:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://catalog.example.invalid/api/admin/products/{rest}
+      parameters:
+        - name: rest
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        default:
+          description: Response from the integration
+  /api/products:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://catalog.example.invalid/api/products
+      responses:
+        default:
+          description: Response from the integration
+  /api/products/{rest+}:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://catalog.example.invalid/api/products/{rest}
+      parameters:
+        - name: rest
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        default:
+          description: Response from the integration
+  /api/admin:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://requests.example.invalid/api/admin
+      responses:
+        default:
+          description: Response from the integration
+  /api/admin/{rest+}:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://requests.example.invalid/api/admin/{rest}
+      parameters:
+        - name: rest
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        default:
+          description: Response from the integration
+  /api/requests:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://requests.example.invalid/api/requests
+      responses:
+        default:
+          description: Response from the integration
+  /api/requests/{rest+}:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: https://requests.example.invalid/api/requests/{rest}
+      parameters:
+        - name: rest
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        default:
+          description: Response from the integration
+  /:
+    get:
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: example-tireshop-storefront
+        object: 'index.html'
+        error_object:
+          object: 404.html
+          statusCode: 404
+        service_account_id: aje00000000000000000
+      responses:
+        default:
+          description: Response from the integration
+  /blog/{slug}:
+    get:
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: example-tireshop-storefront
+        object: 'blog/{slug}/index.html'
+        error_object:
+          object: 404.html
+          statusCode: 404
+        service_account_id: aje00000000000000000
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        default:
+          description: Response from the integration
+  /blog/{slug}/:
+    get:
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: example-tireshop-storefront
+        object: 'blog/{slug}/index.html'
+        error_object:
+          object: 404.html
+          statusCode: 404
+        service_account_id: aje00000000000000000
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        default:
+          description: Response from the integration

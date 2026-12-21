@@ -29,7 +29,8 @@
 | Автослияние агентского PR в dev | ⚙️ | ❌ | ❌ | ❌ |
 | Создание или обновление релизного PR | ❌ | ⚙️ | ❌ | ❌ |
 | Тег `vX.Y.Z` и GitHub Release после успешного CI | ❌ | ❌ | ❌ | ✅ |
-| Тег `production/<SHA>`, миграции production, Cloud Run и /ready | ❌ | ❌ | ❌ | ⚙️ |
+| Сборка мигратора и одобрение образа в Cloud Build при изменении входов | ❌ | ❌ | ❌ | ⚙️ |
+| Тег `production/<SHA>`, миграции production, Cloud Run, /ready и ревизии Gateway | ❌ | ❌ | ❌ | ⚙️ |
 | Публикация витрины в Yandex | ❌ | ❌ | ❌ | ⚙️ |
 
 **Когда CI повторяется.** Таблица описывает успешную цепочку с совпадающими
@@ -41,9 +42,18 @@
 
 - `AGENT_DELIVERY_ENABLED` включает выполнение задачи, независимое ревью
   до открытия PR, исправление ошибок CI и автоматизацию PR. В `main` сливает владелец.
-- `GITOPS_ENABLED` включает автоматический выпуск API. В ручном режиме
+- [Terraform мигратора](docs/guides/migration-job.md#5-production-через-terraform) выполняет владелец. Режимы prepare, check, migrate и release управляют ресурсами и доступом. Каждый запуск Job выполняется отдельно.
+- [Cloud Build](docs/guides/migrator-cloud-build.md) подключается командой `production.sh cloud-build CONNECTION REPOSITORY` после release. Сборка автоматическая, обновление Job требует одобрения в GCP. Команда `pause` отключает триггеры.
+- `GITOPS_ENABLED` включает [Cloud Run Job для миграций](docs/guides/migration-job.md) и автоматический выпуск API. В ручном режиме
   для Deploy Cloud Run используйте тег версии или ID успешного CI на `main`.
 - `YANDEX_STATIC_DEPLOY_ENABLED` включает автопубликацию витрины.
   С GitOps она ждёт готовности API, без него может стартовать сразу при push в `main`.
+
+[Подключение GitOps, проверка готовности и откат](docs/guides/gitops.md)
+
+- `mise run gitops:test` проверяет выпуск локально. `mise run gitops:audit` читает публичные правила GitHub.
+- **Deploy Cloud Run → readiness** проверяет публичную защиту, настройки Git и подтверждение владельца `AIVEN_RECOVERY_TESTED=true`.
+- **drift** проверяет план без применения. `CLOUD_RUN_DRIFT_ENABLED=true` включает проверку раз в шесть часов. С GitOps она включена автоматически. Расписание не запускает Job и не применяет план.
+- `MONITORING_DRIFT_ENABLED=true` включает ежедневный план мониторинга. Витрина ежечасно сверяет ETag и размеры объектов при включённой публикации.
 
 [Версии и changelog](docs/guides/releases.md) · [Workflow CI](.github/workflows/ci.yml) · [Порядок выпуска](docs/guides/deployment.md) · [Подключение App](docs/guides/agent-delivery.md)

@@ -161,6 +161,10 @@ bash .github/scripts/gitops-release.sh record
 test -e "$fixture/tagged"
 bash .github/scripts/gitops-release.sh resolve
 grep -Fxq 'CI_RUN_ID=9' "$GITHUB_ENV"
+cp "$fixture/saved" "$fixture/correct"
+jq '.tree="unexpected"' "$fixture/correct" > "$fixture/saved"
+reject gitops-release resolve
+mv "$fixture/correct" "$fixture/saved"
 jq '.commit="wrong"' "$fixture/api.json" > "$fixture/invalid"
 jq -s '.[0].commit=.[1].commit | .[0]' "$fixture/saved" "$fixture/invalid" > "$fixture/changed"
 mv "$fixture/changed" "$fixture/saved"
@@ -170,6 +174,9 @@ cp "$fixture/reviews" "$fixture/agent-reviews"
 reject gitops-release storefront
 bash .github/scripts/gitops-release.sh ready
 bash .github/scripts/gitops-release.sh storefront
+GITHUB_EVENT_NAME=schedule reject gitops-release migrate
+bash .github/scripts/gitops-release.sh pending
+reject gitops-release storefront
 bash .github/scripts/gitops-release.sh failed
 reject gitops-release storefront
 mv "$fixture/agent-reviews" "$fixture/reviews"

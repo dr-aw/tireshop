@@ -53,7 +53,7 @@ fi
 
 [tasks."scripts:lint"]
 description = "Check shell syntax, including CI and container setup"
-run = "for script in scripts/*.sh .github/scripts/*.sh .devcontainer/*.sh; do bash -n \"$script\" || exit; done"
+run = "for script in scripts/*.sh deploy/migrator/*.sh deploy/migrator/tests/*.sh .github/scripts/*.sh .devcontainer/*.sh; do bash -n \"$script\" || exit; done"
 
 [tasks."db:lint"]
 description = "Validate service migration histories and release targets"
@@ -91,6 +91,14 @@ depends = ["backend:build", "frontend:build"]
 depends = ["security:go"]
 description = "Build independent Go APIs"
 run = "mkdir -p build && go build -o build/catalog ./cmd/catalog && go build -o build/requests ./cmd/requests && go build -o build/exchange ./cmd/exchange"
+
+[tasks."migrator:prepare"]
+description = "Package the linux/amd64 migrator Docker build context without cloud access"
+run = "bash deploy/migrator/prepare.sh"
+
+[tasks."test:migrator"]
+description = "Exercise the Cloud Run migration worker on a disposable local database"
+run = "bash scripts/test-db.sh migrator"
 
 [tasks."test:integration"]
 description = "Test PostgreSQL storage in a new temporary local database, then remove it"
@@ -146,7 +154,7 @@ run = "tsc -p frontend && bun frontend/scripts/build.tsx"
 description = "Validate Terraform and run mocked plans without cloud credentials"
 run = '''
 set -e
-for root in deploy/terraform deploy/monitoring; do
+for root in deploy/terraform deploy/migrator deploy/monitoring deploy/yandex; do
   terraform fmt -check "$root"/*.tf "$root"/tests/*.tftest.hcl
   terraform -chdir="$root" init -backend=false -input=false -lockfile=readonly
   terraform -chdir="$root" validate
@@ -156,6 +164,8 @@ bash -n deploy/monitoring/bootstrap.sh
 bash -n deploy/monitoring/release.sh
 bash deploy/monitoring/tests/release.sh
 bash deploy/terraform/tests/settings.sh
+bash deploy/terraform/tests/config.sh
+bash deploy/terraform/tests/drift.sh
 '''
 
 [tasks."test:bootstrap"]
@@ -192,3 +202,17 @@ run = "TIRESHOP_SELECTION_BENCH=1 bash scripts/test-db.sh"
 
 [env]
 CODEX_HOME = "{{ env.HOME }}/.codex"
+
+[tasks."gitops:audit"]
+description = "Check public GitHub rules and deployment environments without credentials"
+run = "node deploy/github/policy.mjs public"
+
+[tasks."gitops:test"]
+description = "Check release policies, deployment gates, drift reporting and storefront repair offline"
+run = '''
+set -e
+node --test deploy/github/policy.test.mjs deploy/migrator/tests/promote.test.mjs
+for test in .github/scripts/test-*.sh deploy/terraform/tests/*.sh deploy/monitoring/tests/release.sh; do
+  bash "$test"
+done
+'''

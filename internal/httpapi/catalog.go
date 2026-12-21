@@ -56,6 +56,7 @@ func Catalog(pool *pgxpool.Pool) http.Handler {
 func CatalogWithUploads(pool *pgxpool.Pool, worker *photoupload.Worker) http.Handler {
 	mux := http.NewServeMux()
 	httpcommon.Health(mux, pool, "/api/admin/products/ready")
+	httpcommon.Revision(mux, "/api/catalog/revision")
 	catalogAdminDefaults(mux, pool, worker)
 	mux.HandleFunc("GET /api/products", func(w http.ResponseWriter, r *http.Request) {
 		query, err := parseCatalogQuery(r.URL.Query(), false)
