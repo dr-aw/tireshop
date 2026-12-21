@@ -69,11 +69,13 @@ Pending, затем два успешных прохода и номера ве�
 обычной копии после слияния используйте `build/migrator-linux-amd64.tar.gz`.
 
 ```bash
+docker buildx version
+docker buildx inspect --bootstrap
 set -euo pipefail
 archive=.tmp/gitops/build/migrator-linux-amd64.tar.gz
 bundle=$(tar -xOzf "$archive" ./bundle)
 [[ "$bundle" =~ ^[0-9a-f]{64}$ ]]
-docker build --pull --platform linux/amd64 -t "migrator:$bundle" \
+docker buildx build --load --pull --platform linux/amd64 -t "migrator:$bundle" \
   -f deploy/migrator/Dockerfile - < "$archive"
 docker run --rm --platform linux/amd64 --network none --entrypoint /bin/bash "migrator:$bundle" -ec '
   bash .github/scripts/release-policy.sh
@@ -83,8 +85,14 @@ docker run --rm --platform linux/amd64 --network none --entrypoint /bin/bash "mi
   done'
 ```
 
+Для `COPY --chmod` нужен BuildKit. Если Docker не распознаёт `buildx`,
+установите плагин Buildx для Docker CLI на хосте. В Docker Desktop он
+входит в поставку. В выводе `inspect` проверьте наличие `linux/amd64`
+в Platforms. Флаг `--load` загружает результат в локальное хранилище
+образов для следующего `docker run`. [Справка Buildx](https://docs.docker.com/reference/cli/docker/buildx/build/).
+
 Здесь `-` передаёт Docker [архив через стандартный ввод](https://docs.docker.com/build/building/context/).
-Путь после `-f` относится к файлу внутри архива. Вторая команда запускает
+Путь после `-f` относится к файлу внутри архива. Команда `docker run` запускает
 проверки без сети. На ARM для неё нужна эмуляция amd64 в Docker или хост
 с amd64. Запуск обычного entrypoint без секретов завершится ошибкой.
 
