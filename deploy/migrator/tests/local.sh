@@ -9,10 +9,18 @@ MIGRATION_TARGETS=$(jq -c .migrations deploy/environments/production.json)
 run_worker() {
   MIGRATION_COMMAND=$1 bash deploy/migrator/locked.sh
 }
+run_worker check
+[[ $(psql -XAtw -c "SELECT count(*) FROM pg_tables WHERE tablename = 'goose_db_version'") == 0 ]]
+# A missing final schema must block even the first migration.
+psql -Xqw -v ON_ERROR_STOP=1 -c "ALTER SCHEMA exchange RENAME TO exchange_unavailable"
+if run_worker up-to; then exit 1; fi
+[[ $(psql -XAtw -c "SELECT count(*) FROM pg_tables WHERE tablename = 'goose_db_version'") == 0 ]]
+psql -Xqw -v ON_ERROR_STOP=1 -c "ALTER SCHEMA exchange_unavailable RENAME TO exchange"
 run_worker status
 run_worker up-to
 run_worker up-to
 run_worker version
+run_worker check
 # No automatic downgrade, even if Goose would return 0.
 older=$(jq -c '.catalog -= 1' <<< "$MIGRATION_TARGETS")
 if MIGRATION_TARGETS="$older" run_worker up-to; then exit 1; fi

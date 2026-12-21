@@ -144,7 +144,12 @@ GitHub Actions → CI и staging → манифест релиза → GHCR
 появится в `build/migrator-linux-amd64.tar.gz`. После сборки образа на хосте
 выполните `bash deploy/migrator/demo.sh` из той же копии для
 [первого запуска без БД](docs/guides/migration-job.md#быстрый-запуск-в-cloud-run).
-Владелец отдельно утверждает образ для production.
+Для [production через Terraform](docs/guides/migration-job.md#5-production-через-terraform) владелец на хосте
+выполняет `bash deploy/migrator/production.sh prepare`. Первый запуск Job
+проверяет доступ к Aiven только для чтения. Владелец отдельно разрешает
+миграции и выдаёт доступ для CD. Затем можно [подключить Cloud Build](docs/guides/migrator-cloud-build.md).
+При изменении SQL он использует готовую базу с Goose и после одобрения
+в GCP обновляет образ Job без запуска миграций.
 GitHub запускает готовую Job без пароля БД. По расписанию Actions проверяет
 расхождения инфраструктуры без запуска миграций. До подключения GitOps
 миграции и выкладку API выполняет владелец, публикация статики независима.

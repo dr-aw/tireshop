@@ -8,6 +8,7 @@ export MIGRATION_COMMAND=${1:-status}
 export MIGRATION_SERVICE="" MIGRATION_TARGETS
 MIGRATION_TARGETS=$(jq -c .migrations deploy/environments/production.json)
 case "$MIGRATION_COMMAND" in
+  check) [[ $# == 1 ]] || exit 1 ;;
   status|version)
     if (( $# > 1 )); then
       [[ $# == 2 && "$2" =~ ^(catalog|requests|exchange)$ ]]
@@ -25,7 +26,7 @@ case "$MIGRATION_COMMAND" in
       exit 1
     fi
     ;;
-  *) echo 'Only status, version or up-to are supported.' >&2; exit 1 ;;
+  *) echo 'Only check, status, version or up-to are supported.' >&2; exit 1 ;;
 esac
 # Fixed target prevents a local script or inherited PG environment choosing a DB.
 export PGHOST=pg-2f7b3aad-snorchello-5783.g.aivencloud.com PGPORT=22201 PGDATABASE=defaultdb
