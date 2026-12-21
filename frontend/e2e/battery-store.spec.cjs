@@ -98,6 +98,10 @@ for (const width of [320, 1280]) {
     const capacity = panel.getByLabel("Ёмкость, А·ч");
     const cards = page.locator(".product");
     await expect(panel).toHaveAttribute("open", "");
+    await expect(page.getByRole("searchbox")).toHaveAttribute(
+      "placeholder",
+      "Модель или артикул",
+    );
     await expect(capacity).toBeEnabled();
     await expect(capacity).toHaveValue("95");
     await expect(cards).toHaveCount(1);

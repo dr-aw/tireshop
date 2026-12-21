@@ -789,7 +789,11 @@ function Store({ data, live }: { data: PageData; live: boolean }) {
                   <input
                     type="search"
                     aria-label="Поиск по каталогу"
-                    placeholder="Размер или название"
+                    placeholder={
+                      category === "battery"
+                        ? "Модель или артикул"
+                        : "Размер или название"
+                    }
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
