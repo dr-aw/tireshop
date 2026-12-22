@@ -43,6 +43,7 @@
 - `AGENT_DELIVERY_ENABLED` включает выполнение задачи, независимое ревью
   до открытия PR, исправление ошибок CI и автоматизацию PR. В `main` сливает владелец.
 - [Terraform мигратора](docs/guides/migration-job.md#5-production-через-terraform) выполняет владелец. Режимы prepare, check, migrate и release управляют ресурсами и доступом. Каждый запуск Job выполняется отдельно.
+- [Проверка IAM](docs/guides/migration-job.md#проверить-права-мигратора) с Mac выполняется командой `bash deploy/migrator/audit-iam.sh` без запуска Job.
 - [Cloud Build](docs/guides/migrator-cloud-build.md) подключается командой `production.sh cloud-build CONNECTION REPOSITORY` после release. Сборка автоматическая, обновление Job требует одобрения в GCP. Команда `pause` отключает триггеры.
 - `GITOPS_ENABLED` включает [Cloud Run Job для миграций](docs/guides/migration-job.md) и автоматический выпуск API. В ручном режиме
   для Deploy Cloud Run используйте тег версии или ID успешного CI на `main`.
@@ -57,9 +58,14 @@
 [Подключение GitOps, проверка готовности и откат](docs/guides/gitops.md)
 
 - `mise run gitops:test` проверяет выпуск локально. `mise run gitops:audit` читает публичные правила GitHub.
-- Все режимы Deploy Cloud Run читают [настройки из Git](deploy/environments/cloud-run.json).
+- Все режимы Deploy Cloud Run читают [настройки](deploy/environments/cloud-run.json)
+  и [адреса сервисов](deploy/environments/services.json) из Git.
   После [переноса](docs/guides/gitops.md#2-перенести-настройки-cloud-run) проверьте `drift` на `main`.
-- **Deploy Cloud Run → readiness** проверяет публичную защиту, настройки Git и подтверждение владельца `AIVEN_RECOVERY_TESTED=true`.
+- [Резервную копию PostgreSQL](docs/guides/backups.md) создаёт владелец на Mac через логин `backup`. Владелец отдельно [готовит секрет и бакет GCS](docs/guides/backups.md#подготовить-google-cloud). CI проверяет план без доступа к Google и восстановление на синтетических данных.
+- [Выгрузкой в GCS](docs/guides/backups.md#пробный-запуск-в-google-cloud) управляет владелец через `deploy/backup/production.sh`. После проверки восстановления через `trial` или `run` режим [schedule](docs/guides/backups.md#расписание-и-контроль) включает три запуска в сутки и отдельный канал писем об ошибках. Режим `pause` приостанавливает их. Выпуск API расписание не меняет.
+- **Deploy Cloud Run → readiness** проверяет публичную защиту, настройки Git,
+  сборку [OpenAPI](docs/guides/gateway-revisions.md) и подтверждение владельца
+  `AIVEN_RECOVERY_TESTED=true`. Действующие маршруты проверяются после выпуска API.
 - **drift** проверяет план без применения. `CLOUD_RUN_DRIFT_ENABLED=true` включает проверку раз в шесть часов. С GitOps она включена автоматически. Расписание не запускает Job и не применяет план.
 - `MONITORING_DRIFT_ENABLED=true` включает ежедневный план мониторинга. Витрина ежечасно сверяет ETag и размеры объектов при включённой публикации.
 

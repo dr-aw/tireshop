@@ -19,8 +19,7 @@ services:
       - MY_CLI_LLM_PROXY_URL
 
     entrypoint: ["/usr/local/bin/tireshop-bootstrap"]
-    # Foreground serve prints pairing credentials to stdout.
-    command: ["sh", "-c", "exec mise exec -- t3 serve --host 0.0.0.0 --port 3773 >/dev/null"]
+    command: ["mise", "exec", "--", "bash", ".devcontainer/t3-agent.sh"]
     ports:
       - "127.0.0.1:13773:3773"
     restart: unless-stopped

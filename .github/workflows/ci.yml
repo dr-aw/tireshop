@@ -120,6 +120,20 @@ jobs:
           mise run security:go
           mise run backend:lint
           mise run db:lint
+      - name: Test networkless backup containers on synthetic data
+        run: bash deploy/backup/test-docker.sh
+      - name: Check the backup Job runtime offline
+        run: |
+          mise run backup:prepare
+          docker build --tag tireshop-backup-test - < build/backup-linux-amd64.tar.gz
+          docker run --rm --network none --read-only --cap-drop ALL --entrypoint /bin/bash tireshop-backup-test -ec '
+            test "$(id -u)" != 0
+            test -s /etc/ssl/certs/ca-certificates.crt
+            test -x /app/backup
+            command -v timeout
+            pg_dump --version | grep -F "18.7"
+            psql --version | grep -F "18.7"
+          '
 
   frontend:
     needs: repository
@@ -232,6 +246,9 @@ jobs:
           mise exec -- bash .github/scripts/test-migrator-demo.sh
           mise exec -- bash .github/scripts/test-migrator-production.sh
           mise run test:migrator
+      - name: Restore an encrypted backup of synthetic orders
+        if: matrix.suite == 'integration'
+        run: mise run test:backup
       - name: PostgreSQL migrations and API tests
         if: matrix.suite == 'integration'
         run: mise run test:integration
@@ -275,8 +292,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Prepare locked Terraform
-        run: bash .github/scripts/setup-ci.sh terraform
+      - name: Prepare locked Terraform and Bun
+        run: bash .github/scripts/setup-ci.sh terraform bun
       - uses: ./.github/actions/cache-terraform
       - name: Validate infrastructure without cloud credentials
         run: mise run infra:check

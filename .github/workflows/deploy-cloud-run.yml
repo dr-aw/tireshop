@@ -47,15 +47,16 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - run: bash .github/scripts/setup-ci.sh node
+      - run: bash .github/scripts/setup-ci.sh node bun
       - name: Check public repository protections
         run: mise exec -- node deploy/github/policy.mjs public
-      - name: Require reviewed Cloud Run settings and recovery drill
+      - name: Validate Cloud Run settings, Gateway specification and recovery flag
         env:
           RECOVERY_TESTED: ${{ vars.AIVEN_RECOVERY_TESTED }}
         run: |
-          (cd deploy/terraform && bash config.sh render >/dev/null)
+          mise run gateway:render
           [[ "$RECOVERY_TESTED" == true ]] || { echo '::error::Confirm a tested Aiven restore before enabling GitOps'; exit 1; }
+          echo 'Проверены публичные правила GitHub, настройки Cloud Run, сборка OpenAPI и подтверждение восстановления. Действующий шлюз не проверялся.' >> "$GITHUB_STEP_SUMMARY"
 
   record:
     needs: readiness
@@ -176,7 +177,7 @@ jobs:
         run: |
           bash .github/scripts/gitops-release.sh check
           bash .github/scripts/cloud-run-release.sh apply
-          GATEWAY_BASE_URL=https://gruztyres38.ru bash .github/scripts/verify-gateway.sh
+          GATEWAY_BASE_URL=$(jq -er .gateway deploy/environments/services.json) bash .github/scripts/verify-gateway.sh
           bash .github/scripts/gitops-release.sh ready
       - name: Block storefront publication after a failed reconciliation
         if: failure() && github.event_name != 'workflow_dispatch'

@@ -81,8 +81,7 @@ GitHub App и новые секреты для этого шага не нужн
 достаточно [миграции и API](deployment.md#колокольчик).
 
 1. Завершите [подключение GitOps](gitops.md) и включите публикацию витрины.
-   Сверьте поле `runtime.requests_service_url` в
-   [конфигурации Cloud Run](../../deploy/environments/cloud-run.json).
+   Сверьте поле `requests` в [адресах сервисов](../../deploy/environments/services.json).
 2. Переменная `RELEASE_NOTIFICATIONS_ENABLED` по умолчанию равна `true`.
    В окружении `storefront` задайте `false`, чтобы отключить оповещения
    о версиях, или `true`, чтобы возобновить их.

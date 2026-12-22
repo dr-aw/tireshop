@@ -1,0 +1,8 @@
+{
+  "catalog": "https://tireshop-catalog-d736yvpyua-ez.a.run.app",
+  "requests": "https://tireshop-requests-d736yvpyua-ez.a.run.app",
+  "exchange": "https://tireshop-exchange-d736yvpyua-ez.a.run.app",
+  "gateway": "https://gruztyres38.ru",
+  "gateway_default": "https://d5d1rv6s94m1voi96dg6.y0g3kng5.apigw.yandexcloud.net",
+  "storefront_www": "https://www.gruztyres38.ru"
+}

@@ -54,6 +54,18 @@ run "deployment_uses_pinned_images" {
     error_message = "The release output must report both configured image digests."
   }
   assert {
+    condition = alltrue([
+      for service in google_cloud_run_v2_service.api : anytrue([
+        for env in service.template[0].containers[0].env :
+        env.name == "APP_ORIGINS" && env.value == join(",", [
+          for key in ["gateway_default", "storefront_www", "gateway"] :
+          jsondecode(file("../environments/services.json"))[key]
+        ])
+      ])
+    ])
+    error_message = "Every API must allow the approved storefront and gateway origins."
+  }
+  assert {
     condition = alltrue(concat(
       [for service in google_cloud_run_v2_service.api : service.location == "europe-west4"],
       [for member in google_cloud_run_v2_service_iam_member.public : member.location == "europe-west4"],
