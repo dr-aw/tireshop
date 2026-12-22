@@ -38,12 +38,15 @@ if ! age=$(mise which --tool "$tool" age 2>/dev/null); then
 fi
 keygen=$(mise which --tool "$tool" age-keygen)
 SUMMARY_SQL=$(<deploy/backup/summary.sql)
-image=postgres:18.6
+known_tables=$(awk 'toupper($1)=="CREATE" && toupper($2)=="TABLE" && $3 ~ /^(catalog|requests|exchange)\.[a-z_0-9]+$/ { print $3 }' migrations/*/*.sql)
+image=postgres:18.7
 container=(docker run --rm -i --user postgres --read-only --cap-drop ALL
   --security-opt no-new-privileges --log-driver none --entrypoint /bin/bash
-  --env "SUMMARY_SQL=$SUMMARY_SQL")
+  --env "SUMMARY_SQL=$SUMMARY_SQL" --env "KNOWN_TABLES=$known_tables")
 restore_error() {
-  local reason
+  local reason pattern detail=""
+  pattern='^phase=[a-z]+ reason=[a-z-]+( table=(catalog|requests|exchange)\.[a-z_0-9]+)?( SQLSTATE=[A-Z0-9]{5}( source=[a-zA-Z0-9_]+\.c:[0-9]+)?)?$'
+  if [[ "$2" =~ $pattern ]]; then detail=" ($2)"; fi
   case "$1" in
     41) reason='initdb could not initialize the temporary cluster' ;;
     42) reason='pg_ctl could not start the temporary server' ;;
@@ -63,7 +66,7 @@ restore_error() {
     137) reason='restore container was killed, check Docker memory' ;;
     *) reason='check age decryption and run bash deploy/backup/test-docker.sh' ;;
   esac
-  fail "Restore failed ($1): $reason."
+  fail "Restore failed ($1): $reason$detail."
 }
 verify() {
   local versions
@@ -72,7 +75,7 @@ verify() {
   versions=$("$age" -d -i "$key" "$1" |
     "${container[@]}" --network none --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=3g --env ROLE_PREFIX=defaultdb \
       "$image" -c "$(cat deploy/backup/{cluster,restore}.sh)" 2>/dev/null) ||
-    restore_error "$?"
+    restore_error "$?" "$versions"
   [[ "$versions" =~ ^catalog=[0-9]+\ requests=[0-9]+\ exchange=[0-9]+$ ]] || fail 'Missing verification result.'
   echo "PASS: restore, schema versions, grants and order totals. $versions"
 }

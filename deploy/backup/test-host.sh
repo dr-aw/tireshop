@@ -5,6 +5,7 @@ fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture"/{repo/scripts,repo/deploy,home}
 cp -R deploy/backup "$fixture/repo/deploy/"
+cp -R migrations "$fixture/repo/"
 cp mise.toml mise.lock "$fixture/repo/"
 sed '/^\[\[ ! -e \/.dockerenv /d' scripts/backup.sh > "$fixture/repo/scripts/backup.sh"
 version=$(mise config get --file mise.toml tools.age)
@@ -35,7 +36,16 @@ docker() {
         [[ "$(cat)" == synthetic-data ]] || exit 1
         if [[ "${broken:-}" == restore ]]; then
           echo 'synthetic private detail' >&2
+          echo 'phase=grants reason=missing-role'
           exit 48
+        fi
+        if [[ "${broken:-}" == unexpected ]]; then
+          echo 'synthetic private detail'
+          exit 47
+        fi
+        if [[ "${broken:-}" == table ]]; then
+          echo 'phase=table reason=sql table=catalog.products SQLSTATE=42P07 source=heap.c:1194'
+          exit 47
         fi
         echo 'catalog=16 requests=12 exchange=1'
       else
@@ -65,10 +75,14 @@ if broken=dump run_backup create; then exit 1; fi
 [[ $(find "$archives" -mindepth 1 | wc -l) == 1 ]]
 if broken=restore run_backup create; then exit 1; fi
 grep -q 'Restore failed (48): pg_restore needs a role' "$fixture/log"
+grep -q '(phase=grants reason=missing-role)' "$fixture/log"
 pending=("$archives"/unverified-*.age)
 [[ -s "${pending[0]}" ]]
 cmp "$fixture/original" "$archives"/tireshop-*.age
 if offline=yes broken=restore run_backup retry; then exit 1; fi
+if offline=yes broken=unexpected run_backup retry; then exit 1; fi
+if offline=yes broken=table run_backup retry; then exit 1; fi
+grep -Fq 'table=catalog.products SQLSTATE=42P07 source=heap.c:1194' "$fixture/log"
 offline=yes run_backup verify
 if grep -q synthetic "$fixture/log" "$fixture/original" "${pending[0]}"; then exit 1; fi
 offline=yes run_backup retry

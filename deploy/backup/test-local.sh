@@ -20,6 +20,9 @@ WITH order_row AS (
 )
 INSERT INTO requests.request_items (request_id,product_id,name,quantity,unit_price_rub,total_rub)
 SELECT request_id,gen_random_uuid(),'synthetic',3,300,900 FROM order_row;
+INSERT INTO exchange.imports (actor, workbook)
+SELECT 'synthetic', decode(string_agg(md5(i::text), '' ORDER BY i), 'hex')
+FROM generate_series(1,65536) AS i;
 SQL
 export ROLE_PREFIX="$PGDATABASE" SUMMARY_SQL
 SUMMARY_SQL=$(<deploy/backup/summary.sql)
@@ -30,13 +33,24 @@ createdb "$target"
 created=true
 age -d -i "$work/key" "$work/dump.age" | PGDATABASE="$target" bash deploy/backup/restore.sh
 [[ $(psql -XAtw -d "$target" -c 'SELECT count(*) FROM requests.requests WHERE total_rub=900') == 1 ]]
+[[ $(psql -XAtw -d "$target" -c 'SELECT octet_length(workbook) FROM exchange.imports') == 1048576 ]]
 echo 'PASS: synthetic PostgreSQL backup and restore'
 
 # A second restore into an occupied database must not expose the failing SQL.
 code=0
 age -d -i "$work/key" "$work/dump.age" |
   PGDATABASE="$target" bash deploy/backup/restore.sh >"$work/output" 2>&1 || code=$?
-[[ $code == 47 && ! -s "$work/output" ]]
+[[ $code == 47 && $(<"$work/output") == "phase=schema reason=already-exists" ]]
+code=0
+{ printf 'tireshop-v1|1|2|3|4|5|6|7|8|9\n'; pg_dump -w -Fc -t catalog.products; } |
+  PGDATABASE="$target" KNOWN_TABLES=catalog.products bash deploy/backup/restore.sh >"$work/output" 2>&1 || code=$?
+pattern='^phase=table reason=already-exists table=catalog\.products SQLSTATE=42P07 source=[a-z_]+\.c:[0-9]+$'
+[[ $code == 47 && $(<"$work/output") =~ $pattern ]]
+echo 'PASS: table error reports only a known object, SQLSTATE and PostgreSQL source location'
+code=0
+printf 'tireshop-v1|1|2|3|4|5|6|7|8|9\nPGDMP' |
+  PGDATABASE="$target" bash deploy/backup/restore.sh >"$work/output" 2>&1 || code=$?
+[[ $code == 47 && $(<"$work/output") == "phase=archive reason=short-read" ]]
 code=0
 bash deploy/backup/restore.sh <<< 'invalid' || code=$?
 [[ $code == 46 ]]

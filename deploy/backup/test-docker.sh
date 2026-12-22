@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 container=(docker run --rm -i --user postgres --read-only --cap-drop ALL
   --network none --tmpfs "/tmp:rw,nosuid,nodev,mode=1777,size=256m" --security-opt no-new-privileges
   --log-driver none --entrypoint /bin/bash --env ROLE_PREFIX=defaultdb
-  --env "SUMMARY_SQL=$(<deploy/backup/summary.sql)" postgres:18.6 -c)
+  --env "SUMMARY_SQL=$(<deploy/backup/summary.sql)" postgres:18.7 -c)
 fixture=$(cat <<'SCRIPT'
 psql -Xqw -v ON_ERROR_STOP=1 <<'SQL'
 CREATE SCHEMA catalog AUTHORIZATION defaultdb_migrator;
@@ -16,6 +16,8 @@ CREATE TABLE catalog.goose_db_version AS SELECT 1 AS version_id, true AS is_appl
 CREATE TABLE requests.goose_db_version AS SELECT 2 AS version_id, true AS is_applied;
 CREATE TABLE exchange.goose_db_version AS SELECT 3 AS version_id, true AS is_applied;
 CREATE TABLE catalog.products AS SELECT 1 AS id;
+-- A pre-18.7 pg_dump can emit this reserved option against newer servers.
+ALTER TABLE ONLY catalog.products ALTER COLUMN id SET (pg_attver=123);
 CREATE VIEW catalog.request_products_v1 AS SELECT * FROM catalog.products;
 CREATE TABLE requests.requests AS SELECT 900 AS total_rub;
 CREATE TABLE requests.request_items AS SELECT 900 AS total_rub;
