@@ -4,10 +4,11 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 fail() { echo "$*" >&2; exit 1; }
+usage='Usage: bash scripts/backup.sh create | verify [archive]'
 case ${1:-} in
-  create) [[ $# == 1 ]] || exit 2 ;;
-  verify) [[ $# -le 2 ]] || exit 2 ;;
-  *) fail 'Usage: bash scripts/backup.sh create | verify [archive]' ;;
+  create) [[ $# == 1 ]] || fail "$usage" ;;
+  verify) [[ $# -le 2 ]] || fail "$usage" ;;
+  *) fail "$usage" ;;
 esac
 [[ ! -e /.dockerenv && ! -e /run/.containerenv ]] || fail 'Run on the trusted host outside the dev container.'
 [[ -z "${DOCKER_HOST:-}" || "$DOCKER_HOST" == unix://* ]] || fail 'Use a local Docker engine.'
@@ -25,9 +26,16 @@ done
 key="$key_dir/backup.agekey"
 if [[ -f "$key" && ! -L "$key" ]]; then chmod 600 "$key"; fi
 [[ ! -L "$key" ]] || fail 'Refusing a symlink as the backup key.'
-mise install --locked age
-age=$(mise which age)
-keygen=$(mise which age-keygen)
+# A bare "age" may resolve to a global range whose lockfile is unrelated.
+version=$(mise config get --file "$PWD/mise.toml" tools.age)
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Expected an exact age version in mise.toml.'
+tool="age@$version"
+if ! age=$(mise which --tool "$tool" age 2>/dev/null); then
+  mise install --locked "$tool" ||
+    fail 'Check that mise config ls includes the project mise.toml. See docs/guides/backups.md.'
+  age=$(mise which --tool "$tool" age)
+fi
+keygen=$(mise which --tool "$tool" age-keygen)
 SUMMARY_SQL=$(<deploy/backup/summary.sql)
 image=postgres:18.6
 container=(docker run --rm -i --user postgres --read-only --cap-drop ALL

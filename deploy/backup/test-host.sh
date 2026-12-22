@@ -1,25 +1,22 @@
 #!/usr/bin/env bash
-# Disposable host simulation. Real age, no Google or Docker access.
+# Disposable host simulation. Real mise and age, no Google or Docker access.
 set -euo pipefail
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture"/{repo/scripts,repo/deploy,home}
 cp -R deploy/backup "$fixture/repo/deploy/"
+cp mise.toml mise.lock "$fixture/repo/"
 sed '/^\[\[ ! -e \/.dockerenv /d' scripts/backup.sh > "$fixture/repo/scripts/backup.sh"
-export age_bin keygen_bin
-age_bin=$(command mise which age)
-keygen_bin=$(command mise which age-keygen)
+version=$(mise config get --file mise.toml tools.age)
+installed=$(mise where "age@$version")
 cd "$fixture/repo"
 export HOME="$fixture/home"
+export MISE_CONFIG_DIR="$HOME/config" MISE_STATE_DIR="$HOME/state" MISE_DATA_DIR="$HOME/data"
+export MISE_ENV='' MISE_OFFLINE=1
 unset DOCKER_HOST
-mise() {
-  case "$*" in
-    'install --locked age') ;;
-    'which age') echo "$age_bin" ;;
-    'which age-keygen') echo "$keygen_bin" ;;
-    *) exit 1 ;;
-  esac
-}
+mkdir -p "$MISE_CONFIG_DIR"
+printf '[tools]\nage = "1.4"\n' > "$MISE_CONFIG_DIR/config.toml"
+mise trust --ignore ./mise.toml
 gcloud() {
   [[ "${offline:-}" != yes ]] || exit 1
   case "$*" in
@@ -45,10 +42,19 @@ docker() {
     *) exit 1 ;;
   esac
 }
-export -f docker gcloud mise
+export -f docker gcloud
 run_backup() { bash scripts/backup.sh "$@" >>"$fixture/log" 2>&1; }
+# Missing version and ignored project must fail before fetching any credentials.
+if run_backup create; then exit 1; fi
+grep -q 'mise config ls' "$fixture/log"
+[[ ! -e "$HOME/.config/tireshop/backup.agekey" ]]
+mkdir -p "$MISE_DATA_DIR/installs/age"
+cp -R "$installed" "$MISE_DATA_DIR/installs/age/$version"
 run_backup create
 offline=yes run_backup verify
+mise trust ./mise.toml
+offline=yes run_backup verify
+echo 'PASS: project age version with a global range and an ignored or active project'
 archives="$HOME/Backups/tireshop"
 cp "$archives"/*.age "$fixture/original"
 for broken in dump restore; do

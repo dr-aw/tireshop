@@ -18,6 +18,17 @@ gcloud auth list --filter=status:ACTIVE
 bash scripts/backup.sh create
 ```
 
+Скрипт читает точную версию age из [mise.toml](../../mise.toml) и использует
+её для обеих команд, `age` и `age-keygen`. Если версия уже установлена через
+mise, повторная установка не нужна. Глобальный выбор версии можно оставить.
+При первой установке скрипт использует `--locked` и [mise.lock](../../mise.lock).
+
+Если mise сообщает `No lockfile URL` или `is not in the lockfile`, выполните
+`mise config ls` из корня проекта. Если в списке отсутствует проектный
+`mise.toml`, проверьте его содержимое и для доверенной копии выполните
+`mise trust ./mise.toml`. Повторите команду создания. Отключать `--locked`
+или перегенерировать файл версий не требуется.
+
 Если сессия истекла, выполните `gcloud auth login`. Скрипт получает пароль
 и CA из Secret Manager, передаёт их по стандартному вводу во временный
 контейнер и подключается с TLS `verify-full`. Для одного снимка нужны два
@@ -80,7 +91,8 @@ bash scripts/backup.sh verify "/Volumes/Backup/tireshop-EXAMPLE.age"
 ```bash
 set -o pipefail
 archive="$HOME/Backups/tireshop/tireshop-EXAMPLE.age"
-"$(mise which age)" -d -i "$HOME/.config/tireshop/backup.agekey" "$archive" |
+version=$(mise config get --file ./mise.toml tools.age)
+"$(mise which --tool "age@$version" age)" -d -i "$HOME/.config/tireshop/backup.agekey" "$archive" |
   (IFS= read -r header && cat) |
   docker run --rm -i --network none --log-driver none --user postgres --entrypoint /bin/bash postgres:18.6 -c 'pg_restore --list && cat >/dev/null'
 ```
