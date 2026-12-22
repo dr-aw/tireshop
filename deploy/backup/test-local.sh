@@ -32,6 +32,16 @@ age -d -i "$work/key" "$work/dump.age" | PGDATABASE="$target" bash deploy/backup
 [[ $(psql -XAtw -d "$target" -c 'SELECT count(*) FROM requests.requests WHERE total_rub=900') == 1 ]]
 echo 'PASS: synthetic PostgreSQL backup and restore'
 
+# A second restore into an occupied database must not expose the failing SQL.
+code=0
+age -d -i "$work/key" "$work/dump.age" |
+  PGDATABASE="$target" bash deploy/backup/restore.sh >"$work/output" 2>&1 || code=$?
+[[ $code == 47 && ! -s "$work/output" ]]
+code=0
+bash deploy/backup/restore.sh <<< 'invalid' || code=$?
+[[ $code == 46 ]]
+echo 'PASS: invalid header and pg_restore errors have distinct codes and do not print data'
+
 # Check failure propagation through both the encryption stream and psql's shell.
 age-keygen -o "$work/wrong" 2>/dev/null
 if age -d -i "$work/wrong" "$work/dump.age" >/dev/null 2>&1; then exit 1; fi

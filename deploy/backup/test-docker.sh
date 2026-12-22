@@ -31,6 +31,10 @@ source_script="$(cat deploy/backup/cluster.sh)
 $fixture
 $(cat deploy/backup/snapshot.sh)"
 result=$("${container[@]}" "$source_script" </dev/null |
-  "${container[@]}" "$(cat deploy/backup/{cluster,restore}.sh)")
+  "${container[@]}" "$(cat deploy/backup/{cluster,restore}.sh)") || {
+  status=$?
+  echo "FAIL: isolated PostgreSQL 18 container test (exit $status)" >&2
+  exit "$status"
+}
 [[ "$result" == 'catalog=1 requests=2 exchange=3' ]]
 echo 'PASS: isolated PostgreSQL 18 container restore'

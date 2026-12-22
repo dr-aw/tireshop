@@ -4,9 +4,9 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 fail() { echo "$*" >&2; exit 1; }
-usage='Usage: bash scripts/backup.sh create | verify [archive]'
+usage='Usage: bash scripts/backup.sh create | retry | verify [archive]'
 case ${1:-} in
-  create) [[ $# == 1 ]] || fail "$usage" ;;
+  create|retry) [[ $# == 1 ]] || fail "$usage" ;;
   verify) [[ $# -le 2 ]] || fail "$usage" ;;
   *) fail "$usage" ;;
 esac
@@ -24,6 +24,7 @@ for dir in "$archive_dir" "$key_dir"; do
   chmod 700 "$dir"
 done
 key="$key_dir/backup.agekey"
+printf 'Archive directory: %s\nLocal key: %s\n' "$archive_dir" "$key"
 if [[ -f "$key" && ! -L "$key" ]]; then chmod 600 "$key"; fi
 [[ ! -L "$key" ]] || fail 'Refusing a symlink as the backup key.'
 # A bare "age" may resolve to a global range whose lockfile is unrelated.
@@ -41,17 +42,53 @@ image=postgres:18.6
 container=(docker run --rm -i --user postgres --read-only --cap-drop ALL
   --security-opt no-new-privileges --log-driver none --entrypoint /bin/bash
   --env "SUMMARY_SQL=$SUMMARY_SQL")
+restore_error() {
+  local reason
+  case "$1" in
+    41) reason='initdb could not initialize the temporary cluster' ;;
+    42) reason='pg_ctl could not start the temporary server' ;;
+    43) reason='createdb could not create the temporary database' ;;
+    44) reason='could not create the temporary roles' ;;
+    45) reason='no decrypted header, check the key and archive' ;;
+    46) reason='invalid snapshot header, check the archive format' ;;
+    47) reason='pg_restore could not load the archive' ;;
+    48) reason='pg_restore needs a role missing from the temporary cluster' ;;
+    49) reason='PostgreSQL ran out of space or memory' ;;
+    50) reason='restored data violates a database constraint' ;;
+    51) reason='could not read the restored data for comparison' ;;
+    52) reason='restored counts, totals or schema versions differ from the snapshot' ;;
+    53) reason='could not query the restored grants' ;;
+    54) reason='restored grants differ from the required permissions' ;;
+    125|126|127) reason='Docker could not launch the restore container' ;;
+    137) reason='restore container was killed, check Docker memory' ;;
+    *) reason='check age decryption and run bash deploy/backup/test-docker.sh' ;;
+  esac
+  fail "Restore failed ($1): $reason."
+}
 verify() {
   local versions
   [[ -s "$key" && -s "$1" ]] || fail 'Missing archive or backup key.'
-  echo 'Restoring into an isolated PostgreSQL instance…'
+  echo "Restoring into an isolated PostgreSQL instance: $1"
   versions=$("$age" -d -i "$key" "$1" |
     "${container[@]}" --network none --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=3g --env ROLE_PREFIX=defaultdb \
       "$image" -c "$(cat deploy/backup/{cluster,restore}.sh)" 2>/dev/null) ||
-    fail 'Restore failed. Check the key, archive, Docker memory, schema and roles.'
+    restore_error "$?"
   [[ "$versions" =~ ^catalog=[0-9]+\ requests=[0-9]+\ exchange=[0-9]+$ ]] || fail 'Missing verification result.'
   echo "PASS: restore, schema versions, grants and order totals. $versions"
 }
+publish() {
+  local archive="$archive_dir/tireshop-${1##*/unverified-}"
+  [[ -f "$1" && ! -L "$1" ]] || fail 'No unverified archive to retry.'
+  verify "$1"
+  ln "$1" "$archive"
+  rm "$1"
+  echo "Saved $archive"
+}
+if [[ "$1" == retry ]]; then
+  for file in "$archive_dir"/unverified-*.age; do pending=$file; done
+  publish "$pending"
+  exit
+fi
 if [[ "$1" == verify ]]; then
   archive=${2:-}
   if [[ -z "$archive" ]]; then
@@ -61,7 +98,7 @@ if [[ "$1" == verify ]]; then
   exit
 fi
 if [[ ! -f "$key" ]]; then
-  for file in "$archive_dir"/tireshop-*.age; do
+  for file in "$archive_dir"/{tireshop,unverified}-*.age; do
     [[ ! -e "$file" ]] || fail 'Restore the original age key first.'
   done
   "$keygen" -o "$key" 2>/dev/null || fail 'Cannot create a new age key.'
@@ -71,7 +108,7 @@ recipient=$("$keygen" -y "$key")
 work=$(mktemp -d "$archive_dir/.pending.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
-archive="$archive_dir/tireshop-$(date -u +%Y%m%dT%H%M%SZ)-${work##*.}.age"
+pending="$archive_dir/unverified-$(date -u +%Y%m%dT%H%M%SZ)-${work##*.}.age"
 credentials() {
   export CLOUDSDK_CORE_LOG_HTTP=false CLOUDSDK_CORE_DISABLE_FILE_LOGGING=true
   gcloud secrets versions access latest --secret=tireshop-migration-password --project=tireshop-513806 --quiet || return 1
@@ -83,6 +120,7 @@ credentials | "${container[@]}" --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=8m \
   "$image" -c "$(cat deploy/backup/{dump,snapshot}.sh)" 2>/dev/null |
   "$age" -r "$recipient" -o "$work/backup.age" ||
   fail 'Backup failed. Check gcloud access, Docker, Aiven connectivity and migration login.'
-verify "$work/backup.age"
-ln "$work/backup.age" "$archive"
-echo "Saved $archive"
+# Retain only complete encrypted streams for a networkless retry.
+ln "$work/backup.age" "$pending"
+echo 'If verification fails, retry locally with: bash scripts/backup.sh retry'
+publish "$pending"

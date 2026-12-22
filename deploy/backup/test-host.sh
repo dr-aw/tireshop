@@ -32,7 +32,11 @@ docker() {
     run)
       [[ "$*" != *synthetic* && "$*" == *'--log-driver none'* && "$*" != *'--mount'* ]] || exit 1
       if [[ "$*" == *'--network none'* ]]; then
-        [[ "$(cat)" == synthetic-data && "${broken:-}" != restore ]] || exit 1
+        [[ "$(cat)" == synthetic-data ]] || exit 1
+        if [[ "${broken:-}" == restore ]]; then
+          echo 'synthetic private detail' >&2
+          exit 48
+        fi
         echo 'catalog=16 requests=12 exchange=1'
       else
         [[ "$(cat)" == $'synthetic-password\nsynthetic-cert' ]] || exit 1
@@ -57,10 +61,18 @@ offline=yes run_backup verify
 echo 'PASS: project age version with a global range and an ignored or active project'
 archives="$HOME/Backups/tireshop"
 cp "$archives"/*.age "$fixture/original"
-for broken in dump restore; do
-  if broken="$broken" run_backup create; then exit 1; fi
-done
+if broken=dump run_backup create; then exit 1; fi
 [[ $(find "$archives" -mindepth 1 | wc -l) == 1 ]]
-cmp "$fixture/original" "$archives"/*.age
-if grep -q synthetic "$fixture/log" "$fixture/original"; then exit 1; fi
+if broken=restore run_backup create; then exit 1; fi
+grep -q 'Restore failed (48): pg_restore needs a role' "$fixture/log"
+pending=("$archives"/unverified-*.age)
+[[ -s "${pending[0]}" ]]
+cmp "$fixture/original" "$archives"/tireshop-*.age
+if offline=yes broken=restore run_backup retry; then exit 1; fi
+offline=yes run_backup verify
+if grep -q synthetic "$fixture/log" "$fixture/original" "${pending[0]}"; then exit 1; fi
+offline=yes run_backup retry
+[[ ! -e "${pending[0]}" && -s "${pending[0]/unverified-/tireshop-}" ]]
+if offline=yes run_backup retry; then exit 1; fi
+echo 'PASS: restore failure is redacted, encrypted snapshot can be retried offline'
 echo 'PASS: offline verification and preservation of previous backups on failure'
