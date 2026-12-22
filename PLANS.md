@@ -142,6 +142,9 @@ digest и MIGRATION_BUNDLE существующей Job. Владелец под
   сборку, lint, тесты, архив для amd64 и diff.
 - [x] Владелец подтвердил check, migrate и release в GCP.
 - [x] Владелец подтвердил восстановление копии Aiven на Mac.
+- [x] Подготовить [проверку IAM](docs/guides/migration-job.md#проверить-права-мигратора)
+  через gcloud и Policy Troubleshooter. На тестовых ответах проверены
+  роли Job, недостающие и лишние разрешения, отказ при неполном ответе.
 - [ ] Подтвердить эффективные права IAM, выполнение Job и повтор.
   Доступа к production в dev container нет.
 
