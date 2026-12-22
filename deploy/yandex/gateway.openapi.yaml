@@ -1,0 +1,272 @@
+# Source for mise run gateway:render. Servers and variable defaults come from services.json.
+openapi: 3.0.0
+info:
+  title: tireshop-pilot
+  version: 1.2.3
+
+paths:
+  /:
+    get:
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: tireshop-frontend-01
+        object: 'index.html'
+        service_account_id: aje9cmgqvh98no7k8ipt
+
+  /about:
+    get:
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: tireshop-frontend-01
+        object: 'about/index.html'
+        service_account_id: aje9cmgqvh98no7k8ipt
+
+  /blog:
+    get:
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: tireshop-frontend-01
+        object: 'blog/index.html'
+        service_account_id: aje9cmgqvh98no7k8ipt
+
+  /blog/{slug}:
+    get:
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: tireshop-frontend-01
+        object: 'blog/{slug}/index.html'
+        error_object:
+          object: 404.html
+          statusCode: 404
+        service_account_id: aje9cmgqvh98no7k8ipt
+
+  /contacts:
+    get:
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: tireshop-frontend-01
+        object: 'contacts/index.html'
+        service_account_id: aje9cmgqvh98no7k8ipt
+
+  /cart:
+    get:
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: tireshop-frontend-01
+        object: 'cart/index.html'
+        service_account_id: aje9cmgqvh98no7k8ipt
+
+  /catalog/{page+}:
+    get:
+      parameters:
+        - name: page
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: tireshop-frontend-01
+        object: 'catalog/{page}/index.html'
+        error_object:
+          object: 404.html
+          statusCode: 404
+        service_account_id: aje9cmgqvh98no7k8ipt
+
+  /products/{id}:
+    get:
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: tireshop-frontend-01
+        object: 'products/{id}.html'
+        error_object:
+          object: 404.html
+          statusCode: 404
+        service_account_id: aje9cmgqvh98no7k8ipt
+
+  /administrator:
+    get:
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: tireshop-frontend-01
+        object: 'administrator.html'
+        service_account_id: aje9cmgqvh98no7k8ipt
+
+  /api/catalog/revision:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: 'https://${var.catalog_host}/api/catalog/revision'
+
+  /api/requests/revision:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: 'https://${var.requests_host}/api/requests/revision'
+
+  /api/exchange/revision:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: 'https://${var.exchange_host}/api/exchange/revision'
+
+  /api/products:
+    get:
+      x-yc-apigateway-integration:
+        type: http
+        url: 'https://${var.catalog_host}/api/products'
+        query:
+          '*': '*'
+
+  /api/products/{rest+}:
+    get:
+      parameters:
+        - name: rest
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: http
+        url: 'https://${var.catalog_host}/api/products/{rest}'
+        query:
+          '*': '*'
+
+  /api/admin/products:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: 'https://${var.catalog_host}/api/admin/products'
+        headers:
+          '*': '*'
+          Host: '${var.catalog_host}'
+        query:
+          '*': '*'
+
+  /api/admin/products/{rest+}:
+    x-yc-apigateway-any-method:
+      parameters:
+        - name: rest
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: http
+        url: 'https://${var.catalog_host}/api/admin/products/{rest}'
+        headers:
+          '*': '*'
+          Host: '${var.catalog_host}'
+        query:
+          '*': '*'
+
+  /api/admin/exchange:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: 'https://${var.exchange_host}/api/admin/exchange'
+        headers:
+          '*': '*'
+          Host: '${var.exchange_host}'
+        query:
+          '*': '*'
+
+  /api/admin/exchange/{rest+}:
+    x-yc-apigateway-any-method:
+      parameters:
+        - name: rest
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: http
+        url: 'https://${var.exchange_host}/api/admin/exchange/{rest}'
+        headers:
+          '*': '*'
+          Host: '${var.exchange_host}'
+        query:
+          '*': '*'
+
+  /api/admin/materials:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: http
+        url: 'https://${var.catalog_host}/api/admin/materials'
+        headers:
+          '*': '*'
+          Host: '${var.catalog_host}'
+        query:
+          '*': '*'
+
+  /api/admin/materials/{rest+}:
+    x-yc-apigateway-any-method:
+      parameters:
+        - name: rest
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: http
+        url: 'https://${var.catalog_host}/api/admin/materials/{rest}'
+        headers:
+          '*': '*'
+          Host: '${var.catalog_host}'
+        query:
+          '*': '*'
+
+  /api/admin/{rest+}:
+    x-yc-apigateway-any-method:
+      parameters:
+        - name: rest
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: http
+        url: 'https://${var.requests_host}/api/admin/{rest}'
+        headers:
+          '*': '*'
+          Host: '${var.requests_host}'
+        query:
+          '*': '*'
+
+  /api/requests:
+    post:
+      x-yc-apigateway-integration:
+        type: http
+        url: 'https://${var.requests_host}/api/requests'
+        headers:
+          '*': '*'
+          Host: '${var.requests_host}'
+
+  /{path+}:
+    get:
+      parameters:
+        - name: path
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: tireshop-frontend-01
+        object: '{path}'
+        error_object:
+          object: 404.html
+          statusCode: 404
+        service_account_id: aje9cmgqvh98no7k8ipt

@@ -226,16 +226,16 @@ workflow. При частичной выкладке запиши фактиче
 
 ## Маршруты API Gateway
 
-Для GitOps добавьте [три маршрута проверки ревизий](gateway-revisions.md).
+Для GitOps соберите [OpenAPI из Git](gateway-revisions.md) с тремя маршрутами проверки ревизий.
 
-Правила API идут перед маршрутами статики. Для каждого префикса настройте точный
-путь и вариант со звёздочкой. Целевой адрес содержит HTTPS URL сервиса и исходный путь.
+Специальные правила API идут перед общим правилом админки и обработчиком
+статики `/{path+}`. Целевой адрес содержит HTTPS URL сервиса и исходный путь.
 
 | Префикс в порядке проверки | Сервис |
 | --- | --- |
-| `/api/admin/exchange` | exchange |
-| `/api/admin/materials`, `/api/admin/products`, `/api/products` | catalog |
-| `/api/admin`, `/api/requests` | requests |
+| `/api/admin/exchange` и вложенные пути | exchange |
+| `/api/admin/materials`, `/api/admin/products`, `GET /api/products` и вложенные пути | catalog |
+| `/api/admin/{rest+}`, `POST /api/requests` | requests |
 
 После обновления трёх API и статики откройте настройки в админке.
 Пока видна сводка, проверки выполняются при открытии и каждые 6 секунд.

@@ -29,6 +29,11 @@ test-results/
 .rumdl_cache
 *.swp
 
+# Local database backups and age identities must stay outside the checkout.
+*.age
+*.agekey
+*.dump
+
 # Terraform local state and operator configuration (never application credentials).
 **/.terraform/
 *.tfstate

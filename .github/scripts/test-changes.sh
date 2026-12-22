@@ -67,7 +67,7 @@ git commit -qm monitoring
 check monitoring HEAD^ $'backend=false\nfrontend=false\ninfra=true\nmarkdown=false'
 # Changes from multiple pushes since the last success must all be covered.
 check multiple-commits HEAD~3 $'backend=false\nfrontend=false\ninfra=true\nmarkdown=true'
-for path in deploy/migrator/main.tf deploy/yandex/main.tf deploy/environments/cloud-run.json deploy/drift.sh; do
+for path in deploy/migrator/main.tf deploy/yandex/main.tf deploy/environments/cloud-run.json deploy/environments/services.json deploy/drift.sh; do
   mkdir -p "$(dirname "$path")"
   echo fixture > "$path"
   git add "$path"

@@ -96,6 +96,8 @@ variable "secret_versions" {
 }
 
 locals {
+  endpoints         = jsondecode(file("${path.module}/../environments/services.json"))
+  app_origins       = join(",", [local.endpoints.gateway_default, local.endpoints.storefront_www, local.endpoints.gateway])
   exchange_enabled  = var.exchange_secret_versions != null
   services          = toset(var.prepare_exchange ? ["catalog", "requests", "exchange"] : ["catalog", "requests"])
   deployed_services = toset(local.exchange_enabled ? ["catalog", "requests", "exchange"] : ["catalog", "requests"])
@@ -187,7 +189,7 @@ resource "google_cloud_run_v2_service" "api" {
           PGUSER                             = "defaultdb_${each.key}_login"
           PGSSLROOTCERT                      = "/etc/tireshop-ca/ca.pem"
           PGPOOL_MAX_CONNS                   = "4"
-          APP_ORIGINS                        = "https://d5d1rv6s94m1voi96dg6.y0g3kng5.apigw.yandexcloud.net,https://www.gruztyres38.ru,https://gruztyres38.ru"
+          APP_ORIGINS                        = local.app_origins
           "${upper(each.key)}_PASSWORD_FILE" = "/etc/tireshop-password/password"
           }, contains(["catalog", "exchange"], each.key) && var.requests_service_url != "" ? {
           ADMIN_SESSION_URL = "${var.requests_service_url}/api/admin/session"
