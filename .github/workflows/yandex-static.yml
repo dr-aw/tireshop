@@ -183,5 +183,5 @@ jobs:
               revision: context.sha,
               version: fs.readFileSync('VERSION', 'utf8').trim(),
               marker: JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/confirmed.json', 'utf8')),
-              url: require('./deploy/environments/cloud-run.json').runtime.requests_service_url
+              url: require('./deploy/environments/services.json').requests
             })

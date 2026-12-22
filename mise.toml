@@ -151,6 +151,19 @@ depends = ["security:frontend"]
 description = "Typecheck and build static frontend without Go or database access"
 run = "tsc -p frontend && bun frontend/scripts/build.tsx"
 
+[tasks."gateway:render"]
+description = "Render the Gateway specification locally for owner review"
+run = '''
+set -eu
+(cd deploy/terraform && bash config.sh render >/dev/null)
+mkdir -p build
+candidate=$(mktemp build/gateway.yaml.XXXXXX)
+trap 'rm -f "$candidate"' EXIT
+bun deploy/yandex/gateway.mjs > "$candidate"
+mv "$candidate" build/gateway.yaml
+echo 'Rendered build/gateway.yaml'
+'''
+
 [tasks."infra:check"]
 description = "Validate Terraform and run mocked plans without cloud credentials"
 run = '''
@@ -167,6 +180,8 @@ bash deploy/monitoring/tests/release.sh
 bash deploy/terraform/tests/settings.sh
 bash deploy/terraform/tests/config.sh
 bash deploy/terraform/tests/drift.sh
+bun test deploy/yandex/tests/gateway.test.mjs
+bun deploy/yandex/gateway.mjs >/dev/null
 '''
 
 [tasks."test:bootstrap"]

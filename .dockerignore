@@ -6,6 +6,7 @@
 !.env.example
 
 .secrets/
+.tmp/
 
 node_modules
 dist

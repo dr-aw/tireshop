@@ -4,8 +4,8 @@ set -euo pipefail
 config=../environments/cloud-run.json
 case "${1:?}" in
   check|render) jq -es 'if length==1 then .[0] else error("Expected one configuration") end' "$config" |
-    jq -e --arg mode "$1" -f config.jq ;;
-  export) jq -e --arg mode export -f config.jq ;;
+    jq -e --slurpfile services ../environments/services.json --arg mode "$1" -f config.jq ;;
+  export) jq -e --slurpfile services ../environments/services.json --arg mode export -f config.jq ;;
   path)
     bash config.sh render > "$2/production.tfvars.json"
     echo "$2/production.tfvars.json" ;;

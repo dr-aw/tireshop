@@ -17,6 +17,10 @@
 
 [Подключение GitOps](docs/guides/gitops.md) · [Этапы CI/CD](CI-CD.md) · [Импорт Yandex Cloud](docs/guides/yandex.md)
 
+Адреса API и шлюза хранятся в [services.json](deploy/environments/services.json).
+Команда `mise run gateway:render` собирает [спецификацию Yandex Gateway](docs/guides/gateway-revisions.md)
+в `build/gateway.yaml`. Владелец обновляет шлюз отдельно.
+
 ## Архитектура и инструменты
 
 | Компонент | Для чего используется |

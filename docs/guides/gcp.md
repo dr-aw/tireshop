@@ -173,9 +173,9 @@ Origin не является сетевой аутентификацией. Дл
 
 ## 5. Подключить API Gateway и проверить
 
-В API Gateway настроить маршруты API отдельно от статики: products и
-admin/products в catalog, requests и остальные admin маршруты в requests,
-с сохранением полного пути. Проверить POST/PATCH, Set-Cookie, вход/выход и Origin.
+Соберите [спецификацию шлюза из Git](gateway-revisions.md) и сверьте
+[маршруты API](deployment.md#маршруты-api-gateway).
+Проверьте POST/PATCH, Set-Cookie, вход/выход и Origin.
 Frontend должен обращаться к `/api` на собственном origin, без DB secrets.
 Медиа и готовый HTML для SEO остаются отдельными задачами плана.
 
@@ -364,7 +364,9 @@ terraform plan -lock-timeout=60s -var-file=production.tfvars -var-file=import-im
 Оба режима настройки работают при включённом GitOps и используют общую
 очередь с релизами. Они не запускают миграции и публикацию витрины.
 
-Меняй [настройки Cloud Run](../../deploy/environments/cloud-run.json) через PR.
+Меняй [настройки Cloud Run](../../deploy/environments/cloud-run.json) и
+[адреса сервисов](../../deploy/environments/services.json) через PR. При запуске
+Terraform сохраняй соседний каталог `deploy/environments` для чтения `APP_ORIGINS`.
 В `runtime` хранятся имена и номера версий секретов. Их значения остаются
 в Secret Manager. Образы workflow получает отдельно. При первом переходе
 на Git [проверь drift](gitops.md#2-перенести-настройки-cloud-run).

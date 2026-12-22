@@ -280,8 +280,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Prepare locked Terraform
-        run: bash .github/scripts/setup-ci.sh terraform
+      - name: Prepare locked Terraform and Bun
+        run: bash .github/scripts/setup-ci.sh terraform bun
       - uses: ./.github/actions/cache-terraform
       - name: Validate infrastructure without cloud credentials
         run: mise run infra:check
