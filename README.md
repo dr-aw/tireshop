@@ -105,9 +105,15 @@ API, собирает витрину из снимка каталога и пр�
 
 ## Публикация
 
-[Локальная копия PostgreSQL и проверка восстановления](docs/guides/backups.md)
-выполняются владельцем на Mac перед миграциями. При запущенном Docker
-из корня проекта выполните `bash scripts/backup.sh create`.
+Перед первой копией PostgreSQL владелец на Mac один раз
+[создаёт логин backup в Aiven](docs/guides/backups.md#логин-backup-в-aiven)
+и [сохраняет пароль в Secret Manager](docs/guides/backups.md#подготовить-google-cloud).
+При запущенном Docker команда `bash scripts/backup.sh create` из корня проекта
+[сохраняет локальную копию и проверяет восстановление](docs/guides/backups.md#создать-копию).
+Для [автоматических копий в Google Cloud](docs/guides/backups.md#пробный-запуск-в-google-cloud)
+соберите Job командой `mise run backup:prepare` в dev container и проверьте
+восстановление на Mac. Затем [включите расписание](docs/guides/backups.md#расписание-и-контроль)
+командой `bash deploy/backup/production.sh schedule` и введите адрес для писем об ошибках.
 
 Версию сборки смотрите рядом с логотипом в админке. Нажмите на номер,
 чтобы прочитать [изменения на русском](CHANGELOG.md).

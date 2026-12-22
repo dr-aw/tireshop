@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Always create a NEW database; never reset a caller-supplied database.
-export PGDATABASE="tireshop_test_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+PGDATABASE="tireshop_test_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+export PGDATABASE
 source scripts/local-db-env.sh
 created=false
 cleanup() {
@@ -15,7 +16,9 @@ cleanup() {
     fi
     if ! psql -X -d postgres -v ON_ERROR_STOP=1 -v database="$PGDATABASE" <<'SQL'
 SELECT format('DROP ROLE IF EXISTS %I', :'database' || suffix)
-FROM (VALUES ('_requests'), ('_exchange'), ('_catalog'), ('_migrator')) AS roles(suffix)
+FROM (VALUES ('_requests'), ('_exchange'), ('_catalog'), ('_migrator'),
+             ('_backup_login'), ('_backup')) AS roles(suffix)
+WHERE EXISTS (SELECT FROM pg_roles WHERE rolname = :'database' || suffix)
 \gexec
 SQL
     then

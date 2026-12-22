@@ -65,3 +65,50 @@ sed 's/pg_dump -w/pg_dump --synthetic-failure/' deploy/backup/snapshot.sh > "$wo
 if bash "$work/fail.sh" >/dev/null 2>"$work/error"; then exit 1; fi
 grep -q synthetic-failure "$work/error"
 echo 'PASS: wrong key, broken archive and interrupted pg_dump rejected'
+
+# The first archive above predates the reader. Verify the new ACLs and that
+# pg_dump can read all migrated tables and sequences under the restricted role.
+login="${PGDATABASE}_backup_login"
+password=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+printf '%s\n%s\n' "$password" "$password" |
+  setsid --wait psql -Xqw --single-transaction -v ON_ERROR_STOP=1 -v backup_login="$login" \
+    -f deploy/aiven/backup-user.sql -f deploy/aiven/check-backup-user.sql -c "\\password $login"
+dropdb "$target"
+created=false
+createdb "$target"
+created=true
+# Commit an order in a separate writer session between summary and pg_dump.
+# The restricted dump must see the earlier snapshot, with only one order.
+cat > "$work/order-then-dump" <<'SCRIPT'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$PGUSER" == "${PGDATABASE}_backup_login" ]]
+(
+  source scripts/local-db-env.sh
+  psql -Xqw -v ON_ERROR_STOP=1 -c "INSERT INTO requests.requests (customer_name,phone,total_rub) VALUES ('late','+79990000001',100)"
+)
+exec pg_dump "$@"
+SCRIPT
+# The shell started by psql expands the path after it exports the snapshot.
+# shellcheck disable=SC2016
+sed 's/pg_dump -w/bash "\\$ORDER_THEN_DUMP" -w/' deploy/backup/snapshot.sh > "$work/race.sh"
+CLOUD_BACKUP=on ORDER_THEN_DUMP="$work/order-then-dump" PGUSER="$login" PGPASSWORD="$password" bash "$work/race.sh" |
+  age -r "$recipient" -o "$work/reader.age"
+sed 's/<= 15 AS available/<= 0 AS available/' deploy/backup/snapshot.sh > "$work/busy.sh"
+if CLOUD_BACKUP=on PGUSER="$login" PGPASSWORD="$password" bash "$work/busy.sh" >"$work/blocked" 2>/dev/null; then exit 1; fi
+[[ ! -s "$work/blocked" ]]
+echo 'PASS: a busy database stops cloud export before emitting data'
+unset password
+age -d -i "$work/key" "$work/reader.age" | PGDATABASE="$target" bash deploy/backup/restore.sh
+[[ $(psql -XAtw -c 'SELECT count(*) FROM requests.requests') == 2 ]]
+[[ $(psql -XAtw -d "$target" -c 'SELECT count(*) FROM requests.requests') == 1 ]]
+# Database-level settings and login memberships are not part of a schema dump.
+grants=$(psql -XqAtw -d "$target" -v ON_ERROR_STOP=1 -v reader="${PGDATABASE}_backup" <<'SQL'
+SELECT has_table_privilege(:'reader', 'requests.requests', 'SELECT')
+   AND NOT has_table_privilege(:'reader', 'requests.requests', 'UPDATE')
+   AND has_sequence_privilege(:'reader', 'requests.request_history_event_id_seq', 'SELECT')
+   AND NOT has_sequence_privilege(:'reader', 'requests.request_history_event_id_seq', 'USAGE');
+SQL
+)
+[[ "$grants" == t ]]
+echo 'PASS: restricted login, consistent snapshot during an order and restored backup grants'

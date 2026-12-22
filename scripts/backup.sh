@@ -32,8 +32,8 @@ version=$(mise config get --file "$PWD/mise.toml" tools.age)
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Expected an exact age version in mise.toml.'
 tool="age@$version"
 if ! age=$(mise which --tool "$tool" age 2>/dev/null); then
-  mise install --locked "$tool" ||
-    fail 'Check that mise config ls includes the project mise.toml. See docs/guides/backups.md.'
+  source deploy/backup/mise.sh
+  install_backup_tool "$tool" ''
   age=$(mise which --tool "$tool" age)
 fi
 keygen=$(mise which --tool "$tool" age-keygen)
@@ -114,15 +114,15 @@ trap 'exit 130' INT TERM
 pending="$archive_dir/unverified-$(date -u +%Y%m%dT%H%M%SZ)-${work##*.}.age"
 credentials() {
   export CLOUDSDK_CORE_LOG_HTTP=false CLOUDSDK_CORE_DISABLE_FILE_LOGGING=true
-  gcloud secrets versions access latest --secret=tireshop-migration-password --project=tireshop-513806 --quiet || return 1
+  gcloud secrets versions access latest --secret=tireshop-backup-password --project=tireshop-513806 --quiet || return 1
   printf '\n'
   gcloud secrets versions access latest --secret=tireshop-ca --project=tireshop-513806 --quiet
 }
-echo 'Reading a consistent Aiven snapshot…'
+echo 'Reading a consistent Aiven snapshot as backup…'
 credentials | "${container[@]}" --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=8m \
   "$image" -c "$(cat deploy/backup/{dump,snapshot}.sh)" 2>/dev/null |
   "$age" -r "$recipient" -o "$work/backup.age" ||
-  fail 'Backup failed. Check gcloud access, Docker, Aiven connectivity and migration login.'
+  fail 'Backup failed. Check access to tireshop-backup-password and tireshop-ca, Docker and the Aiven backup login.'
 # Retain only complete encrypted streams for a networkless retry.
 ln "$work/backup.age" "$pending"
 echo 'If verification fails, retry locally with: bash scripts/backup.sh retry'

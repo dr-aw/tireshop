@@ -122,6 +122,18 @@ jobs:
           mise run db:lint
       - name: Test networkless backup containers on synthetic data
         run: bash deploy/backup/test-docker.sh
+      - name: Check the backup Job runtime offline
+        run: |
+          mise run backup:prepare
+          docker build --tag tireshop-backup-test - < build/backup-linux-amd64.tar.gz
+          docker run --rm --network none --read-only --cap-drop ALL --entrypoint /bin/bash tireshop-backup-test -ec '
+            test "$(id -u)" != 0
+            test -s /etc/ssl/certs/ca-certificates.crt
+            test -x /app/backup
+            command -v timeout
+            pg_dump --version | grep -F "18.7"
+            psql --version | grep -F "18.7"
+          '
 
   frontend:
     needs: repository

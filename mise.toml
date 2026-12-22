@@ -168,7 +168,7 @@ echo 'Rendered build/gateway.yaml'
 description = "Validate Terraform and run mocked plans without cloud credentials"
 run = '''
 set -e
-for root in deploy/terraform deploy/migrator deploy/monitoring deploy/yandex; do
+for root in deploy/terraform deploy/migrator deploy/backup deploy/monitoring deploy/yandex; do
   terraform fmt -check "$root"/*.tf "$root"/tests/*.tftest.hcl
   terraform -chdir="$root" init -backend=false -input=false -lockfile=readonly
   terraform -chdir="$root" validate
@@ -232,6 +232,10 @@ for test in .github/scripts/test-*.sh deploy/terraform/tests/*.sh deploy/monitor
   bash "$test"
 done
 '''
+
+[tasks."backup:prepare"]
+description = "Package the backup Job for linux/amd64 without Docker or cloud credentials"
+run = "bash deploy/backup/prepare.sh"
 
 [tasks."test:backup"]
 description = "Verify encrypted backups on disposable PostgreSQL databases with PostgreSQL 18 clients"

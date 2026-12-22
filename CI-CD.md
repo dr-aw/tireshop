@@ -61,7 +61,8 @@
 - Все режимы Deploy Cloud Run читают [настройки](deploy/environments/cloud-run.json)
   и [адреса сервисов](deploy/environments/services.json) из Git.
   После [переноса](docs/guides/gitops.md#2-перенести-настройки-cloud-run) проверьте `drift` на `main`.
-- [Резервную копию PostgreSQL](docs/guides/backups.md) создаёт владелец на Mac. CI проверяет восстановление на синтетических данных.
+- [Резервную копию PostgreSQL](docs/guides/backups.md) создаёт владелец на Mac через логин `backup`. Владелец отдельно [готовит секрет и бакет GCS](docs/guides/backups.md#подготовить-google-cloud). CI проверяет план без доступа к Google и восстановление на синтетических данных.
+- [Выгрузкой в GCS](docs/guides/backups.md#пробный-запуск-в-google-cloud) управляет владелец через `deploy/backup/production.sh`. После проверки восстановления через `trial` или `run` режим [schedule](docs/guides/backups.md#расписание-и-контроль) включает три запуска в сутки и отдельный канал писем об ошибках. Режим `pause` приостанавливает их. Выпуск API расписание не меняет.
 - **Deploy Cloud Run → readiness** проверяет публичную защиту, настройки Git,
   сборку [OpenAPI](docs/guides/gateway-revisions.md) и подтверждение владельца
   `AIVEN_RECOVERY_TESTED=true`. Действующие маршруты проверяются после выпуска API.

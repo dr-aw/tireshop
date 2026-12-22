@@ -26,6 +26,8 @@ GRANT UPDATE ON catalog.products TO defaultdb_catalog;
 GRANT SELECT ON catalog.request_products_v1 TO defaultdb_requests;
 GRANT INSERT ON requests.requests TO defaultdb_requests;
 GRANT UPDATE ON exchange.imports TO defaultdb_exchange;
+GRANT USAGE ON SCHEMA catalog, requests, exchange TO defaultdb_backup;
+GRANT SELECT ON ALL TABLES IN SCHEMA catalog, requests, exchange TO defaultdb_backup;
 SQL
 SCRIPT
 )

@@ -11,4 +11,6 @@ CREATE ROLE defaultdb_migrator NOLOGIN;
 CREATE ROLE defaultdb_requests NOLOGIN;
 CREATE ROLE defaultdb_catalog NOLOGIN;
 CREATE ROLE defaultdb_exchange NOLOGIN;
+-- New archives contain grants to this group. No login or password is restored.
+CREATE ROLE defaultdb_backup NOLOGIN;
 SQL
