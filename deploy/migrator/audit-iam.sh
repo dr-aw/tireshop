@@ -48,22 +48,36 @@ bucket="//storage.googleapis.com/projects/_/buckets/tireshop-migrator-$number"
 
 # Always use the overall result, including inherited and deny policies.
 check() {
-  local expected=$1 principal=$2 resource=$3 permission=$4 result label
+  local expected=$1 principal=$2 resource=$3 permission=$4 result label overall allow deny
   label="${principal%%@*} $permission ${resource##*/}"
   checked=$((checked + 1))
   if ! result=$(gcloud policy-intelligence troubleshoot-policy iam "$resource" "${flags[@]}" \
-    --principal-email="$principal" --permission="$permission" --format='value(overallAccessState)'); then
+    --principal-email="$principal" --permission="$permission" \
+    --format='value(overallAccessState,allowPolicyExplanation.allowAccessState,denyPolicyExplanation.denyAccessState)'); then
     echo "UNKNOWN $label (request failed)"
     unknown=1
     return
   fi
-  case "$result" in
+  # gcloud value() uses tabs. Keep missing columns distinct and never echo policies.
+  if [[ "$result" == *$'\n'* ]]; then result=; fi
+  IFS='|' read -r overall allow deny <<< "${result//$'\t'/|}"
+  case "$overall" in
     CAN_ACCESS|CANNOT_ACCESS)
-      if [[ "$result" != "$expected" ]]; then
-        echo "FAIL $label expected=$expected actual=$result"
+      if [[ "$overall" != "$expected" ]]; then
+        echo "FAIL $label expected=$expected actual=$overall"
         failed=1
       fi ;;
-    UNKNOWN_INFO|UNKNOWN_CONDITIONAL) echo "UNKNOWN $label $result"; unknown=1 ;;
+    UNKNOWN_INFO|UNKNOWN_CONDITIONAL)
+      case "$allow" in
+        ALLOW_ACCESS_STATE_GRANTED|ALLOW_ACCESS_STATE_NOT_GRANTED|ALLOW_ACCESS_STATE_UNKNOWN_INFO|ALLOW_ACCESS_STATE_UNKNOWN_CONDITIONAL) ;;
+        *) allow=UNAVAILABLE ;;
+      esac
+      case "$deny" in
+        DENY_ACCESS_STATE_DENIED|DENY_ACCESS_STATE_NOT_DENIED|DENY_ACCESS_STATE_UNKNOWN_INFO|DENY_ACCESS_STATE_UNKNOWN_CONDITIONAL) ;;
+        *) deny=UNAVAILABLE ;;
+      esac
+      echo "UNKNOWN $label $overall allow=${allow#ALLOW_ACCESS_STATE_} deny=${deny#DENY_ACCESS_STATE_}"
+      unknown=1 ;;
     *) echo "UNKNOWN $label (unexpected response)"; unknown=1 ;;
   esac
 }

@@ -381,8 +381,14 @@ bash deploy/migrator/audit-iam.sh
 `PASS` подтверждает перечисленные проверки. `FAIL` указывает на расхождение.
 При `UNKNOWN` проверка не завершена. Если API выключен, владелец может
 включить [Policy Troubleshooter API](https://console.cloud.google.com/apis/library/policytroubleshooter.googleapis.com?project=tireshop-513806)
-и повторить команду. Для `UNKNOWN_INFO` проверьте доступ проверяющего
-к политикам, для `UNKNOWN_CONDITIONAL` изучите условия привязки.
+и повторить команду. Для `UNKNOWN_INFO` скрипт отдельно показывает оценки
+`allow` и `deny`. Например, `allow=GRANTED deny=UNKNOWN_INFO` означает, что
+разрешение найдено, но проверяющему недоступна полная оценка запретов.
+Проверьте [доступ проверяющего к политикам](https://docs.cloud.google.com/policy-intelligence/docs/troubleshoot-access#required-permissions)
+на проекте и его родительских ресурсах. Выдавать дополнительные права
+сервисным аккаунтам по такому результату не нужно. Для `UNKNOWN_CONDITIONAL`
+изучите условия привязки. `UNAVAILABLE` означает, что ответ не содержит
+распознанной оценки. Только итоговый статус определяет результат проверки.
 Для разбора передавайте только строки статуса.
 
 Проверка не подтверждает вход GitHub через WIF, ожидание операции Cloud Run
