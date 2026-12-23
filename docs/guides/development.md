@@ -178,7 +178,7 @@ mise exec -- go run ./cmd/catalog-audit \
   '.local/Учет/Каталог Диски.xlsx' > .tmp/catalog-import/workbooks.json
 mise exec -- go run ./cmd/catalog-import \
   -source .tmp/catalog-import/workbooks.json > .tmp/catalog-import/staged.json
-mise exec -- node scripts/catalog-media.mjs \
+mise exec -- bun scripts/catalog-media.mjs \
   .tmp/catalog-import/staged.json .tmp/catalog-import/media.json
 mise run db:migrate
 mise exec -- go run ./cmd/catalog-import \
@@ -351,7 +351,7 @@ mise run test:integration
 Для браузерной проверки один раз установите Chromium внутри Linux, затем запустите:
 
 ```bash
-mise exec -- playwright install chromium
+mise exec -- bun run --bun playwright install chromium
 mise run test:browser
 ```
 

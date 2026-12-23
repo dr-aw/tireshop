@@ -19,7 +19,10 @@
 
 Адреса API и шлюза хранятся в [services.json](deploy/environments/services.json).
 Команда `mise run gateway:render` собирает [спецификацию Yandex Gateway](docs/guides/gateway-revisions.md)
-в `build/gateway.yaml`. Владелец обновляет шлюз отдельно.
+в `build/gateway.yaml`. Для [сверки шлюза с Git](docs/guides/gateway-revisions.md#сверить-шлюз-с-git)
+запустите **Check Yandex Gateway** на main. Режим `setup` готовит команды
+для [Terraform в Yandex Cloud Shell](deploy/yandex/access/main.tf).
+Режим `drift` работает без постоянного ключа. Обновление шлюза пока ручное.
 
 ## Архитектура и инструменты
 

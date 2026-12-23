@@ -181,9 +181,13 @@ let templates: Templates;
 if (incremental && previousState) {
   templates = previousState.templates;
 } else {
-  const build = spawnSync("vite", ["build", root, "--outDir", target], {
-    stdio: "inherit",
-  });
+  const build = spawnSync(
+    "bun",
+    ["run", "--bun", "vite", "build", root, "--outDir", target],
+    {
+      stdio: "inherit",
+    },
+  );
   if (build.status !== 0) throw Error("Vite build failed");
   templates = {
     store: await readFile(resolve(target, "index.html"), "utf8"),

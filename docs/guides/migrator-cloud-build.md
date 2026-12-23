@@ -72,7 +72,9 @@ SQL разработчик добавляет миграцию и обновля
    [одобрите](https://docs.cloud.google.com/build/docs/securing-builds/gate-builds-on-approval)
    **tireshop-migration-approve** для этого SHA. Оба запуска создаются
    одновременно. Раннее одобрение завершится ошибкой, если CI или сборка
-   ещё не готовы.
+   ещё не готовы. После одобрения Bun 1.5 выполняет встроенный в триггер
+   код из `promote.mjs` в каталоге `/tmp`. Образ закреплён по digest в
+   [Terraform](../../deploy/migrator/cloud-build.tf).
 4. После успеха сравните digest и `MIGRATION_BUNDLE` в Cloud Run →
    Jobs → `tireshop-migrator` с результатом сборки. Версии секретов и
    сервисный аккаунт должны остаться прежними. Для первой сверки повторите

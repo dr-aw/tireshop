@@ -141,9 +141,9 @@ psql к локальной базе под ролью каталога:
 
 ```bash
 set -o pipefail
-node scripts/product-photo-gallery.mjs build/photo-v4/manifest.json \
+bun scripts/product-photo-gallery.mjs build/photo-v4/manifest.json \
   build/photo-v4/dev-products.tsv build/photo-v4/gallery.json
-node scripts/product-photo-import.mjs build/photo-v4/gallery.json | psql -X
+bun scripts/product-photo-import.mjs build/photo-v4/gallery.json | psql -X
 ```
 
 По умолчанию транзакция откатывается после вывода числа привязок.

@@ -1,0 +1,38 @@
+name: Check Yandex Gateway
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Prepare Terraform access or compare the live Gateway with main
+        type: choice
+        default: setup
+        options: [setup, drift]
+
+permissions: {}
+
+jobs:
+  check:
+    # No environment. The federation binds the exact main branch subject.
+    if: >-
+      github.repository == 'dr-aw/tireshop' && github.repository_id == '1425488627' &&
+      github.repository_owner_id == '170372128' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MISE_ENV: ""
+      MISE_EXEC_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Prepare locked Bun
+        run: bash .github/scripts/setup-ci.sh bun
+      - name: Check GitHub identity and optionally read Gateway
+        env:
+          MODE: ${{ inputs.mode }}
+          YC_GATEWAY_CHECKER_ID: ${{ vars.YC_GATEWAY_CHECKER_ID }}
+        run: mise exec -- bun deploy/yandex/gateway-actions.mjs

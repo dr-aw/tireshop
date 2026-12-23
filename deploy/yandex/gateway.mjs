@@ -71,11 +71,9 @@ export function render(template, urls) {
   return yaml;
 }
 
-if (import.meta.main) {
-  process.stdout.write(
-    render(
-      read("gateway.openapi.yaml"),
-      JSON.parse(read("../environments/services.json")),
-    ),
-  );
+export function projectGateway() {
+  const urls = JSON.parse(read("../environments/services.json"));
+  return { urls, yaml: render(read("gateway.openapi.yaml"), urls) };
 }
+
+if (import.meta.main) process.stdout.write(projectGateway().yaml);
