@@ -8,27 +8,11 @@ Job хранит шаблон запуска контейнера. Каждый 
 
 ## 1. Попробовать локально
 
-Проверьте ветку и путь в терминале dev container.
+В dev container перейдите в корень рабочей копии с нужной версией миграций.
+Сверьте ветку и выполните локальные проверки.
 
 ```bash
 git branch --show-current
-git worktree list
-```
-
-В каждой рабочей копии свой `mise.toml`. Если в `/workspace` открыта
-другая ветка, а `feat/terraform-migrator` уже занята в `/workspace/.tmp/gitops`,
-перейдите в эту папку. Повторно переключать ветку не нужно.
-
-```bash
-cd /workspace/.tmp/gitops
-```
-
-Можно остаться в исходной папке и указать путь для одной команды
-через `mise -C /workspace/.tmp/gitops run test:migrator`.
-Для production нужна копия с `deploy/migrator/production.sh`.
-Далее команды приведены для корня выбранной рабочей копии.
-
-```bash
 mise run test:migrator
 mise run gitops:test
 mise run infra:check
@@ -47,8 +31,7 @@ Pending, затем два успешных прохода и номера ве�
 Это входные файлы для Docker. На ARM64 задача получает бинарник для целевой
 архитектуры по URL из mise.lock, сверяет SHA-256 и кладёт его в архив.
 В dev container для локальных тестов остаётся нативный Goose.
-Архив доступен на хосте в той же рабочей копии. Для вложенного worktree
-это `.tmp/gitops/build/migrator-linux-amd64.tar.gz` от корня проекта на хосте.
+Архив доступен на хосте в той же рабочей копии.
 
 [Скрипт Aiven](../../scripts/aiven-migrate.sh) предназначен только для
 доверенной среды владельца и Job. В dev container его не запускайте.
@@ -111,12 +94,11 @@ BuildKit [определяет платформы отдельным тесто�
 
 ### Собрать и проверить мигратор
 
-Откройте Bash командой `bash` в корне основной рабочей копии **на хосте**.
-Для обычной копии после слияния используйте `build/migrator-linux-amd64.tar.gz`.
+На хосте откройте Bash в корне той же рабочей копии.
 
 ```bash
 set -euo pipefail
-archive=.tmp/gitops/build/migrator-linux-amd64.tar.gz
+archive=build/migrator-linux-amd64.tar.gz
 bundle=$(tar -xOzf "$archive" ./bundle)
 [[ "$bundle" =~ ^[0-9a-f]{64}$ ]]
 docker buildx build --load --pull --platform linux/amd64 -t "migrator:$bundle" \
@@ -135,7 +117,7 @@ docker run --rm --platform linux/amd64 --network none --entrypoint /bin/bash "mi
 Флаг `--load` загружает результат в локальное хранилище
 образов для следующего `docker run`. [Справка Buildx](https://docs.docker.com/reference/cli/docker/buildx/build/).
 
-Здесь `-` передаёт Docker [архив через стандартный ввод](https://docs.docker.com/build/building/context/).
+Здесь `-` передаёт Docker [архив через стандартный ввод](https://docs.docker.com/build/concepts/context/).
 Путь после `-f` относится к файлу внутри архива. Команда `docker run` запускает
 проверки без сети. На ARM для неё нужна эмуляция amd64 в Docker или хост
 с amd64. Запуск обычного entrypoint без секретов завершится ошибкой.
@@ -143,13 +125,12 @@ docker run --rm --platform linux/amd64 --network none --entrypoint /bin/bash "mi
 ### Быстрый запуск в Cloud Run
 
 Для готового образа шаги 3 и 4 можно заменить одной командой. В терминале
-Mac из корня основной копии для вложенного worktree выполните
+Mac из корня проекта выполните команду запуска.
 
 ```bash
-bash .tmp/gitops/deploy/migrator/demo.sh
+bash deploy/migrator/demo.sh
 ```
 
-Из корня самой ветки используйте `bash deploy/migrator/demo.sh`.
 Если Google Cloud CLI отсутствует, на Mac установите его через
 `brew install --cask gcloud-cli` и войдите через `gcloud auth login`.
 Нужен тестовый проект с биллингом и правами на включение API, создание
@@ -254,11 +235,9 @@ API и их state остаются на месте. Уже используем�
 
 На Mac нужны gcloud, Docker с Buildx и mise. Установите отсутствующий
 mise командой `brew install mise`. Проверьте код и конфигурацию mise до
-подтверждения доверия. Из корня основной копии перейдите в каталог с
-мигратором. Если уже открыли его как корень проекта, пропустите `cd`.
+подтверждения доверия. Выполните команды из корня проекта.
 
 ```bash
-cd .tmp/gitops
 mise trust ./mise.toml
 gcloud auth list --filter=status:ACTIVE
 gcloud auth application-default login

@@ -25,7 +25,11 @@ Agent читает эти файлы из смонтированного `/works
 
 Команды Docker выполнять в терминале **macOS**, из корня проекта.
 Runtime должен работать, активный Docker context — `lighter`.
-Перед первым запуском создайте файл локального пароля по инструкции ниже.
+До первого запуска подготовьте [секреты локальной БД и сервисов](../../README.md#локальный-запуск).
+[Конфигурации agent](../../compose.agent.yaml) нужны также файл `tokscale_token`
+и [файлы прокси](#отдельный-codex-через-прокси) в `../tireshop-secrets/`.
+Путь к файлу Tokscale задаёт `TOKSCALE_TOKEN_PATH`. При каждом запуске
+[bootstrap](../../.devcontainer/bootstrap.sh) проверяет URL и ключ прокси.
 
 ```bash
 docker compose -f compose.yaml -f compose.agent.yaml up -d --build agent
@@ -52,9 +56,8 @@ mise exec -- codex
 код. Device login должен быть разрешён для аккаунта/организации. Если он
 недоступен, подобрать поддерживаемый способ входа отдельно; токены не помещать
 в проект. Проверка входа: `mise exec -- codex login status`.
-Настройки хранения авторизации по умолчанию используют файл или доступное
-системное хранилище; в этом Linux-образе keyring не настроен. При необходимости
-явно использовать `codex -c 'cli_auth_credentials_store="file"' login --device-auth`.
+В Linux-образе нет системного хранилища ключей. Чтобы явно выбрать файл,
+выполните `codex -c 'cli_auth_credentials_store="file"' login --device-auth`.
 См. [авторизацию Codex](https://learn.chatgpt.com/docs/auth).
 
 Каждый запуск entrypoint доверяет конфигурации этого проекта, выполняет
@@ -137,7 +140,7 @@ T3 запускает его заново. До следующей провер�
 Для отдельной сессии Gemini в оболочке agent выполнить `mise exec -- gemini`
 и выбрать способ входа для своего аккаунта.
 
-Для Claude Code 2.1.336 в оболочке agent выполнить `mise exec -- claude`
+Для Claude Code в оболочке agent выполнить `mise exec -- claude`
 и пройти вход своим аккаунтом. Проверить версию: `mise exec -- claude --version`.
 Автообновление отключено через `DISABLE_AUTOUPDATER=1`: версия меняется
 в agent-профиле mise вместе с lock-файлом. `CLAUDE_CONFIG_DIR` указывает
@@ -156,8 +159,7 @@ docker compose -f compose.yaml -f compose.agent.yaml exec -T agent sh -c \
   'mise exec -- t3 auth pairing create --ttl 5m --json | jq -ej .credential' | pbcopy
 ```
 
-Вставьте код в поле **Pairing token** и нажмите **Continue**. В версии
-0.1.13 откройте **Settings → About → Welcome page → Open → Review all**,
+Вставьте код в поле **Pairing token** и нажмите **Continue**. Откройте **Settings → About → Welcome page → Open → Review all**,
 выберите `/workspace` и нажмите **Start**. На телефоне откройте тот же проект.
 
 ## Git: hooks и авторство
@@ -186,9 +188,9 @@ Hadolint отключён для этого проекта; глобальная
 Gitleaks дополнительно ищет известные форматы секретов. Эти проверки не ловят
 все преобразования/кодировки, старые пароли и могут быть обойдены через
 `--no-verify`; они защищают от случайного коммита, а не от действий процесса.
-Markdown проверяется без автоформатирования.
-Ограничение Markdown-строк в 80 символов отключено в `.rumdl.toml`;
-остальные правила остаются включены.
+Hook запускает rumdl без автоматической правки Markdown. Для таблиц
+и русского текста отключён лимит длины строки. Перед коммитом запустите
+[проверку текста и всех ссылок внутри проекта](development.md#проверка-документации).
 Версии CLI закреплены в `mise.toml`/`mise.lock`.
 
 Для новой рабочей копии выполнить **на хосте** до запуска agent:
@@ -223,7 +225,7 @@ git var GIT_COMMITTER_IDENT
 проверяет tracked-файлы, а gitleaks — staged-изменения. Hook при коммите проверяет
 staged-содержимое. Если исправлены пробелы или окончания строк, просмотрите diff
 и снова добавьте исправления через `git add`. Новые файлы сначала добавьте в Git.
-Проверки Go-кода запускаются отдельно задачами test/lint/build, описанными выше.
+[Тесты, lint и сборка](development.md#проверки-и-редактор) запускаются отдельно.
 
 Агент создаёт только локальные коммиты от вашего имени. Push выполняете вы;
 SSH-ключи и токен GitHub контейнеру для авторства не требуются.
@@ -252,23 +254,6 @@ Compose добавляет к именам volumes имя проекта (обы
 копируются: первый вход в agent выполняется отдельно. Процессы пользователя
 vscode внутри agent имеют доступ к его состоянию CLI, включая credentials.
 
-Если Tokscale уже отправлял данные из контейнера без `agent_tokscale`,
-соберите образ и перенесите `device.json` до первого пересоздания agent.
-Так Tokscale продолжит обновлять существующее устройство.
-
-```bash
-docker compose -f compose.yaml -f compose.agent.yaml build agent
-docker compose -f compose.yaml -f compose.agent.yaml exec -T agent \
-  cat /home/vscode/.config/tokscale/device.json \
-  | docker compose -f compose.yaml -f compose.agent.yaml run --rm --no-deps -T \
-    --entrypoint sh agent -ec '
-      device_json=$(jq -es "select(length == 1) | .[0] | select(.id | strings | length > 0)")
-      umask 077
-      set -C
-      printf "%s\n" "$device_json" > "$TOKSCALE_CONFIG_DIR/device.json"
-    '
-```
-
 Для нового agent Tokscale создаст `device.json` при первой отправке. Уберите
 `TOKSCALE_DEVICE_ID` из команды отправки, чтобы Tokscale читал ID из тома.
 
@@ -291,26 +276,18 @@ docker compose -f compose.yaml -f compose.agent.yaml stop agent
 
 ## Работа с VS Code и ограничения
 
-Dev Container использует `compose.dev-ca.yaml`: внешний CA Aiven монтируется
-read-only из `../tireshop-secrets/ca.pem` в `/etc/tireshop-ca/ca.pem` только у dev.
-Путь на хосте можно изменить через `AIVEN_CA_PATH` в `.env`; файл должен существовать.
-CA не добавляется в image или системное хранилище доверия. Базовый Compose
-и agent этого mount не содержат. После изменения выполнить в VS Code
-`Dev Containers: Rebuild Container`.
+VS Code подключает [дополнительный файл Compose](../../compose.dev-ca.yaml).
+Для `dev` нужны два существующих файла на хосте, иначе Docker откажется
+создать контейнер. По умолчанию это `../tireshop-secrets/ca.pem` и
+`../tireshop-secrets/migration_password`. Пути задают `AIVEN_CA_PATH`
+и `MIGRATION_PASSWORD_PATH`. Для локальной разработки укажите пути к
+отдельным пустым файлам вне Git. Рабочие доступы Aiven для этого не нужны.
+Оба файла монтируются только для чтения. Базовый Compose и `agent` не
+подключают их. После смены путей выполните `Dev Containers: Rebuild Container`.
 
-Для ручного подключения из терминала dev используйте параметры отдельной команды:
-
-```bash
-psql "host=<Aiven-host> port=<Aiven-port> dbname=<database> user=<user> sslmode=verify-full sslrootcert=/etc/tireshop-ca/ca.pem" -W
-```
-
-Это инструкция для пользователя; агент не подключается к удалённой БД.
-Глобальные PGHOST/PGDATABASE и настройки локальных задач не меняются.
-
-Текущий `Reopen in Container` по-прежнему открывает человеческий сервис `dev`.
-Agent запускается приведёнными командами с Mac; код виден в открытом редакторе.
-Отдельная конфигурация VS Code для agent и проверка credential forwarding
-ещё не настроены. Не запускать двух писателей одновременно в общей рабочей копии.
+`Reopen in Container` открывает сервис `dev`. Для `agent` используйте
+[команды запуска на хосте](#запуск-агентного-окружения). Если несколько
+агентов редактируют проект, выделите каждому отдельную рабочую копию Git.
 
 Agent работает без root, с cap_drop ALL/no-new-privileges, ограничениями CPU,
 RAM и процессов, без sudo-разрешения vscode и без Docker/SSH socket mounts.
@@ -318,9 +295,8 @@ RAM и процессов, без sudo-разрешения vscode и без Doc
 полный запрос к модели и совместимость её sandbox проверяются после login.
 Это не завершённая настройка для неограниченной автономной работы.
 
-`.local` исключена из Git. `.dockerignore` по решению пользователя сохранён:
-это не влияет на read-only mount исходников. Производные данные сохранять
-в другом каталоге, например `artifacts/`; приватные отчёты не добавлять в Git.
+Каталог `.local` исключён из Git и доступен агенту только для чтения.
+Приватные отчёты сохраняйте в игнорируемом каталоге `.tmp/`.
 
 Порядок обновления инструментов описан в разделе
 [«Запуск агентного окружения»](#запуск-агентного-окружения).
@@ -399,13 +375,10 @@ docker compose -f compose.yaml -f compose.agent.yaml up -d dev agent
 если файл заменён целиком, используйте `--force-recreate` у обеих команд `up`,
 чтобы bind mounts получили новый файл. Не используйте `down -v`.
 
-Агент получает только локальный пароль для синтетических данных. Он может
-прочитать его из secret mount и технически отправить через доступную сеть.
-Правила AGENTS.md и hooks уменьшают риск ошибки, но не дают гарантии изоляции.
-Production-секреты не передаются в dev/agent, AI-сессии и эту Compose-конфигурацию;
-в будущем их передаёт отдельно управляемая среда production только runtime-сервисам.
-Для строгого запрета отправки локальных данных потребуется отдельное ограничение
-исходящей сети; сейчас оно не настроено.
+Процессы в agent имеют доступ к подключённым локальным секретам и сети.
+Не передавайте в контейнеры и AI-сессии данные покупателей и рабочие
+пароли магазина. Сервисы в Google Cloud [читают свои секреты](gcp.md)
+из Secret Manager.
 
 См. [Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/)
 и [настройки образа PostgreSQL](https://hub.docker.com/_/postgres).
