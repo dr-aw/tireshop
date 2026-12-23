@@ -84,7 +84,7 @@ jobs:
           INCREMENTAL: ${{ steps.check.outputs.incremental }}
         run: |
           tools=(bun)
-          if [[ "$INCREMENTAL" != true ]]; then tools+=(node npm:vite); fi
+          if [[ "$INCREMENTAL" != true ]]; then tools+=(npm:vite); fi
           bash .github/scripts/setup-ci.sh "${tools[@]}"
       - uses: ./.github/actions/install-frontend
         if: steps.check.outputs.build == 'true'

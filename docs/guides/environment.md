@@ -2,6 +2,38 @@
 
 [Краткий запуск](../../README.md) · [Разработка](development.md)
 
+## Инструменты и место на диске
+
+В dev и agent используется Bun 1.5. Префикс `npm:` в mise указывает на реестр
+пакетов. Для их установки не нужны команды npm и npx. Запускайте Vite,
+TypeScript, Prettier, Playwright, T3 и Gemini через `bun run --bun`,
+чтобы скрипты с командой `node` использовали Bun.
+
+На хосте проверьте размеры образов, контейнеров и томов по отдельности.
+
+```bash
+docker system df -v
+docker ps -as
+docker inspect -f '{{range .Mounts}}{{println .Type .Name .Destination}}{{end}}' tireshop-agent-1
+docker diff tireshop-agent-1 | head
+```
+
+Каталог проекта доступен обоим контейнерам через bind mount в `/workspace`.
+Рабочие копии T3 в `~/.t3/worktrees` занимают место в томе `agent_t3`.
+Проверяйте их через `git worktree list` внутри agent. На хосте Git может
+пометить доступные только в контейнере копии как `prunable`.
+
+У работающего агента можно измерить кэши и версии инструментов.
+
+```bash
+docker exec tireshop-agent-1 sh -c 'du -sh ~/.cache/* ~/go/pkg ~/.local/share/mise/installs/*/* | sort -rh | head -25'
+```
+
+Команда `docker stop` останавливает контейнер, сохраняя его файлы.
+Команда `docker rm` удаляет остановленный контейнер вместе с его изменениями
+вне монтирований. Именованные тома сохраняются. Команда `docker image rm`
+удаляет указанный тег образа. Общие слои остаются, пока нужны другим образам.
+
 ## Запуск агентного окружения
 
 Общие инструменты проекта задаются в `mise.toml`/`mise.lock`. Codex, Claude Code, T3 Code и Gemini CLI находятся
@@ -96,12 +128,12 @@ ChatGPT используйте отдельный экземпляр Codex с о
 
 ### Подключение телефона и Gemini CLI
 
-В оболочке agent выполнить `mise exec -- t3 connect link --headless` и пройти
+В оболочке agent выполнить `mise exec -- bun run --bun t3 connect link --headless` и пройти
 авторизацию по выданной ссылке. Затем на хосте выполнить:
 
 ```bash
 docker compose -f compose.yaml -f compose.agent.yaml restart agent
-docker compose -f compose.yaml -f compose.agent.yaml exec agent mise exec -- t3 connect status
+docker compose -f compose.yaml -f compose.agent.yaml exec agent mise exec -- bun run --bun t3 connect status
 ```
 
 В приложении T3 Code для iOS или Android войти в тот же аккаунт T3 Connect,
@@ -113,7 +145,7 @@ docker compose -f compose.yaml -f compose.agent.yaml exec agent mise exec -- t3 
 Команда выводит только состояние привязки и результат внешней проверки.
 
 ```bash
-mise exec -- t3 connect status --json |
+mise exec -- bun run --bun t3 connect status --json |
   jq '{authenticated, linked, revoked, reachability: (.reachability | {status, cause})}'
 ```
 
@@ -137,7 +169,7 @@ T3 запускает его заново. До следующей провер�
 При `not_linked` с действующей привязкой дайте T3 время повторить регистрацию
 после восстановления связи с `relay.t3.codes`.
 
-Для отдельной сессии Gemini в оболочке agent выполнить `mise exec -- gemini`
+Для отдельной сессии Gemini в оболочке agent выполнить `mise exec -- bun run --bun gemini`
 и выбрать способ входа для своего аккаунта.
 
 Для Claude Code в оболочке agent выполнить `mise exec -- claude`
@@ -147,8 +179,7 @@ T3 запускает его заново. До следующей провер�
 на `/home/vscode/.claude` в отдельном томе с правами 700; состояние CLI
 сохраняется при пересоздании контейнера. Авторизация выполняется отдельно
 от Codex и Gemini. [Настройки Claude Code](https://code.claude.com/docs/en/settings).
-В mise для этого пакета разрешён `postinstall` через `allow_builds`:
-он устанавливает нативный бинарник из зафиксированной платформенной зависимости.
+Mise устанавливает нативную сборку Claude Code напрямую из релиза.
 
 Для импорта локальных чатов Codex откройте в браузере на Mac
 `http://127.0.0.1:13773/pair`. Чтобы скопировать только одноразовый код,
@@ -156,7 +187,7 @@ T3 запускает его заново. До следующей провер�
 
 ```bash
 docker compose -f compose.yaml -f compose.agent.yaml exec -T agent sh -c \
-  'mise exec -- t3 auth pairing create --ttl 5m --json | jq -ej .credential' | pbcopy
+  'mise exec -- bun run --bun t3 auth pairing create --ttl 5m --json | jq -ej .credential' | pbcopy
 ```
 
 Вставьте код в поле **Pairing token** и нажмите **Continue**. Откройте **Settings → About → Welcome page → Open → Review all**,

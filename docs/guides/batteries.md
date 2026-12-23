@@ -121,7 +121,7 @@ mise install --locked
 mise run frontend:install
 mkdir -p build/linux-amd64
 mise exec -- go run ./cmd/catalog-audit .local/АКБ/КаталогАКБv1.1.xlsx > build/akb-audit.json
-mise exec -- node scripts/battery-media.mjs build/akb-audit.json '.local/АКБ/Фото АКБ' build/akb-rebuilt
+mise exec -- bun scripts/battery-media.mjs build/akb-audit.json '.local/АКБ/Фото АКБ' build/akb-rebuilt
 (cd build/akb-rebuilt/upload && sha256sum -c ../SHA256SUMS --quiet)
 mise exec -- go run ./cmd/battery-import .local/АКБ/КаталогАКБv1.1.xlsx build/akb-rebuilt/gallery.json
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 mise exec -- go build -trimpath -o build/linux-amd64/battery-import ./cmd/battery-import

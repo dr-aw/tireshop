@@ -63,6 +63,7 @@ for attempt in {1..50}; do
   sleep 0.2
 done
 if [[ "$ready" != true ]]; then echo 'API readiness timed out.' >&2; exit 1; fi
-mise exec -- vite frontend --host 0.0.0.0 --port 5173 --strictPort &
+vite_dir=$(mise where npm:vite)
+bun "$vite_dir/node_modules/vite/bin/vite.js" frontend --host 0.0.0.0 --port 5173 --strictPort &
 pids+=("$!")
 wait -n "${pids[@]}"

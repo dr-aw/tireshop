@@ -18,6 +18,7 @@
 | TypeScript, Prettier, bun audit | 🔎 | ❌ | ❌ | ❌ |
 | Текст, ссылки и доступность страниц документации | 🔎 | ❌ | ❌ | ❌ |
 | Проверки Terraform без облака | 🔎 | ❌ | ❌ | ❌ |
+| [Сравнение маршрутов Gateway](docs/guides/gateway-revisions.md#сверить-шлюз-с-git) в сводке PR без доступа к облаку | 🔎 | ❌ | ❌ | ❌ |
 | Сборка витрины, тесты SSG и медиа | ❌ | 🔎 | ❌ | ❌ |
 | Миграции тестовой PostgreSQL и API-тесты | ❌ | ✅ | ❌ | ❌ |
 | Playwright с настоящими API в отдельной БД | ❌ | ✅ | ❌ | ❌ |
@@ -54,6 +55,11 @@
   для Deploy Cloud Run используйте тег версии или ID успешного CI на `main`.
 - `YANDEX_STATIC_DEPLOY_ENABLED` включает автопубликацию витрины.
   С GitOps она ждёт готовности API, без него может стартовать сразу при push в `main`.
+- [Check Yandex Gateway](docs/guides/gateway-revisions.md#сверить-шлюз-с-git)
+  запускается вручную на `main`. Режим `setup` готовит команды Terraform
+  для владельца. Для `drift` задайте переменную репозитория
+  `YC_GATEWAY_CHECKER_ID` из результата Terraform.
+  Оба режима работают при выключенном GitOps и не публикуют изменения.
 - `RELEASE_NOTIFICATIONS_ENABLED` по умолчанию равен `true`. Для
   [уведомления о выпуске](docs/guides/releases.md#уведомление-о-выпуске)
   нужен GitOps. Задача notify получает короткоживущий токен GitHub Actions.

@@ -159,11 +159,11 @@ resource "google_cloudbuild_trigger" "promote" {
   }
   build {
     step {
-      # Node 24.22.0 bookworm-slim. No repo script is executed with Job update privileges.
-      name       = "docker.io/library/node@sha256:91acba91b842bec0bf7ea6f5e09c644c7ccad72c4996ed9616d861d1c7cd60d4"
+      # Bun 1.5.0 slim. No repo script is executed with Job update privileges.
+      name       = "docker.io/oven/bun@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d"
       dir        = "/tmp"
-      entrypoint = "node"
-      args       = ["--input-type=module", "--eval", "${replace(file("${path.module}/promote.mjs"), "$", "$$")}\nawait promote(process.env);"]
+      entrypoint = "bun"
+      args       = ["--no-env-file", "--no-install", "--eval", "${replace(file("${path.module}/promote.mjs"), "$", "$$")}\nawait promote(process.env);"]
       env        = ["REVISION=$COMMIT_SHA", "BRANCH=$BRANCH_NAME", "BUILDER_ID=${google_cloudbuild_trigger.candidate[0].trigger_id}"]
     }
     options { logging = "CLOUD_LOGGING_ONLY" }
