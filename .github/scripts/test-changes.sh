@@ -79,7 +79,14 @@ git commit -qm rename
 check rename HEAD^ $'backend=false\nfrontend=true\ninfra=false\nmarkdown=true'
 git rm -q frontend/bun.lock
 git commit -qm delete
-check deletion HEAD^ "$front"
+check deletion HEAD^ $'backend=false\nfrontend=true\ninfra=false\nmarkdown=true'
+for path in .vale.ini .vale/styles/Tireshop/Condition.yml scripts/check-docs.mjs scripts/check-docs.test.mjs; do
+  mkdir -p "$(dirname "$path")"
+  echo fixture > "$path"
+  git add "$path"
+  git commit -qm docs
+  check "$path" HEAD^ $'backend=false\nfrontend=false\ninfra=false\nmarkdown=true'
+done
 printf 'newline filename\n' > $'frontend/src/a\nb.css'
 git add .
 git commit -qm newline

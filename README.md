@@ -7,7 +7,7 @@
 В разделе «Каталог и остатки» администратор может
 [закрепить товары в начале витрины](docs/guides/development.md#порядок-витрины).
 В разделе «Продажи» сотрудники оформляют продажи вне сайта.
-[Порядок списания](docs/guides/development.md) и [учёт продаж](docs/decisions/0013-sales.md).
+[Порядок списания](docs/guides/development.md#админ-панель) и [учёт продаж](docs/decisions/0013-sales.md).
 [Финансы](docs/guides/development.md#финансы) объединяют выручку продаж и журнал расходов.
 [Задачи](docs/guides/development.md#задачи-долги-и-календарь) включают
 общие дела сотрудников, долги покупателей и календарь с сальдо за каждый день.
@@ -58,7 +58,10 @@ bash scripts/create-runtime-secrets.sh
 docker compose up -d --build dev
 ```
 
-Открыть проект через **Dev Containers: Reopen in Container**. В контейнере:
+Для VS Code укажите [два локальных файла для dev](docs/guides/environment.md#работа-с-vs-code-и-ограничения)
+и откройте проект через **Dev Containers: Reopen in Container**.
+Из терминала хоста можно войти в запущенный сервис через `docker compose exec dev bash`.
+В контейнере выполните команды подготовки и запуска.
 
 ```bash
 mise install --locked
@@ -73,8 +76,7 @@ mise run dev
 Открыть <http://localhost:5173> через VS Code Ports. Для ежедневного запуска
 достаточно `mise run dev`; после изменения Go-кода перезапустить эту команду.
 В админке на вкладке «Обмен XLSX» можно сравнить книгу одной категории
-с каталогом или скачать обе книги из одного текущего снимка. Для существующего
-контейнера нужны новые секреты и миграции. [Подключение обмена](docs/guides/development.md#обмен-каталогом-через-xlsx).
+с каталогом или скачать обе книги из одного текущего снимка. [Подключение обмена](docs/guides/development.md#обмен-каталогом-через-xlsx).
 Для существующей БД со сменённым паролем нужна
 [отдельная процедура](docs/guides/environment.md#локальные-секреты).
 Не использовать `docker compose down -v`: это удалит данные.
@@ -95,15 +97,17 @@ API, собирает витрину из снимка каталога и пр�
 
 Перед сборкой запускаются `govulncheck` и `bun audit`. Отдельный запуск
 после установки инструментов и пакетов — `mise run security`. Нужна сеть.
-При обновлении существующей установки примените миграции catalog 00015 и requests 00009
-через `mise run db:migrate` и перезапустите `mise run dev`.
+После изменения SQL выполните `mise run db:migrate` и перезапустите `mise run dev`.
+
+В `lint` входит [проверка документации](docs/guides/development.md#проверка-документации).
+Отдельно её запускает `mise run docs:lint`. При первом запуске Vale скачает
+правила. Для проверки внешних сайтов выполните `mise run docs:external`.
+
 Продажу по описанию открывают из журнала или кнопкой «Добавить доход»
 в [финансах](docs/guides/development.md#финансы).
-[Перенос истории продаж](docs/guides/deployment.md#перенос-истории-продаж)
-выполняется отдельно от обмена каталогом.
 [Безопасность, сеансы и рекомендации по OWASP Top 10](OWASP.md).
 
-## Публикация
+## Резервные копии
 
 Перед первой копией PostgreSQL владелец на Mac один раз
 [создаёт логин backup в Aiven](docs/guides/backups.md#логин-backup-в-aiven)
@@ -115,11 +119,10 @@ API, собирает витрину из снимка каталога и пр�
 восстановление на Mac. Затем [включите расписание](docs/guides/backups.md#расписание-и-контроль)
 командой `bash deploy/backup/production.sh schedule` и введите адрес для писем об ошибках.
 
-Версию сборки смотрите рядом с логотипом в админке. Нажмите на номер,
-чтобы прочитать [изменения на русском](CHANGELOG.md).
-[Подготовка версии и выбор тега для деплоя](docs/guides/releases.md).
+## Публикация
 
-[Таблица этапов CI/CD и переключатели автоматизации](CI-CD.md)
+[Подготовка версии и выбор тега](docs/guides/releases.md) ·
+[История выпусков](CHANGELOG.md) · [Этапы и переключатели](CI-CD.md)
 
 После подключения [агентного выпуска](docs/guides/agent-delivery.md) задача
 из Actions → Agent task проходит независимое ревью, CI и staging.
@@ -159,7 +162,7 @@ GitHub Actions → CI и staging → манифест релиза → GHCR
 ```
 
 Для сборки [образа мигратора](docs/guides/migration-job.md) выполните
-`mise run migrator:prepare` из копии с изменениями GitOps. Архив для Docker
+`mise run migrator:prepare` из проверенной версии проекта. Архив для Docker
 появится в `build/migrator-linux-amd64.tar.gz`. После сборки образа на хосте
 выполните `bash deploy/migrator/demo.sh` из той же копии для
 [первого запуска без БД](docs/guides/migration-job.md#быстрый-запуск-в-cloud-run).
@@ -173,23 +176,16 @@ GitHub запускает готовую Job без пароля БД. По ра
 расхождения инфраструктуры без запуска миграций. До подключения GitOps
 миграции и выкладку API выполняет владелец, публикация статики независима.
 
-В целевой архитектуре Cloud Workflows управляет порядком выпуска внутри
-GCP. Cloud Run API создаёт ревизии без трафика и переключает его после
-проверок. Terraform управляет инфраструктурой, Cloud Scheduler запускает
-периодическую сверку отдельной Job, Cloud Monitoring отслеживает ошибки.
-Этот переход ещё предстоит. Сегодня образы API обновляет Terraform из Actions.
+## Документация проекта
 
+- [План и открытые проверки](PLANS.md) · [Правила работы](AGENTS.md) · [Окружение и секреты](docs/guides/environment.md)
+- [Контракт каталога](docs/contracts/catalog.md) · [Заявки](docs/contracts/requests.md) · [Админка](docs/contracts/administrator.md) · [Обмен XLSX](docs/contracts/exchange.md)
+- [Архитектурные решения](docs/decisions/) · [Замеры подбора](docs/reports/storefront-selection-performance.md)
 - [Редактор материалов, изображения и таблицы](docs/guides/development.md#редактор-материалов)
-- [Редактор материалов, публикация статей и страниц](docs/guides/deployment.md#выпуск-редактора-материалов)
+- [Проверки после выпуска](docs/guides/deployment.md#проверки-после-выпуска)
 - [Формат HTML для XLSX и автогенерации](docs/contracts/catalog.md#материалы-и-html-для-автогенерации)
 - [CI и порядок релиза](docs/guides/deployment.md)
 - [Cloud Run, Aiven и хранилище фото](docs/guides/gcp.md)
 - [Выкладка API через GitHub Actions](docs/guides/gcp.md#автоматизация-деплоя-из-github)
 - [Настройки Cloud Run без смены образов](docs/guides/gcp.md#настройки-cloud-run-без-смены-образов)
 - [Сборка витрины, маршруты и обновление снимка](docs/guides/static-storefront.md)
-- [Текущий этап и публикация в Yandex Object Storage](PLANS.md)
-
-## Документация проекта
-
-[Окружение и секреты](docs/guides/environment.md) · [Контракты API](docs/contracts/) ·
-[Архитектурные решения](docs/decisions/) · [Правила работы](AGENTS.md)

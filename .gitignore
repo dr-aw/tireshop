@@ -46,3 +46,7 @@ crash.log
 /frontend/dist-next/
 /frontend/dist-previous/
 .aliases
+
+# Downloaded by vale sync
+/.vale/styles/*
+!/.vale/styles/Tireshop/

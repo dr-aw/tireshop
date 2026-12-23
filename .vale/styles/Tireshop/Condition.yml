@@ -1,0 +1,7 @@
+extends: existence
+message: "Укажите, когда нужно выполнить действие, вместо «%s»."
+level: error
+ignorecase: true
+tokens:
+  - при необходимости
+  - в случае необходимости

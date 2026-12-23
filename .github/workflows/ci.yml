@@ -69,18 +69,20 @@ jobs:
       - name: Prepare locked repository tools
         env:
           MODE: ${{ steps.changes.outputs.mode }}
+          MARKDOWN: ${{ steps.changes.outputs.markdown }}
         run: |
           tools=(gitleaks)
-          if [[ "$MODE" != verify ]]; then tools+=(rumdl actionlint shellcheck node); fi
+          if [[ "$MODE" != verify ]]; then tools+=(actionlint shellcheck node); fi
+          if [[ "$MARKDOWN" == true ]]; then tools+=(rumdl vale bun); fi
           bash .github/scripts/setup-ci.sh "${tools[@]}"
       - name: Check workflow syntax and GitHub expressions
         if: steps.changes.outputs.mode != 'verify'
         run: mise run workflows:lint
       - name: Scan repository history for secrets
         run: mise exec -- gitleaks git --redact --no-banner
-      - name: Check Markdown
+      - name: Check documentation, links and navigation
         if: steps.changes.outputs.markdown == 'true'
-        run: mise exec -- rumdl check .
+        run: mise run docs:lint
       - name: Check shell syntax, change detection and delivery policy
         if: steps.changes.outputs.mode != 'verify'
         run: |
