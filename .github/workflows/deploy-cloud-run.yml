@@ -47,9 +47,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - run: bash .github/scripts/setup-ci.sh node bun
+      - run: bash .github/scripts/setup-ci.sh bun
       - name: Check public repository protections
-        run: mise exec -- node deploy/github/policy.mjs public
+        run: mise exec -- bun deploy/github/policy.mjs public
       - name: Validate Cloud Run settings, Gateway specification and recovery flag
         env:
           RECOVERY_TESTED: ${{ vars.AIVEN_RECOVERY_TESTED }}

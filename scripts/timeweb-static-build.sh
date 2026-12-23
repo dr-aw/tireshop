@@ -21,10 +21,10 @@ curl -fsSL https://mise.run -o "$timeweb_install_script"
 MISE_VERSION="$timeweb_mise_version" MISE_INSTALL_PATH="$HOME/.local/bin/mise" sh "$timeweb_install_script"
 export PATH="$HOME/.local/bin:$PATH"
 mise trust "$PWD/mise.toml"
-mise install --locked bun node npm:vite npm:typescript
+mise install --locked bun npm:vite npm:typescript
 # --skip-tools also skips normal tool activation. Export only the binaries
 # selected above, so tasks and the Vite child process do not rely on shims.
-for frontend_command in bun node tsc vite; do
+for frontend_command in bun tsc vite; do
   frontend_binary=$(mise which "$frontend_command")
   export PATH="$(dirname "$frontend_binary"):$PATH"
 done

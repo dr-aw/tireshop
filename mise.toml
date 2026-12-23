@@ -2,13 +2,14 @@
 age = "1.4.0"
 go = "1.27.5"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
-bun = "1.4"
-node = "24"
+bun = "1.5"
 prek = "0.5.5"
 gitleaks = "8.30.0"
 actionlint = "1.7.9"
 shellcheck = "0.12.0"
 rumdl = "0.1.22"
+vale = "3.32.0"
+lychee = "0.24.2"
 terraform = "1.13.5"
 "aqua:pressly/goose" = "3.29.0"
 "npm:vite" = "8.3.5"
@@ -28,8 +29,26 @@ description = "Run Go tests with the race detector"
 run = "go test -race ./..."
 
 [tasks.lint]
-description = "Check backend, frontend, scripts, workflows and migrations"
-depends = ["backend:lint", "frontend:lint", "scripts:lint", "workflows:lint", "db:lint"]
+description = "Check backend, frontend, scripts, workflows, migrations and documentation"
+depends = ["backend:lint", "frontend:lint", "scripts:lint", "workflows:lint", "db:lint", "docs:lint"]
+
+[tasks."docs:lint"]
+description = "Check Markdown, prose, local links and unreachable pages"
+run = '''
+set -e
+vale --no-global sync --if-needed
+bun test scripts/check-docs.test.mjs
+bun scripts/check-docs.mjs
+'''
+
+[tasks."docs:external"]
+description = "Check public documentation URLs without credentials"
+run = '''
+unset GITHUB_TOKEN GH_TOKEN
+lychee --no-progress --scheme http --scheme https --exclude-all-private \
+  --exclude '^https?://((console|shell)\.cloud\.google\.com|([a-z0-9-]+\.)*gruztyres38\.ru)(/|$)' \
+  --max-retries 1 --timeout 15 *.md docs
+'''
 
 [tasks."workflows:lint"]
 description = "Check GitHub Actions workflows and embedded shell scripts"
@@ -54,7 +73,7 @@ fi
 
 [tasks."scripts:lint"]
 description = "Check shell syntax, including CI and container setup"
-run = "for script in scripts/*.sh deploy/backup/*.sh deploy/migrator/*.sh deploy/migrator/tests/*.sh .github/scripts/*.sh .devcontainer/*.sh; do bash -n \"$script\" || exit; done"
+run = "for script in scripts/*.sh deploy/backup/*.sh deploy/migrator/*.sh deploy/migrator/tests/*.sh deploy/yandex/access/*.sh deploy/yandex/access/tests/*.sh .github/scripts/*.sh .devcontainer/*.sh; do bash -n \"$script\" || exit; done"
 
 [tasks."db:lint"]
 description = "Validate service migration histories and release targets"
@@ -69,8 +88,8 @@ bash .github/scripts/release-policy.sh
 [tasks."frontend:lint"]
 description = "Typecheck and format-check the frontend"
 run = '''
-tsc -p frontend
-prettier --check frontend/src frontend/scripts frontend/*.html frontend/tsconfig.json frontend/vite.config.js frontend/e2e frontend/ssg-tests
+bun run --bun tsc -p frontend
+bun run --bun prettier --check frontend/src frontend/scripts frontend/*.html frontend/tsconfig.json frontend/vite.config.js frontend/e2e frontend/ssg-tests
 '''
 
 [tasks."security:go"]
@@ -149,7 +168,7 @@ run = "bash scripts/test-staging.sh"
 [tasks."frontend:build"]
 depends = ["security:frontend"]
 description = "Typecheck and build static frontend without Go or database access"
-run = "tsc -p frontend && bun frontend/scripts/build.tsx"
+run = "bun run --bun tsc -p frontend && bun frontend/scripts/build.tsx"
 
 [tasks."gateway:render"]
 description = "Render the Gateway specification locally for owner review"
@@ -164,11 +183,15 @@ mv "$candidate" build/gateway.yaml
 echo 'Rendered build/gateway.yaml'
 '''
 
+[tasks."gateway:check"]
+description = "Compare Yandex Gateway with the local render on the owner's Mac (read only)"
+run = "bun deploy/yandex/gateway-check.mjs live"
+
 [tasks."infra:check"]
 description = "Validate Terraform and run mocked plans without cloud credentials"
 run = '''
 set -e
-for root in deploy/terraform deploy/migrator deploy/backup deploy/monitoring deploy/yandex; do
+for root in deploy/terraform deploy/migrator deploy/backup deploy/monitoring deploy/yandex deploy/yandex/access; do
   terraform fmt -check "$root"/*.tf "$root"/tests/*.tftest.hcl
   terraform -chdir="$root" init -backend=false -input=false -lockfile=readonly
   terraform -chdir="$root" validate
@@ -180,7 +203,8 @@ bash deploy/monitoring/tests/release.sh
 bash deploy/terraform/tests/settings.sh
 bash deploy/terraform/tests/config.sh
 bash deploy/terraform/tests/drift.sh
-bun test deploy/yandex/tests/gateway.test.mjs
+bash deploy/yandex/access/tests/cloud-shell.sh
+bun test deploy/yandex/tests
 bun deploy/yandex/gateway.mjs >/dev/null
 '''
 
@@ -192,7 +216,7 @@ run = "bash scripts/test-production-bootstrap.sh"
 description = "Verify built HTML, hydration, navigation and HTTP 404 locally"
 run = '''
 export PLAYWRIGHT_TEST_MODULE="$(mise where npm:@playwright/test)/node_modules/@playwright/test"
-playwright test --config frontend/ssg-tests/playwright.config.cjs
+bun run --bun playwright test --config frontend/ssg-tests/playwright.config.cjs
 '''
 
 [tasks."test:ssg-build"]
@@ -209,7 +233,7 @@ trap 'rm -rf "$SSG_BUILD_ROOT"' EXIT
 export VITE_MEDIA_BASE_URL=https://storage.googleapis.com/tireshop-test
 bun frontend/scripts/build.tsx
 export PLAYWRIGHT_TEST_MODULE="$(mise where npm:@playwright/test)/node_modules/@playwright/test"
-playwright test --config frontend/ssg-tests/playwright.config.cjs --grep 'direct media'
+bun run --bun playwright test --config frontend/ssg-tests/playwright.config.cjs --grep 'direct media'
 '''
 
 [tasks."test:selection-performance"]
@@ -221,13 +245,13 @@ CODEX_HOME = "{{ env.HOME }}/.codex"
 
 [tasks."gitops:audit"]
 description = "Check public GitHub rules and deployment environments without credentials"
-run = "node deploy/github/policy.mjs public"
+run = "bun deploy/github/policy.mjs public"
 
 [tasks."gitops:test"]
 description = "Check release policies, deployment gates, drift reporting and storefront repair offline"
 run = '''
 set -e
-node --test .github/scripts/notify-release.test.cjs deploy/github/policy.test.mjs deploy/migrator/tests/promote.test.mjs
+bun test ./.github/scripts/notify-release.test.cjs ./deploy/github/policy.test.mjs ./deploy/migrator/tests/promote.test.mjs
 for test in .github/scripts/test-*.sh deploy/terraform/tests/*.sh deploy/monitoring/tests/release.sh; do
   bash "$test"
 done

@@ -69,23 +69,26 @@ jobs:
       - name: Prepare locked repository tools
         env:
           MODE: ${{ steps.changes.outputs.mode }}
+          MARKDOWN: ${{ steps.changes.outputs.markdown }}
         run: |
           tools=(gitleaks)
-          if [[ "$MODE" != verify ]]; then tools+=(rumdl actionlint shellcheck node); fi
+          if [[ "$MODE" != verify || "$MARKDOWN" == true ]]; then tools+=(bun); fi
+          if [[ "$MODE" != verify ]]; then tools+=(actionlint shellcheck); fi
+          if [[ "$MARKDOWN" == true ]]; then tools+=(rumdl vale); fi
           bash .github/scripts/setup-ci.sh "${tools[@]}"
       - name: Check workflow syntax and GitHub expressions
         if: steps.changes.outputs.mode != 'verify'
         run: mise run workflows:lint
       - name: Scan repository history for secrets
         run: mise exec -- gitleaks git --redact --no-banner
-      - name: Check Markdown
+      - name: Check documentation, links and navigation
         if: steps.changes.outputs.markdown == 'true'
-        run: mise exec -- rumdl check .
+        run: mise run docs:lint
       - name: Check shell syntax, change detection and delivery policy
         if: steps.changes.outputs.mode != 'verify'
         run: |
           mise run scripts:lint
-          mise exec -- node --test .github/scripts/notify-release.test.cjs deploy/github/policy.test.mjs deploy/migrator/tests/promote.test.mjs
+          mise exec -- bun test ./.github/scripts/notify-release.test.cjs ./deploy/github/policy.test.mjs ./deploy/migrator/tests/promote.test.mjs
           bash .github/scripts/test-changes.sh
           bash .github/scripts/test-storefront-preflight.sh
           bash .github/scripts/test-verify-gateway.sh
@@ -148,7 +151,7 @@ jobs:
         env:
           MODE: ${{ needs.repository.outputs.mode }}
         run: |
-          tools=(bun node npm:vite)
+          tools=(bun npm:vite)
           if [[ "$MODE" != integrate ]]; then tools+=(npm:typescript npm:prettier); fi
           if [[ "$MODE" != feature ]]; then tools+=(npm:@playwright/test); fi
           bash .github/scripts/setup-ci.sh "${tools[@]}"
@@ -160,7 +163,7 @@ jobs:
           mise run security:frontend
       - name: Install Chromium and its system dependencies
         if: needs.repository.outputs.staging == 'true'
-        run: mise exec -- playwright install --with-deps --only-shell chromium
+        run: mise exec -- bun run --bun playwright install --with-deps --only-shell chromium
       - name: Build and test storefront
         if: needs.repository.outputs.staging == 'true'
         run: |
@@ -219,7 +222,7 @@ jobs:
           CI_DATABASE: "true"
           SUITE: ${{ matrix.suite }}
         run: |
-          tools=(go aqua:pressly/goose bun node npm:vite)
+          tools=(go aqua:pressly/goose bun npm:vite)
           if [[ "$SUITE" == browser ]]; then tools+=(npm:@playwright/test); fi
           bash .github/scripts/setup-ci.sh "${tools[@]}"
       - uses: ./.github/actions/cache-go
@@ -228,7 +231,7 @@ jobs:
       - uses: ./.github/actions/install-frontend
       - name: Install Chromium and its system dependencies
         if: matrix.suite == 'browser'
-        run: mise exec -- playwright install --with-deps --only-shell chromium
+        run: mise exec -- bun run --bun playwright install --with-deps --only-shell chromium
       - name: Playwright against the HTTP APIs
         if: matrix.suite == 'browser'
         run: mise run test:browser-only
@@ -292,11 +295,17 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 2 # Include the PR merge commit's base for the Gateway comparison.
       - name: Prepare locked Terraform and Bun
         run: bash .github/scripts/setup-ci.sh terraform bun
       - uses: ./.github/actions/cache-terraform
       - name: Validate infrastructure without cloud credentials
         run: mise run infra:check
+      - name: Compare Gateway routes with the PR base
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: mise exec -- bash .github/scripts/gateway-summary.sh >> "$GITHUB_STEP_SUMMARY"
 
   ci-result:
     name: CI result

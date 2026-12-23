@@ -16,7 +16,7 @@ mise reshim
 git config --local core.hooksPath .githooks
 mise exec -- codex --version
 
-mise exec -- gemini --version
+mise exec -- bun run --bun gemini --version
 mise exec -- claude --version
 chmod 700 /home/vscode/.codex /home/vscode/.t3 /home/vscode/.gemini /home/vscode/.claude
 

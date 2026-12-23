@@ -16,7 +16,9 @@
 | Проверка workflows и скриптов CI | ✅ | ✅ | ❌ | ❌ |
 | Go-тесты с race detector, lint, govulncheck | 🔎 | ❌ | ❌ | ❌ |
 | TypeScript, Prettier, bun audit | 🔎 | ❌ | ❌ | ❌ |
-| Markdown и проверки Terraform без облака | 🔎 | ❌ | ❌ | ❌ |
+| Текст, ссылки и доступность страниц документации | 🔎 | ❌ | ❌ | ❌ |
+| Проверки Terraform без облака | 🔎 | ❌ | ❌ | ❌ |
+| [Сравнение маршрутов Gateway](docs/guides/gateway-revisions.md#сверить-шлюз-с-git) в сводке PR без доступа к облаку | 🔎 | ❌ | ❌ | ❌ |
 | Сборка витрины, тесты SSG и медиа | ❌ | 🔎 | ❌ | ❌ |
 | Миграции тестовой PostgreSQL и API-тесты | ❌ | ✅ | ❌ | ❌ |
 | Playwright с настоящими API в отдельной БД | ❌ | ✅ | ❌ | ❌ |
@@ -38,6 +40,10 @@
 проверок либо ручной запуск могут включить `full`. Красный staging найденного
 запуска, неверный манифест или недоступный образ блокируют `verify`.
 
+[Проверка документации](docs/guides/development.md#проверка-документации)
+включается при изменении Markdown и правил проверки, а также при удалении
+или переименовании файлов. Внешние сайты проверяются отдельно от CI.
+
 **Переключатели.** Без App оставьте первые два флага выключенными или незаданными.
 
 - `AGENT_DELIVERY_ENABLED` включает выполнение задачи, независимое ревью
@@ -49,6 +55,11 @@
   для Deploy Cloud Run используйте тег версии или ID успешного CI на `main`.
 - `YANDEX_STATIC_DEPLOY_ENABLED` включает автопубликацию витрины.
   С GitOps она ждёт готовности API, без него может стартовать сразу при push в `main`.
+- [Check Yandex Gateway](docs/guides/gateway-revisions.md#сверить-шлюз-с-git)
+  запускается вручную на `main`. Режим `setup` готовит команды Terraform
+  для владельца. Для `drift` задайте переменную репозитория
+  `YC_GATEWAY_CHECKER_ID` из результата Terraform.
+  Оба режима работают при выключенном GitOps и не публикуют изменения.
 - `RELEASE_NOTIFICATIONS_ENABLED` по умолчанию равен `true`. Для
   [уведомления о выпуске](docs/guides/releases.md#уведомление-о-выпуске)
   нужен GitOps. Задача notify получает короткоживущий токен GitHub Actions.
@@ -60,7 +71,7 @@
 - `mise run gitops:test` проверяет выпуск локально. `mise run gitops:audit` читает публичные правила GitHub.
 - Все режимы Deploy Cloud Run читают [настройки](deploy/environments/cloud-run.json)
   и [адреса сервисов](deploy/environments/services.json) из Git.
-  После [переноса](docs/guides/gitops.md#2-перенести-настройки-cloud-run) проверьте `drift` на `main`.
+  [Сверьте настройки](docs/guides/gitops.md#2-сверить-настройки-cloud-run) через `drift` на `main`.
 - [Резервную копию PostgreSQL](docs/guides/backups.md) создаёт владелец на Mac через логин `backup`. Владелец отдельно [готовит секрет и бакет GCS](docs/guides/backups.md#подготовить-google-cloud). CI проверяет план без доступа к Google и восстановление на синтетических данных.
 - [Выгрузкой в GCS](docs/guides/backups.md#пробный-запуск-в-google-cloud) управляет владелец через `deploy/backup/production.sh`. После проверки восстановления через `trial` или `run` режим [schedule](docs/guides/backups.md#расписание-и-контроль) включает три запуска в сутки и отдельный канал писем об ошибках. Режим `pause` приостанавливает их. Выпуск API расписание не меняет.
 - **Deploy Cloud Run → readiness** проверяет публичную защиту, настройки Git,
