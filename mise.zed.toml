@@ -1,0 +1,3 @@
+[tools]
+"npm:vscode-langservers-extracted" = "4.10.0"
+"npm:yaml-language-server" = "2.0.0"

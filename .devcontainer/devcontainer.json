@@ -5,7 +5,7 @@
   "workspaceFolder": "/workspace",
   "shutdownAction": "stopCompose",
   "remoteUser": "vscode",
-  "forwardPorts": [5173],
+  "updateRemoteUserUID": false,
   "postCreateCommand": "bash .devcontainer/setup-dev.sh",
   "customizations": {
     "vscode": {
