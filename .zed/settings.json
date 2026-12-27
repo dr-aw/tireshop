@@ -1,0 +1,122 @@
+{
+  "lsp": {
+    "gopls": {
+      "initialization_options": {
+        "buildFlags": ["-tags=integration"]
+      }
+    },
+    "typescript-ls": {
+      "binary": {
+        "path": "/usr/local/bin/mise",
+        "arguments": ["exec", "--", "bun", "run", "--bun", "tsc", "--lsp", "--stdio"]
+      }
+    },
+    "vscode-html-language-server": {
+      "binary": {
+        "path": "/usr/local/bin/mise",
+        "arguments": ["-E", "zed", "exec", "--", "bun", "run", "--bun", "vscode-html-language-server", "--stdio"]
+      }
+    },
+    "vscode-css-language-server": {
+      "binary": {
+        "path": "/usr/local/bin/mise",
+        "arguments": ["-E", "zed", "exec", "--", "bun", "run", "--bun", "vscode-css-language-server", "--stdio"]
+      }
+    },
+    "json-language-server": {
+      "binary": {
+        "path": "/usr/local/bin/mise",
+        "arguments": ["-E", "zed", "exec", "--", "bun", "run", "--bun", "vscode-json-language-server", "--stdio"]
+      }
+    },
+    "yaml-language-server": {
+      "binary": {
+        "path": "/usr/local/bin/mise",
+        "arguments": ["-E", "zed", "exec", "--", "bun", "run", "--bun", "yaml-language-server", "--stdio"]
+      }
+    }
+  },
+  "languages": {
+    "TypeScript": {
+      "language_servers": ["typescript-ls"],
+      "formatter": {
+        "external": {
+          "command": "/usr/local/bin/mise",
+          "arguments": ["exec", "--", "bun", "run", "--bun", "prettier", "--stdin-filepath", "{buffer_path}"]
+        }
+      }
+    },
+    "TSX": {
+      "language_servers": ["typescript-ls"],
+      "formatter": {
+        "external": {
+          "command": "/usr/local/bin/mise",
+          "arguments": ["exec", "--", "bun", "run", "--bun", "prettier", "--stdin-filepath", "{buffer_path}"]
+        }
+      }
+    },
+    "JavaScript": {
+      "language_servers": ["typescript-ls"],
+      "formatter": {
+        "external": {
+          "command": "/usr/local/bin/mise",
+          "arguments": ["exec", "--", "bun", "run", "--bun", "prettier", "--stdin-filepath", "{buffer_path}"]
+        }
+      }
+    },
+    "JSX": {
+      "language_servers": ["typescript-ls"],
+      "formatter": {
+        "external": {
+          "command": "/usr/local/bin/mise",
+          "arguments": ["exec", "--", "bun", "run", "--bun", "prettier", "--stdin-filepath", "{buffer_path}"]
+        }
+      }
+    },
+    "HTML": {
+      "language_servers": ["vscode-html-language-server"],
+      "formatter": {
+        "external": {
+          "command": "/usr/local/bin/mise",
+          "arguments": ["exec", "--", "bun", "run", "--bun", "prettier", "--stdin-filepath", "{buffer_path}"]
+        }
+      }
+    },
+    "CSS": {
+      "language_servers": ["vscode-css-language-server"],
+      "formatter": {
+        "external": {
+          "command": "/usr/local/bin/mise",
+          "arguments": ["exec", "--", "bun", "run", "--bun", "prettier", "--stdin-filepath", "{buffer_path}"]
+        }
+      }
+    },
+    "JSON": {
+      "language_servers": ["json-language-server"],
+      "formatter": {
+        "external": {
+          "command": "/usr/local/bin/mise",
+          "arguments": ["exec", "--", "bun", "run", "--bun", "prettier", "--stdin-filepath", "{buffer_path}"]
+        }
+      }
+    },
+    "JSONC": {
+      "language_servers": ["json-language-server"],
+      "formatter": {
+        "external": {
+          "command": "/usr/local/bin/mise",
+          "arguments": ["exec", "--", "bun", "run", "--bun", "prettier", "--stdin-filepath", "{buffer_path}"]
+        }
+      }
+    },
+    "YAML": {
+      "language_servers": ["yaml-language-server"],
+      "formatter": {
+        "external": {
+          "command": "/usr/local/bin/mise",
+          "arguments": ["exec", "--", "bun", "run", "--bun", "prettier", "--stdin-filepath", "{buffer_path}"]
+        }
+      }
+    }
+  }
+}

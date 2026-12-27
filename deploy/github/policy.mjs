@@ -211,7 +211,7 @@ async function main() {
   console.log("GitHub policy checks passed (" + mode + ")");
 }
 
-if (import.meta.main === undefined) throw Error("Use the locked Node version");
+if (import.meta.main === undefined) throw Error("Use the locked Bun version");
 if (import.meta.main)
   main().catch((error) => {
     console.error(error.message);

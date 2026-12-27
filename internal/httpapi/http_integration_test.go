@@ -206,7 +206,13 @@ func TestBrowserE2E(t *testing.T) {
 			env = append(env, key+"="+value)
 		}
 	}
-	vite := exec.CommandContext(ctx, "vite", "frontend", "--host", "127.0.0.1", "--port", "5174", "--strictPort")
+	// Start Vite directly so killing the process also closes the test output pipe.
+	viteDir, err := exec.CommandContext(ctx, "mise", "where", "npm:vite").Output()
+	if err != nil {
+		t.Fatal("locating pinned Vite", err)
+	}
+	viteCLI := filepath.Join(strings.TrimSpace(string(viteDir)), "node_modules/vite/bin/vite.js")
+	vite := exec.CommandContext(ctx, "bun", viteCLI, "frontend", "--host", "127.0.0.1", "--port", "5174", "--strictPort")
 	vite.Dir = root
 	vite.Env = env
 	vite.Stdout = os.Stderr
@@ -240,7 +246,7 @@ func TestBrowserE2E(t *testing.T) {
 	if err != nil {
 		t.Fatal("locating pinned Playwright", err)
 	}
-	runner := exec.CommandContext(ctx, "playwright", "test", "--config", "frontend/e2e/playwright.config.cjs", "--reporter=list")
+	runner := exec.CommandContext(ctx, "bun", "run", "--bun", "playwright", "test", "--config", "frontend/e2e/playwright.config.cjs", "--reporter=list")
 	runner.Dir = root
 	runner.Env = append(env, "BASE_URL="+origin, "PLAYWRIGHT_TEST_MODULE="+filepath.Join(strings.TrimSpace(string(location)), "node_modules/@playwright/test"))
 	runner.Stdout = os.Stdout

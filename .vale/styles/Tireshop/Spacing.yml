@@ -1,0 +1,7 @@
+extends: existence
+message: "Проверьте пробел между предложениями в «%s»."
+level: error
+scope: paragraph
+nonword: true
+tokens:
+  - '[а-яё][.!?][А-ЯЁ]'

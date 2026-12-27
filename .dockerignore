@@ -26,3 +26,5 @@ docs
 **/*.age
 **/*.agekey
 **/*.dump
+
+.vale

@@ -8,7 +8,7 @@ failed_relay() {
   pid=$(pgrep -x cloudflared) || return 1
   [[ $pid =~ ^[0-9]+$ && -f $HOME/.t3/userdata/relay-clients/$pid.json ]] || return 1
   curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:3773/ 2>/dev/null || return 1
-  timeout 20 t3 connect status --json 2>/dev/null |
+  timeout 20 bun run --bun t3 connect status --json 2>/dev/null |
     jq -e '.authenticated and .linked and (.revoked == false) and
       .reachability.status == "unreachable" and
       (.reachability.cause == "no_connector" or .reachability.cause == "origin_unreachable")' \
@@ -33,4 +33,4 @@ watch_relay() {
 
 watch_relay &
 # Foreground serve prints pairing credentials to stdout.
-exec t3 serve --host 0.0.0.0 --port 3773 >/dev/null
+exec bun run --bun t3 serve --host 0.0.0.0 --port 3773 >/dev/null
