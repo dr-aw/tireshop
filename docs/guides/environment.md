@@ -195,7 +195,7 @@ docker compose -f compose.yaml -f compose.agent.yaml exec -T agent sh -c \
 
 ## Git: hooks и авторство
 
-При создании dev container через VS Code `postCreateCommand` запускает
+При создании dev container через Zed или VS Code `postCreateCommand` запускает
 `.devcontainer/setup-dev.sh`: установку `mise install --locked`, обновление
 shims и настройку Git hooks. У dev нет отдельного volume для toolchain;
 после пересоздания инструменты устанавливаются заново. Обычный restart
@@ -305,16 +305,51 @@ docker compose -f compose.yaml -f compose.agent.yaml stop agent
 Это не удаляет историю сессий. Volumes не являются резервной копией: удаление
 данных runtime/VM может их уничтожить.
 
+## Zed на Mac с Lighter
+
+Подготовьте [два локальных файла для dev](#работа-с-vs-code-и-ограничения).
+В Zed откройте корень проекта и выберите **Open in Container**.
+Установите расширение [TypeScript Language Server](https://zed.dev/extensions/tsgo).
+В терминале контейнера из `/workspace` выполните:
+
+```bash
+id
+ls -ln mise.toml
+mise -E zed install --locked
+```
+
+Профиль [zed](../../mise.zed.toml) добавляет серверы для HTML, CSS, JSON и YAML.
+[Настройки проекта](../../.zed/settings.json) запускают их через Bun.
+Для TypeScript используется встроенный в TypeScript 7 сервер.
+
+В dev и agent пользователь `vscode` должен иметь одинаковый UID 1000.
+Если Zed подставил UID с Mac, например 501, файлы с правами 600 от agent
+будут недоступны. Для этого в [конфигурации контейнера](../../.devcontainer/devcontainer.json)
+отключена замена UID. Менять права всего проекта не требуется.
+
+После изменения `updateRemoteUserUID` сохраните файлы и закройте окно
+контейнера. На Mac из корня проекта удалите только старый dev:
+
+```bash
+docker compose -f compose.yaml -f compose.dev-ca.yaml rm --stop --force dev
+```
+
+Файлы вне монтирований в dev будут удалены. Рабочая копия, agent и том
+PostgreSQL сохранятся. Снова выберите **Open in Container** и повторите
+проверку UID и установку профиля. Проверьте подсказки в файле TSX.
+
 ## Работа с VS Code и ограничения
 
-VS Code подключает [дополнительный файл Compose](../../compose.dev-ca.yaml).
+Оба редактора подключают [дополнительный файл Compose](../../compose.dev-ca.yaml).
+Он публикует порт Vite на `127.0.0.1:5173`.
 Для `dev` нужны два существующих файла на хосте, иначе Docker откажется
 создать контейнер. По умолчанию это `../tireshop-secrets/ca.pem` и
 `../tireshop-secrets/migration_password`. Пути задают `AIVEN_CA_PATH`
 и `MIGRATION_PASSWORD_PATH`. Для локальной разработки укажите пути к
 отдельным пустым файлам вне Git. Рабочие доступы Aiven для этого не нужны.
 Оба файла монтируются только для чтения. Базовый Compose и `agent` не
-подключают их. После смены путей выполните `Dev Containers: Rebuild Container`.
+подключают их. После смены путей в VS Code выполните `Dev Containers: Rebuild Container`,
+в Zed [пересоздайте dev](#zed-на-mac-с-lighter).
 
 `Reopen in Container` открывает сервис `dev`. Для `agent` используйте
 [команды запуска на хосте](#запуск-агентного-окружения). Если несколько

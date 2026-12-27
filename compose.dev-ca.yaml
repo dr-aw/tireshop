@@ -1,5 +1,7 @@
 services:
   dev:
+    ports:
+      - "127.0.0.1:5173:5173"
     volumes:
       - type: bind
         source: ${AIVEN_CA_PATH:-../tireshop-secrets/ca.pem}

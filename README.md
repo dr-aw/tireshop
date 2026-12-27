@@ -50,7 +50,7 @@
 
 ## Локальный запуск
 
-Нужны Docker/Compose и VS Code Dev Containers. На хосте из корня проекта
+Нужны Docker/Compose и Zed или VS Code с Dev Containers. На хосте из корня проекта
 однократно подготовить секреты и контейнеры (существующие пароли сохраняются):
 
 ```bash
@@ -61,8 +61,9 @@ bash scripts/create-runtime-secrets.sh
 docker compose up -d --build dev
 ```
 
-Для VS Code укажите [два локальных файла для dev](docs/guides/environment.md#работа-с-vs-code-и-ограничения)
-и откройте проект через **Dev Containers: Reopen in Container**.
+Для обоих редакторов укажите [два локальных файла для dev](docs/guides/environment.md#работа-с-vs-code-и-ограничения).
+В Zed выберите **Open in Container** и [установите языковые серверы](docs/guides/environment.md#zed-на-mac-с-lighter).
+В VS Code выберите **Dev Containers: Reopen in Container**.
 Из терминала хоста можно войти в запущенный сервис через `docker compose exec dev bash`.
 В контейнере выполните команды подготовки и запуска.
 
@@ -76,7 +77,7 @@ mise run db:seed
 mise run dev
 ```
 
-Открыть <http://localhost:5173> через VS Code Ports. Для ежедневного запуска
+Открыть <http://127.0.0.1:5173>. Для ежедневного запуска
 достаточно `mise run dev`; после изменения Go-кода перезапустить эту команду.
 В админке на вкладке «Обмен XLSX» можно сравнить книгу одной категории
 с каталогом или скачать обе книги из одного текущего снимка. [Подключение обмена](docs/guides/development.md#обмен-каталогом-через-xlsx).
